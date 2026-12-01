@@ -9,7 +9,7 @@
     "probe": "tsx scripts/probe.ts"
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
     "tsx": "^4.20.5",
     "typescript": "^5"
   }

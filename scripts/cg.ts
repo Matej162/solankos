@@ -30,15 +30,48 @@ export type CgResult = {
 let calls = 0;
 export const callCount = () => calls;
 
+/**
+ * Pacing and accounting for the long-running jobs (Solana Pulse): at most one call every `minIntervalMs` (default 250 ms,
+ * 240 a minute, half the plan's 500), and an `onCall` hook that counts every call against the day's budget before it is
+ * made. The key is shared with Coinlee, so the budget is a hard stop, not a warning.
+ */
+export const pacing: { minIntervalMs: number; onCall: ((path: string) => void) | null } = { minIntervalMs: 0, onCall: null };
+let lastCallAt = 0;
+const sleep = (ms: number) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
+
 const KEEP_HEADERS = /ratelimit|rate-limit|credit|x-cg|retry-after|cache|age/i;
 
-/** One GET; the response is saved to out/<name>.json when a name is given. A 429 is returned, never retried. */
+/**
+ * One GET; the response is saved to out/<name>.json when a name is given. With pacing on, a 429, a 5xx or a dropped
+ * connection is tried again up to three times with a growing wait; every attempt counts as a call.
+ */
 export async function cg(path: string, params: Record<string, string | number | boolean | undefined> = {}, name?: string): Promise<CgResult> {
   const url = new URL(BASE + path);
   for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
+  const retries = pacing.minIntervalMs > 0 ? 3 : 0;
+  for (let attempt = 0; ; attempt += 1) {
+    const wait = lastCallAt + pacing.minIntervalMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastCallAt = Date.now();
+    pacing.onCall?.(path);
+    try {
+      const result = await once(url, name);
+      if ((result.status === 429 || result.status >= 500) && attempt < retries) {
+        await sleep(2_000 * 2 ** attempt);
+        continue;
+      }
+      return result;
+    } catch (error) {
+      if (attempt >= retries) throw error;
+      await sleep(2_000 * 2 ** attempt);
+    }
+  }
+}
+
+async function once(url: URL, name?: string): Promise<CgResult> {
   const started = Date.now();
   calls += 1;
-  const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": apiKey() } });
+  const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": apiKey() }, signal: AbortSignal.timeout(30_000) });
   const text = await response.text();
   let body: unknown = text;
   try {

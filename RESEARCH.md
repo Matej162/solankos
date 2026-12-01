@@ -310,6 +310,116 @@ razvijalca, koncentraciji ob nastanku in uri lansiranja. Žeton dobi samo svoje 
 - Lastnosti ob nastanku (razvijalec, koncentracija, GT Score) moramo shraniti ob zajemu: token info kaže samo trenutno
   stanje.
 
+## 9. Solana Pulse: zajem kohort (od 1. 12. 2026)
+
+### 9.1 Kaj teče
+
+| Skripta | Kaj dela | Klici |
+|---|---|---|
+| `scripts/pulse/capture.ts` | vzorec poolov zadnjih 24 h po launchpadu + Token Info vsakega žetona | okoli 1.100 na dan |
+| `capture.ts --backfill` | enkratni zajem dni 1–7 (manjši vzorec) + dnevi od nastanka iz urnega OHLCV | okoli 2.900 (1. 12., enkrat) |
+| `capture.ts --window 24,48` | nadomestni zajem zamujenega dne (sproži ga `daily.ts` sam) | po potrebi |
+| `scripts/pulse/refresh.ts` | dnevni posnetek vseh sledenih poolov (do 22 dni): posli, kupci, prodajalci, volumen, likvidnost, krivulja, najkrajše okno s poslom; pri diplomiranih žetonih se bere pool, v katerega so se preselili | 1 na 30 poolov |
+| `scripts/pulse/graduated.ts` | OHLCV novega poola diplomiranih žetonov za dneve, zgrajene za nazaj | 1 na žeton |
+| `scripts/pulse/status.ts` | stanje, poraba, prve krivulje preživetja | 0 |
+| `scripts/pulse/daily.ts` | vse zgoraj po vrsti (refresh, nadomestni zajem, capture, graduated, status), zapisnik v `data/logs/` | – |
+
+- **Shramba:** `data/pulse.sqlite` (vgrajeni `node:sqlite`, `data/` je v `.gitignore`).
+- **Poraba:** vsak klic se pred izvedbo zapiše v tabelo `usage`. Pri meji (`PULSE_DAILY_CALL_LIMIT`, privzeto 4.500) se
+  opravilo ustavi, shranjeno ostane, naslednji zagon nadaljuje. Hitrost je 240 klicev na minuto, pol plana.
+
+**Vzorčenje.** Megafilter, razvrščen po času nastanka, je seznam vseh indeksiranih poolov okna. Vzamemo cele strani,
+enakomerno razporejene od naključnega začetka (sistematičen vzorec). Vsak pool ima enako možnost, aktiven ali ne, in
+vzorec pokrije ves dan.
+
+| Launchpad | Velikost vzorca na dan |
+|---|---|
+| pump-fun | 400 |
+| pumpswap | 250 |
+| letsbonk-fun, raydium-launchlab, meteora-dbc, bags-fm, heaven, moonit, boop-fun | po 100 |
+
+### 9.2 Prvi zajem (1. 12. 2026)
+
+- **Dnevni zajem 17:47–17:55 UTC:** 1.013 poolov, vsi s Token Info, 1.112 klicev.
+- **Zajem dni 1–7 17:56–18:2x UTC:** 1.001 pool, 2.872 klicev.
+- **Skupaj 2.014 poolov in 4.039 klicev pulse;** raziskava tega dne je porabila še okoli 300.
+
+| Launchpad | Pooli v indeksu v 24 h | Dnevni vzorec | Za nazaj (dnevi 1–7) |
+|---|---|---|---|
+| pump-fun | okoli 41.000 | 400 | 420 |
+| pumpswap | okoli 2.900 | 260 | 280 |
+| meteora-dbc | okoli 1.760 | 100 | 140 |
+| raydium-launchlab | okoli 380 | 100 | 104 |
+| bags-fm | okoli 120 | 100 | 129 |
+| letsbonk-fun | okoli 60 | 48 (vsi) | 107 |
+| moonit | okoli 20 | 5 | 60 |
+| heaven, boop-fun | 0 | 0 | 0 |
+
+- **Indeks se prazni že od 7. dne.** Pump.fun ima za dneve 1–6 po okoli 1.800 strani, za 7. dan le še 252, zato je
+  kohorta 7. dne pristranska.
+- **Lastnosti ob nastanku:** mint in freeze authority sta pri vseh vzorčenih žetonih izklopljeni (pump.fun in drugi
+  launchpadi ju ugasnejo ob ustvarjanju), zato kot ločilo nista uporabni. Ločijo GT Score, delež top 10, delež
+  razvijalca in krivulja.
+- **Za preveriti:** pri `meteora-dbc` (89 %) in `bags-fm` (38 %) Token Info pravi, da je krivulja končana
+  (`launchpad_details.completed`), kar je za naključne nove žetone sumljivo visoko.
+
+### 9.3 Predlog definicije »preživel na dan N« (odločiš ti)
+
+V 24 urah dneva N po nastanku (dan 0 = prvih 24 ur) mora držati vse tole:
+
+1. **Volumen ≥ 500 $.** Pod tem en sam prodajalec za 50 $ premakne ceno za več deset odstotkov, kar ni trg.
+2. **≥ 10 poslov in ≥ 3 različni kupci** (iz dnevnega posnetka). To izloči trgovanje ene denarnice same s seboj in
+   posamezne bote.
+3. **Za dneve, zgrajene za nazaj** (OHLCV nima števila poslov): posli v **≥ 3 različnih urah**. Tako izločimo en sam
+   izbruh, npr. izčrpanje likvidnosti v eni uri.
+4. **Diplomiran žeton** se ocenjuje po poolu, v katerega se je preselil (diploma ni smrt). Navidezna likvidnost
+   krivulje se ne šteje nikjer.
+
+Prvi rezultati iz zgodovine za nazaj s to definicijo (brez popravka za diplomirane, ki ga doda `graduated.ts`):
+
+| Launchpad | Dan 0 | Dan 1 | Dan 3 | Dan 7 |
+|---|---|---|---|---|
+| pump-fun | 11 % | 1 % | 0 % | 0 % |
+| pumpswap (diplomirani) | 31 % | 4 % | 4 % | 5 % |
+| raydium-launchlab | 13 % | 0 % | – | – |
+| letsbonk-fun | 10 % | 0 % | – | – |
+
+Pri blažji meji (100 $, 1 ura) se številke skoraj ne spremenijo: memecoini umrejo v prvih urah. Krivulja bo zato
+zanimiva v urah dneva 0, ne le po dnevih. Urni OHLCV to omogoča.
+
+### 9.4 Zagon vsak dan
+
+Priporočilo: **Windows Task Scheduler** na tvojem računalniku z možnostjo »zaženi takoj, ko je zamujen«, ker:
+- podatki ostanejo lokalni;
+- ni treba nastaviti oblaka ne skrivnosti;
+- `daily.ts` sam nadomesti zamujene dni, dokler jih indeks še hrani (okoli 6 dni), zato ugasnjen računalnik za dan
+  ali dva ne izgubi kohorte.
+
+Oblak (GitHub Actions s podatki v zasebnem repozitoriju) je zanesljivejši, a zahteva več nastavitve; smiselno pozneje,
+če bo računalnik pogosto ugasnjen več dni.
+
+Korake ima poročilo v klepetu.
+
+### 9.5 Kategorije, novice, MCP (prvi vtis)
+
+- **Kategorije za narative.** `/coins/categories` vrne 782 kategorij s tržno kapitalizacijo, spremembo v 24 h, volumnom
+  in prvimi tremi kovanci. Solana jih ima vsaj 13 (`solana-meme-coins`, `pump-fun`, `letsbonk-fun-ecosystem`,
+  `bagsapp-ecosystem`, `believe-app-ecosystem`, `jupiter-dtf` …). Filtra po verigi ni; `solana-ecosystem` je 1. 12.
+  vrnil ničelno kapitalizacijo. Rotacijo izračunamo iz dnevnih posnetkov kategorij.
+- **Novice in insights po žetonu.** `coin_id` deluje le za žetone s CoinGecko id-jem. Nov memecoin ga nima
+  (`coingecko_coin_id: null`), zato novic zanj ni.
+- **CoinGecko MCP.**
+  - Oddaljeni `https://mcp.pro-api.coingecko.com/mcp`, ključ se vnese v brskalniku; ali lokalni
+    `npx @coingecko/coingecko-mcp` s `COINGECKO_PRO_API_KEY`.
+  - Ima dve orodji, `search_docs` in `execute`, ki izvaja TypeScript nad SDK, vključno z megafiltrom, denarnicami,
+    novicami, insights in kategorijami.
+  - Je za agenta, ki piše kodo, ne za aplikacijo.
+- **Docs MCP:** `https://docs.coingecko.com/mcp`.
+- **Agent Skill:** `https://github.com/coingecko/skills` (`npx skills add coingecko/skills`).
+- **Solana:** stran o agentih je vrnila 429, ni prebrana.
+- **SOL ETF (SoSoValue):** čaka na `SOSOVALUE_API_KEY` v `.env`. Poti so iz Coinleeja (`/openapi/v1/etfs?symbol=SOL`,
+  `summary-history`, zgodovina po skladu).
+
 ## Viri
 
 - Hackathon: https://superteam.fun/earn/hackathon/long-tail
