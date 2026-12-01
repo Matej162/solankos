@@ -1,0 +1,16 @@
+{
+  "name": "long-tail-solana",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Research scripts for the CoinGecko Long Tail Solana hackathon (December 2026).",
+  "type": "module",
+  "scripts": {
+    "check-key": "tsx scripts/check-key.ts",
+    "probe": "tsx scripts/probe.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.20.5",
+    "typescript": "^5"
+  }
+}
