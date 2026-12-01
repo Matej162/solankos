@@ -442,11 +442,38 @@ glava `x-soso-api-key`.
     16. 11. (+11,7 mio $);
   - neto sredstva 1.358 → 994 mio $ (−27 %, večinoma zaradi cene SOL);
   - BSOL ima 706 mio $ od 994 mio $ (71 %), sledita FSOL (132 mio $) in GSOL (93 mio $); ostali pod 32 mio $.
-- **Za preveriti:**
+- **Neskladja:**
   - vsota `cum_inflow` po skladih (okoli 1.504 mio $) je za okoli 100 mio $ večja od skupnega `cum_net_inflow`
-    (1.404 mio $); neto sredstva se ujemajo (994 mio $). Verjetno GSOL (preoblikovan trust) ali TSOL (`cum_inflow` 0);
-  - 9. in 10. 11. imata enak odliv (−10,6 mio $) in enako kumulativo, morda podvojen dan;
-  - dnevi z ničelnim pretokom pri vseh skladih (2.–4., 17.–18., 25. 11.) so lahko neobjavljeni dnevi, ne pravih 0.
+    (1.404 mio $); neto sredstva se ujemajo (994 mio $). Verjetno GSOL (preoblikovan trust) ali TSOL (`cum_inflow` 0).
+    Kumulativnih vsot zato ne prikazujemo;
+  - **popravek:** 9. in 10. 11. nista podvojena dneva. Pretoka sta −10,63 in −10,56 mio $ iz različnih skladov (9. 11.
+    BSOL, TSOL, FSOL, SOEZ, VSOL; 10. 11. BSOL, GSOL). Zaokroženo sta bila oba −10,6. Ne ujema se le skupni
+    `cum_net_inflow`, ki se 10. 11. ne zmanjša;
+  - dnevi, ko imajo vsi skladi pretok 0 (2.–4., 17.–18., 25. 11.), so verjetno neobjavljeni. Neto sredstva se ta dan
+    vseeno spreminjajo s ceno SOL.
+
+### 9.7 SOL ETF: dnevni zajem in pravilo »ni objavljeno« (od 1. 12. 2026)
+
+Stranski panel ob krivulji preživetja: **dnevni neto pretoki in neto sredstva, skupaj in po skladu**. Kumulativnih vsot ne
+prikazujemo.
+
+- **Zajem.** `scripts/pulse/etf.ts` (korak v `daily.ts` pred `status.ts`): seznam skladov, `summary-history` in zgodovina
+  vsakega sklada, okoli 11 klicev na dan. Vsak zagon prepiše zadnjih 30 dni z zadnjo različico SoSoValue, zato se zamujeni
+  dnevi (do okoli 4 tedne) zapolnijo sami. Tabele `etf_funds`, `etf_fund_days`, `etf_summary_days`. Lastna evidenca
+  porabe v `soso_usage` z mejo `SOSO_DAILY_CALL_LIMIT` (privzeto 30 na dan), ker ima ključ 10.000 klicev na mesec skupaj
+  s Coinleejem.
+- **Pravilo »ni objavljeno«** (`scripts/pulse/etf-panel.ts`). Vrednost dobi oznako »ni objavljeno« (v aplikaciji brez
+  stolpca in z oznako, nikoli kot 0), kadar:
+  1. **vsi skladi 0** (`all_zero`): vsi skladi imajo ta dan pretok 0 ali brez vrednosti. Ni objavljen pretok tega dne,
+     skupni in pri vsakem skladu. Neto sredstva ostanejo;
+  2. **podvojen dan** (`duplicate`): neničelna vrednost je na cent enaka vrednosti istega sklada (ali skupni vrednosti)
+     prejšnji trgovalni dan. Velja posebej za pretok in posebej za neto sredstva. Če je podvojen pretok katerega koli
+     sklada, ni objavljen niti skupni pretok tega dne;
+  3. **manjka** (`missing`): ni vrstice ali je vrednost `null` (npr. sklad za zadnji dan še ni poročal).
+
+  Na dan, ko vsaj en sklad poroča, je 0 pri drugem skladu pravi 0 (ni bilo vplačil ali izplačil).
+- **Prvi zajem 1. 12. 2026:** 11 klicev, 9 skladov, 20 dni (2.–30. 11.). Oznako »ni objavljeno« dobijo dnevi 2.–4.,
+  17.–18. in 25. 11. (`all_zero`, 60 vrednosti pretoka). Podvojenih in manjkajočih vrednosti ni.
 
 ## Viri
 

@@ -1,4 +1,5 @@
 import { DAILY_LIMIT, usedToday } from "./budget.ts";
+import { etfPanel } from "./etf-panel.ts";
 import { openDb } from "./db.ts";
 
 /**
@@ -40,4 +41,14 @@ for (const { launchpad } of db.prepare("SELECT DISTINCT launchpad FROM pools WHE
   });
   const pools = (db.prepare("SELECT COUNT(*) n FROM pools WHERE launchpad = ? AND capture_kind = 'backfill'").get(launchpad) as { n: number }).n;
   console.log(`  ${launchpad.padEnd(18)} ${String(pools).padStart(6)} ${cells.join("")}`);
+}
+
+/* SOL ETF side panel: the latest day and how many values are "not published" (etf-panel.ts). */
+const etf = etfPanel(db);
+const latest = etf.days.at(-1);
+if (latest) {
+  const missing = etf.days.flatMap((day) => [day.total.flow, ...Object.values(day.funds).map((fund) => fund.flow)]).filter((cell) => cell.value === null).length;
+  const fmt = (value: number | null) => (value === null ? "not published" : `${(value / 1e6).toFixed(1)} M$`);
+  const soso = (db.prepare("SELECT calls FROM soso_usage WHERE day = date('now')").get() as { calls?: number } | undefined)?.calls ?? 0;
+  console.log(`\nSOL ETF: ${etf.days.length} days ${etf.days[0].date}…${latest.date}, ${etf.tickers.length} funds; ${latest.date} flow ${fmt(latest.total.flow.value)}, net assets ${fmt(latest.total.assets.value)}; flows not published: ${missing}; SoSoValue calls today: ${soso}`);
 }

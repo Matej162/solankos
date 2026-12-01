@@ -79,6 +79,28 @@ export function openDb(file = resolve(DATA_DIR, "pulse.sqlite")) {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       job TEXT NOT NULL, started_at TEXT NOT NULL, finished_at TEXT, calls INTEGER, note TEXT
     );
+    -- SOL ETF side panel (SoSoValue, free plan: the last 30 days per call, so each day's fetch overwrites the window
+    -- with SoSoValue's latest version). Values are stored as read; etf-panel.ts decides what is "not published".
+    CREATE TABLE IF NOT EXISTS etf_funds (
+      ticker TEXT PRIMARY KEY, name TEXT, exchange TEXT, first_seen TEXT NOT NULL, last_seen TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS etf_fund_days (
+      ticker TEXT NOT NULL, date TEXT NOT NULL,
+      net_inflow REAL, net_assets REAL, value_traded REAL, volume REAL, prem_dsc REAL,
+      cum_inflow REAL,                      -- kept for checks only, not shown
+      fetched_at TEXT NOT NULL,
+      PRIMARY KEY (ticker, date)
+    );
+    CREATE TABLE IF NOT EXISTS etf_summary_days (
+      date TEXT PRIMARY KEY,
+      total_net_inflow REAL, total_net_assets REAL, total_value_traded REAL,
+      cum_net_inflow REAL,                  -- kept for checks only, not shown
+      fetched_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS soso_usage (
+      day TEXT PRIMARY KEY,
+      calls INTEGER NOT NULL DEFAULT 0
+    );
   `);
   /* Added after the first capture (1 December 2026): the shortest window with a trade, from pools/multi's per-window counts. */
   const columns = (db.prepare("PRAGMA table_info(snapshots)").all() as Array<{ name: string }>).map((column) => column.name);
