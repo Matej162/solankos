@@ -154,6 +154,162 @@ referenčnima receptoma), podatki pa jo podprejo. Jedro je lasten izračun letne
 (30-dnevna okna in kurzor, priprava v ozadju), ne endpoint `pnl`. Iz ideje varuha bi lahko vzeli en del (npr. »najbolj
 tvegano, kar še držiš« iz `token info`) kot poglavje v Wrapped, ne kot samostojen izdelek.
 
+## 8. Dodatek: »Will it survive?« (sled Analytics, Data & Media)
+
+Ideja: preverba Solana memecoina s statistiko preživetja kohorte (koliko žetonov iz istega launchpada in obdobja je čez
+7, 14 ali 30 dni še živih). Preverjeno 1. 12. 2026 z okoli 40 klici (`probe-dexes`, `probe-cohort`,
+`probe-pool-history`, `probe-index-rate`, `probe-page-cap`).
+
+### 8.1 Kohorta po obdobju in launchpadu: da, a samo dokler je mlada
+
+- **DEX-i in launchpadi imajo svoje id-je** (`/onchain/networks/solana/dexes`, 40 na Solani):
+  - pump.fun: `pump-fun` (krivulja) in `pumpswap` (po »diplomi«);
+  - letsbonk: `letsbonk-fun`;
+  - Raydium: `raydium-launchlab`;
+  - Meteora: `meteora-dbc`, `meteora-damm-v2`;
+  - drugi: `bags-fm`, `heaven`, `moonit`, `moonshot`, `boop-fun`, `raydium`, `orca`.
+- **Megafilter** sprejme `networks=solana`, `dexes=<en id>`, `pool_created_hour_min/max` (starost v urah) in
+  `sort=pool_created_at_desc`. Vrne 20 poolov na stran, skupnega števila ne. Do strani 1000 omejitve ni bilo; stran
+  2400 je bila prazna, ker je bilo podatkov konec.
+- **`include_unknown_honeypot_tokens` vrne 400**, ker zahteva preverbo honeypota, ki na Solani ni podprta.
+- **`/onchain/categories/pump-fun/pools`** vrača samo najnovejše poole (20 v 24 sekundah), kohorte iz preteklosti iz
+  njega ne dobimo.
+- **Indeks se z leti prazni.** Gostota pump.fun poolov v megafiltru po starosti:
+
+  | Starost | Pooli na dan v indeksu |
+  |---|---|
+  | zadnja ura | okoli 40.000 |
+  | 7–8 dni | okoli 53.000 |
+  | 14–15 dni | okoli 1.200 |
+  | 21–22 dni | okoli 520 |
+  | 30–60 dni | okoli 200 |
+
+  Po okoli 8–14 dneh izgine okoli 98 % poolov. **Kohorta izpred 30–60 dni iz megafiltra je zato pristranska v korist
+  preživelih**, čeprav vsebuje tudi nekaj poolov brez poslov (likvidnost 0–100 $). Brez pristranskosti dobimo kohorto
+  samo, če jo shranimo, dokler je mlada (do okoli 7 dni). Za hackathon to pomeni:
+  - zbiranje začnemo takoj;
+  - danes zajamemo še zadnjih 7 dni (24. 11.–1. 12.);
+  - do 15. 12. imamo preživetje do okoli 21 dni;
+  - 30-dnevnega preživetja do roka pošteno ne moremo izmeriti.
+- **Navidezna likvidnost krivulje.** Pooli na pump.fun krivulji kažejo okoli 1.600 $ `reserve_in_usd` tudi brez enega
+  posla. Smrt poola je treba meriti z volumnom in posli, ne z likvidnostjo.
+
+### 8.2 Zgodovina mrtvih poolov: OHLCV da, likvidnost ne
+
+- **OHLCV mrtvega poola vrne sveče, a samo za intervale s posli.** Primeri:
+  - CHIBIKO (krivulja, 0 poslov v 24 h): 3 dnevne in 4 urne sveče med 1. in 27. 11.;
+  - CRUMB (po diplomi, likvidnost 2 $): 7 dnevnih in 14 urnih sveč.
+
+  Zadnja sveča je torej čas zadnjega posla, kar je dobra mera smrti. Za ceno na 7. ali 30. dan je treba vrednost
+  prenesti naprej iz zadnje sveče.
+- **Zgodovine likvidnosti ni.** Pool vrne samo trenutno `reserve_in_usd`; preteklih rezerv ni v nobenem preizkušenem
+  endpointu. Preživetje merimo z aktivnostjo (posli, volumen) in ceno (padec od vrha), ne z likvidnostjo na 7. in
+  30. dan.
+- **Neodprto:** ali OHLCV ostane na voljo za poole, ki izpadejo iz megafiltra. Seznam 20 poolov izpred 7–8 dni je
+  shranjen v `out/index-rate-created-7-8-days-ago.json`; čez teden dni preveri njihov OHLCV.
+- OHLCV obstaja tudi na ravni žetona (`/tokens/{address}/ohlcv/{tf}`, najlikvidnejši pool; tako ga uporablja recept
+  Wallet interface), zato iskanje poola ni nujno.
+
+### 8.3 Token Info na Solani (`/onchain/networks/solana/tokens/{a}/info`)
+
+- **GT Score:** `gt_score` (0–100) in `gt_score_details` (`pool`, `transaction`, `creation`, `info`, `holders`),
+  `gt_verified`.
+- **Pooblastila:** `mint_authority`, `freeze_authority` (vrednosti "yes"/"no").
+- **Oznake:** `is_honeypot` (na Solani vedno `"unknown"`), `is_nsfw`.
+- **Imetniki:** `holders.count` in `holders.distribution_percentage` (`top_10`, `11_20`, `21_40`, `rest`) z
+  `last_updated`.
+- **Razvijalec:** `developer_address`, `developer_holding_percentage`.
+- **Launchpad:** `launchpad_details` (`graduation_percentage`, `completed`, `completed_at`,
+  `migrated_destination_pool_address`), samo za žetone s krivuljo.
+- **Ostalo:** `categories` (npr. "Pump Fun"), `coingecko_coin_id` (pri majhnih memecoinih null), metapodatki.
+
+Primeri:
+
+| Žeton | GT | Imetniki | Krivulja | Delež razvijalca |
+|---|---|---|---|---|
+| CHIBIKO | 28 | 1 (top 10 = 100 %) | 0 % | 1,58 % |
+| CRUMB | 38 | `count: null`, chart pa pravi 5 | diplomiral | – |
+| forest | 39 | 10 | 4,85 % | – |
+
+Varnostne oznake za Solano so torej pooblastila, koncentracija, delež razvijalca in GT Score; honeypota ni.
+
+### 8.4 Top holders in holders chart za majhne memecoine: delujeta
+
+- **`top_holders`** vrne toliko, kolikor imetnikov je: 1 (CHIBIKO), 5 (CRUMB), 10 (forest); največ 40. Pool je označen
+  z `label: "LP"`, zato ga lahko izločimo iz koncentracije (tako dela recept Screener).
+- **`holders_chart days=max`** je tedenski: 2–6 točk za te žetone (forest: 35 → 15 imetnikov). Prva točka je teden
+  pred nastankom poola (tedenski predal).
+
+### 8.5 Nedavni posli poola (`/onchain/networks/solana/pools/{p}/trades`)
+
+- Vrne zadnje posle (do 300, zadnjih 24 ur): `kind` buy/sell, `volume_in_usd`, `tx_from_address`, čas.
+- Primer forest: 10 poslov, 4 nakupi, 6 prodaj, 3 kupci in 4 prodajalci.
+- Mrtvi pooli: 0 vrstic. Za pritisk prodaje je to dovolj, za zgodovino ne.
+- Za cel žeton čez vse poole obstaja tudi `/onchain/networks/solana/tokens/{a}/trades` (recept Tokenized stocks).
+- Okna `m5…h24` z buys, sells, buyers in sellers so že v vsaki vrstici megafiltra, brez dodatnega klica.
+
+### 8.6 Ocena klicev
+
+| Opravilo | Klici |
+|---|---|
+| **Ena preverba žetona:** token info, top holders, holders chart, token OHLCV (hour), token trades; kohortne stopnje iz lastne baze | **5–6** |
+| **Dnevni zajem kohorte:** vsi novi pump.fun pooli dneva (30.000–50.000) po 20 na stran | 1.500–2.500 (okoli 5 minut pri 500/min; okoli 75.000 kreditov na mesec) |
+| Isto samo za diplomirane (`pumpswap`) in manjše launchpade (letsbonk, LaunchLab, Meteora DBC, Bags) | nekaj deset |
+| **Dnevna osvežitev preživetja:** OHLCV za vzorec, npr. 1.000 poolov na kohorto pri starosti 1, 7, 14 dni | okoli 3.000 |
+| Alternativa: štetje živih iz megafiltra (`tx_count_min=1`, `tx_count_duration=24h`) za okno kohorte | okoli število živih / 20 |
+| **Enkratni zajem zadnjih 7 dni** (vse pump.fun) | okoli 10.000–15.000 |
+
+Priporočilo: **vzorec** (npr. 1.000 naključnih strani na launchpad na dan) namesto vseh. Plan Analyst (500.000
+kreditov) to zmore do konca hackathona z veliko rezerve.
+
+### 8.7 Recepti Builder Kita (iz `xray.json` vsakega recepta)
+
+- **Wallet interface (Consumer):**
+  - stanja iz `balances`; skupna vrednost brez žetonov pod 10 k$ likvidnosti;
+  - logotipi prek `tokens/multi` (30 naenkrat);
+  - PnL po žetonu in skupaj;
+  - varnostna značka iz token info za prvih 8 imetij: mint ali freeze, top 10 nad 50 %, GT pod 40;
+  - označene tokenizirane delnice (indeks naslovov iz `rwas/issuers`);
+  - 7-dnevni graf iz token OHLCV.
+- **24/7 market agent (AI Agents):**
+  - stanja, povezana z novicami in insights prek `related_coin_ids`;
+  - premik cene od objave novice (`market_chart/range`);
+  - trg (`/global`), premiki (`top_gainers_losers`), trending, PnL;
+  - povzetek, kjer vsaka številka kaže na klic;
+  - lasten ključ modela v brskalniku.
+- **Screener with a decision log (Trading):**
+  - dve poti: tokenizirane delnice in žetoni prek megafiltra;
+  - varnost (token info, top holders brez LP);
+  - smart money (top traders in njihov PnL: »net buying, holding, split or out«);
+  - momentum iz vrstic megafiltra;
+  - ocena 0–100 iz štirih delov z zaporami: mint ali freeze, top 10 nad 60 %, razvijalec nad 20 %;
+  - Buy/Watch/Avoid z razlogi in obvestilo na Telegram.
+- **Tokenized stocks on Solana (Analytics):**
+  - delež tokeniziranega zlata in delnic;
+  - vsi izdajatelji iste delnice;
+  - zgodovina cene in tržne kapitalizacije;
+  - Solana pooli in mesta trgovanja;
+  - imetniki;
+  - posli v živo (vsakih 5 s);
+  - gibanje cene, ko je borza NYSE zaprta;
+  - lestvica izdajateljev.
+
+**Kje se »Will it survive?« razlikuje.** Noben recept ne meri preživetja skozi čas in ne primerja žetona z njegovo
+kohorto. Najbližji je Screener (trenutna ocena enega žetona z varnostnimi zaporami). Če preverba žetona postane kartica
+z oceno, je to zelo blizu njemu. Jedro mora biti statistika kohorte: krivulje preživetja po launchpadu, deležu
+razvijalca, koncentraciji ob nastanku in uri lansiranja. Žeton dobi samo svoje mesto na teh krivuljah.
+
+### 8.8 Izvedljivost
+
+**Izvedljivo, s pošteno omejitvijo časa.**
+- Preživetje do okoli 21 dni brez pristranskosti preživelih je mogoče, če kohorte zajemamo od zdaj naprej in danes
+  zajamemo še zadnjih 7 dni.
+- 30-dnevno preživetje do 15. 12. ni mogoče brez pristranskosti. Lahko ga pokažemo kot »spodnjo mejo iz indeksa« z
+  jasno oznako.
+- Merilo smrti so posli in volumen, ne likvidnost.
+- Lastnosti ob nastanku (razvijalec, koncentracija, GT Score) moramo shraniti ob zajemu: token info kaže samo trenutno
+  stanje.
+
 ## Viri
 
 - Hackathon: https://superteam.fun/earn/hackathon/long-tail
