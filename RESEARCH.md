@@ -417,8 +417,36 @@ Korake ima poročilo v klepetu.
 - **Docs MCP:** `https://docs.coingecko.com/mcp`.
 - **Agent Skill:** `https://github.com/coingecko/skills` (`npx skills add coingecko/skills`).
 - **Solana:** stran o agentih je vrnila 429, ni prebrana.
-- **SOL ETF (SoSoValue):** čaka na `SOSOVALUE_API_KEY` v `.env`. Poti so iz Coinleeja (`/openapi/v1/etfs?symbol=SOL`,
-  `summary-history`, zgodovina po skladu).
+- **SOL ETF (SoSoValue):** glej 9.6.
+
+### 9.6 SOL ETF v SoSoValue (preverjeno 1. 12. 2026)
+
+Skripta `scripts/probe-sol-etf.ts`, odgovori v `out/sosovalue/`; skupaj 16 klicev. Osnova `https://openapi.sosovalue.com`,
+glava `x-soso-api-key`.
+
+- **Plan in meje.** Ključ je na planu **free**: 100 klicev na minuto, **10.000 na mesec** (glave `x-ratelimit-*`; 1. 12.
+  ostalo okoli 9.880). Ključ si deli s Coinleejem, zato mora biti poraba majhna.
+- **Zgodovina samo 30 dni.** `start_date`/`end_date` starejši od 30 dni vrneta 403 (»Plan free: history is limited to
+  the last 30 day(s)«). `limit=300` in `page=2` vrneta istih 20 trgovalnih dni (2. 11.–30. 11. 2026). Daljšo vrsto
+  dobimo samo z dnevnim zajemom od zdaj (do 15. 12. okoli 6 tednov) ali z višjim planom.
+- **Seznam skladov** (`/openapi/v1/etfs?symbol=SOL&country_code=US`): 9 ameriških SOL ETF-jev: BSOL (Bitwise), GSOL
+  (Grayscale), VSOL (VanEck), FSOL (Fidelity), SOLC (Canary Marinade), TSOL (21Shares), SOEZ (Franklin), QSOL (Invesco
+  Galaxy), MSOL (Morgan Stanley). Polja: ticker, name, exchange.
+- **Skupaj po dnevih** (`/openapi/v1/etfs/summary-history?symbol=SOL&country_code=US`): `date`, `total_net_inflow`,
+  `total_value_traded`, `total_net_assets`, `cum_net_inflow`.
+- **Po skladu** (`/openapi/v1/etfs/{ticker}/history`): `date`, `net_inflow`, `cum_inflow`, `net_assets`,
+  `currency_share`, `prem_dsc`, `value_traded`, `volume`. `…/market-snapshot` vrne zadnji dan (z datumom 1. 12., a s
+  številkami 30. 11.).
+- **November 2026:**
+  - neto odliv okoli −65 mio $ (kumulativno 1.469 → 1.404 mio $); največji dan 6. 11. (−25,1 mio $), edini večji priliv
+    16. 11. (+11,7 mio $);
+  - neto sredstva 1.358 → 994 mio $ (−27 %, večinoma zaradi cene SOL);
+  - BSOL ima 706 mio $ od 994 mio $ (71 %), sledita FSOL (132 mio $) in GSOL (93 mio $); ostali pod 32 mio $.
+- **Za preveriti:**
+  - vsota `cum_inflow` po skladih (okoli 1.504 mio $) je za okoli 100 mio $ večja od skupnega `cum_net_inflow`
+    (1.404 mio $); neto sredstva se ujemajo (994 mio $). Verjetno GSOL (preoblikovan trust) ali TSOL (`cum_inflow` 0);
+  - 9. in 10. 11. imata enak odliv (−10,6 mio $) in enako kumulativo, morda podvojen dan;
+  - dnevi z ničelnim pretokom pri vseh skladih (2.–4., 17.–18., 25. 11.) so lahko neobjavljeni dnevi, ne pravih 0.
 
 ## Viri
 
