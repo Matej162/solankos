@@ -13,7 +13,7 @@ const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100)
  * is left under observation are not drawn (the curve ends). Legend with sample sizes, crosshair tooltip with every
  * series, and a table view (required: some series colours are under 3:1 on the light surface).
  */
-export function SurvivalChart({ curves, mode = "launched", height = 340 }: { curves: Curve[]; mode?: "launched" | "alive"; height?: number }) {
+export function SurvivalChart({ curves, mode = "launched", height = 340, marker }: { curves: Curve[]; mode?: "launched" | "alive"; height?: number; marker?: { hours: number; label: string } }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [hover, setHover] = useState<number | null>(null);
@@ -76,6 +76,13 @@ export function SurvivalChart({ curves, mode = "launched", height = 340 }: { cur
               if (pts.length < 2) return null;
               return <path key={c.launchpad} d={pts.map((p, i) => `${i ? "L" : "M"}${x(p.hours).toFixed(1)},${y(Math.min(1, value(c, p))).toFixed(1)}`).join("")} fill="none" stroke={launchpadColor(c.launchpad)} strokeWidth={2} strokeLinejoin="round" />;
             })}
+            {marker && marker.hours >= 1 && (
+              <g>
+                <line x1={x(Math.min(marker.hours, hours.at(-1) ?? 168))} x2={x(Math.min(marker.hours, hours.at(-1) ?? 168))} y1={pad.t} y2={height - pad.b} stroke="var(--spark)" strokeWidth={2} />
+                <rect x={x(Math.min(marker.hours, hours.at(-1) ?? 168)) - 4} y={pad.t} width={marker.label.length * 6.6 + 12} height={18} rx={4} fill="var(--spark)" />
+                <text x={x(Math.min(marker.hours, hours.at(-1) ?? 168)) + 2} y={pad.t + 12.5} style={{ font: "600 11px var(--font-geist-mono)", fill: "#06120c" }}>{marker.label}</text>
+              </g>
+            )}
             {hx !== null && <line x1={x(hx)} x2={x(hx)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}
             {hx !== null && shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return p && (p.atRisk > 0 || p.survival === 0) ? <circle key={c.launchpad} cx={x(hx)} cy={y(Math.min(1, value(c, p)))} r={4} fill={launchpadColor(c.launchpad)} stroke="var(--panel)" strokeWidth={2} /> : null; })}
           </svg>
