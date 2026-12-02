@@ -1,0 +1,106 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { GainersLosers } from "@/components/Movers";
+import { cached } from "@/lib/server/db";
+import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
+import { defFrom, memeMovers } from "@/lib/server/overview";
+import { launchpadName } from "@/lib/launchpads";
+
+export const metadata: Metadata = { title: "Highlights" };
+export const revalidate = 600;
+
+type Pick = { address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; alive: boolean };
+type Highlights = {
+  cohortSize: number; windowEnd: string | null; sampled: number; stillAlive: number; deathsInCohort: number;
+  longest: Pick | null; fastestDeath: Pick | null; launchpadOfDay: { launchpad: string; n: number; k: number; pct: number; low: number; high: number } | null;
+};
+const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
+const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(0)}k` : `$${v.toFixed(0)}`);
+const age = (h: number | null) => (h === null ? "–" : h < 48 ? `${h.toFixed(0)} h` : `${(h / 24).toFixed(0)} d`);
+
+function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
+  return (
+    <div className="panel" style={{ overflowX: "auto" }}>
+      <div style={{ padding: "12px 14px 0" }}><b>{title}</b></div>
+      <table className="table" style={{ fontSize: 13 }}>
+        <thead><tr><th>#</th><th>Pool</th><th>DEX</th><th>24h volume</th><th>24h</th><th>Age</th></tr></thead>
+        <tbody>
+          {rows.map((p, i) => (
+            <tr key={p.address} style={{ cursor: p.baseAddress ? "pointer" : "default" }}>
+              <td style={{ color: "var(--dim)" }}>{i + 1}</td>
+              <td>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}{p.stock && <span className="badge badge-acc" style={{ marginLeft: 8 }}>xStock</span>}</td>
+              <td style={{ textAlign: "left" }}>{p.dex}</td>
+              <td>{usd(p.volume24)}</td>
+              <td className={p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24.toFixed(1)}%`}</td>
+              <td style={{ color: "var(--dim)" }}>{age(p.ageHours)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default async function HighlightsPage() {
+  const def = defFrom((await cookies()).get("pulse_def")?.value);
+  const [h, movers, trending, volume] = await Promise.all([cached<Highlights>(`highlights:${def}`), memeMovers(), trendingPools(), topVolumePools()]);
+  const top10 = volume.slice(0, 10);
+  const stocks = top10.filter((p) => p.stock).length;
+  const trendAges = trending.map((p) => p.ageHours).filter((x): x is number => x !== null).map((h) => h / 24).sort((a, b) => a - b);
+  const medianAge = trendAges.length ? trendAges[Math.floor(trendAges.length / 2)] : null;
+
+  return (
+    <div className="content">
+      <header className="page-head">
+        <div><h1 className="page-title">Highlights</h1><p className="page-sub">Today&apos;s movers, pools and survival stories on Solana.</p></div>
+        <DefinitionToggle value={def} />
+      </header>
+
+      {h && (
+        <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><span className="kicker">From our sample · {def} · latest daily sample n={h.cohortSize.toLocaleString("en-US")}</span></div>
+          <div className="panel split">
+            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="kicker">Longest-living sampled token</span>
+              {h.longest ? (<>
+                <span style={{ fontSize: 22, fontWeight: 700 }}>{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
+                <span className="section-note">{launchpadName(h.longest.launchpad)} launch, still meeting the {def} rule; {h.stillAlive} of {h.sampled.toLocaleString("en-US")} sampled tokens are alive now.</span>
+              </>) : <span className="section-note">No sampled token is alive now.</span>}
+            </div>
+            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="kicker">Launchpad of the day</span>
+              {h.launchpadOfDay ? (<>
+                <span style={{ fontSize: 22, fontWeight: 700 }}>{launchpadName(h.launchpadOfDay.launchpad)} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
+                <span className="section-note">Best 1 h survival in the latest daily sample ({h.launchpadOfDay.k} of {h.launchpadOfDay.n}, 95% CI {h.launchpadOfDay.low.toFixed(0)}–{h.launchpadOfDay.high.toFixed(0)}%); launchpads with at least 20 sampled tokens.</span>
+              </>) : <span className="section-note">Not enough tokens in the latest sample.</span>}
+            </div>
+            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              <span className="kicker">Fastest death of the day</span>
+              {h.fastestDeath ? (<>
+                <span style={{ fontSize: 22, fontWeight: 700 }}>{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
+                <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: had a real market, then its last real trade came {hrs(h.fastestDeath.hours)} after launch ({h.deathsInCohort} such deaths in the latest sample).</span>
+              </>) : <span className="section-note">No death among tokens that had a market in the latest sample.</span>}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <GainersLosers movers={movers} />
+
+      <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="section-head"><h2 className="section-title">Pools</h2><span className="kicker">Solana DEXes · 24h · live</span></div>
+        <p className="section-note" style={{ margin: 0 }}>
+          {stocks ? `${stocks} of the 10 highest-volume Solana pools trade a tokenized stock (xStock). ` : "No tokenized stock is among the 10 highest-volume Solana pools right now. "}
+          {medianAge !== null ? `Half of today's ${trending.length} trending pools are under ${medianAge < 2 ? `${(medianAge * 24).toFixed(0)} hours` : `${medianAge.toFixed(0)} days`} old.` : ""}
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(460px, 1fr))", gap: 16 }}>
+          <PoolTable title="Trending pools" rows={trending.slice(0, 10)} />
+          <PoolTable title="Highest-volume pools" rows={top10} />
+        </div>
+        <span className="kpi-sub">A pool is marked xStock only when CoinGecko names its base token an xStock. Data by CoinGecko API.</span>
+      </section>
+    </div>
+  );
+}

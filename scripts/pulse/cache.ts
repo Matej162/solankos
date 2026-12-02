@@ -87,6 +87,48 @@ function launchHour(pools: Pool[], definition: Definition, launchpads: string[])
   return { launchpads, pools: map.pools, hours, blocks, byHour: chiSquare(hours), byBlock: chiSquare(blocks) };
 }
 
+/** Highlights from our own sample (no claims we do not measure): the longest-living sampled token still alive, the
+ * launchpad with the best 1 h survival in the latest daily sample (n >= 20), and the fastest death among tokens of
+ * that sample that ever had a real market. */
+async function highlights(db: Store, pools: Pool[], definition: Definition) {
+  const run = await db.get<{ started_at: string }>("SELECT started_at FROM runs WHERE job = 'capture' AND finished_at IS NOT NULL AND (note IS NULL OR note NOT LIKE 'dry%') ORDER BY started_at DESC LIMIT 1");
+  const tokens = new Map((await db.all<{ address: string; token_address: string }>("SELECT address, token_address FROM pools")).map((r) => [r.address, r.token_address]));
+  const life = new Map(pools.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
+  const describe = (p: Pool) => ({ address: tokens.get(p.address) ?? null, symbol: (p.name ?? "").split(" / ")[0], launchpad: p.launchpad, createdAt: p.created_at, hours: life.get(p.address)!.hours, alive: life.get(p.address)!.censored });
+  const alive = pools.filter((p) => life.get(p.address)!.censored).sort((a, b) => life.get(b.address)!.hours - life.get(a.address)!.hours);
+  const end = run ? Date.parse(run.started_at) / 1000 : Date.now() / 1000;
+  const cohort = pools.filter((p) => p.capture_kind === "daily" && p.createdAt <= end && p.createdAt > end - 86_400 && p.observedAt - p.createdAt >= 3_600);
+  const byLp = [...new Set(cohort.map((p) => p.launchpad))].map((launchpad) => {
+    const g = cohort.filter((p) => p.launchpad === launchpad);
+    const k = g.filter((p) => life.get(p.address)!.hours > 1).length;
+    return { launchpad, n: g.length, k, ...wilson(k, g.length) };
+  }).filter((x) => x.n >= 20).sort((a, b) => b.pct - a.pct);
+  const deaths = cohort.filter((p) => life.get(p.address)!.everAlive && !life.get(p.address)!.censored).sort((a, b) => life.get(a.address)!.hours - life.get(b.address)!.hours);
+  return {
+    cohortSize: cohort.length, windowEnd: run?.started_at ?? null,
+    longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
+    launchpadOfDay: byLp[0] ?? null, launchpadRanking: byLp,
+    fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,
+  };
+}
+
+/** League table by launchpad and the liquidity of each graduate's new pool (latest snapshot, else read at lookup). */
+async function league(db: Store, pools: Pool[], definition: Definition) {
+  const f = funnel(pools, definition);
+  const curves = curvesByLaunchpad(pools, definition);
+  const rows = f.map((r) => {
+    const c = curves.find((x) => x.launchpad === r.launchpad);
+    return { ...r, medianAliveHours: c?.medianAliveHours ?? null, everAlivePct: c?.everAlivePct ?? 0 };
+  });
+  const grads = await db.all<{ address: string; launchpad: string; reserve_usd: number | null; migrated_dex: string | null }>(
+    "SELECT g.address, p.launchpad, g.reserve_usd, g.migrated_dex FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap'"
+  );
+  const latest = new Map<string, number>();
+  for (const r of await db.all<{ address: string; reserve_usd: number | null }>("SELECT address, reserve_usd FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 ORDER BY day")) if (r.reserve_usd !== null) latest.set(r.address, Number(r.reserve_usd));
+  const dots = grads.map((g) => ({ launchpad: g.launchpad, dex: g.migrated_dex, reserve: latest.get(g.address) ?? (g.reserve_usd === null ? null : Number(g.reserve_usd)) })).filter((d) => d.reserve !== null);
+  return { rows, dots };
+}
+
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   const db = await openDb();
   const pools = await load(db);
@@ -124,6 +166,12 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     });
   }
   await write(db, "launchpads", { computedAt, graduation: grad });
+  for (const definition of Object.values(DEFINITIONS)) {
+    await write(db, `highlights:${definition.name}`, { computedAt, definition: definition.name, ...(await highlights(db, pools, definition)) });
+    await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition)), pump: pumpConditional(pools, definition) });
+  }
+  /* Launches indexed per UTC cohort day (daily capture and backfill windows), for the SOL ETF page */
+  await write(db, "launches", { computedAt, windows: degenComponents(pools, DEFINITIONS.default).map((w) => ({ window: w.window, launches: w.launches, sampled: w.sampled })) });
   await write(db, "themes", { computedAt, ...themes(pools, DEFINITIONS.default) });
   await write(db, "etf", { computedAt, ...(await etfPanel(db)) });
   const keys = await db.all<{ key: string; computed_at: string }>("SELECT key, computed_at FROM workspace_cache ORDER BY key");
