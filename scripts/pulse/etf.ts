@@ -25,6 +25,13 @@ const SPACING_MS = 1_500;
 
 const db = await openDb();
 const now = new Date().toISOString();
+/* SoSoValue publishes once a day: a second run the same UTC day (the fallback cron) does not fetch again. */
+const doneToday = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM runs WHERE job = 'etf' AND started_at >= ? AND finished_at IS NOT NULL AND note NOT LIKE 'stopped%'", [utcDay() + "T00:00:00"]);
+if (doneToday?.n) {
+  console.log("etf: already fetched today, skipped");
+  await db.close();
+  process.exit(0);
+}
 const runId = await startRun(db, "etf");
 const bump = (day: string) => db.run("INSERT INTO soso_usage (day, calls) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET calls = soso_usage.calls + 1", [day]);
 const used = async () => Number((await db.get<{ calls: number }>("SELECT calls FROM soso_usage WHERE day = ?", [utcDay()]))?.calls ?? 0);
