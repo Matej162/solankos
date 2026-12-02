@@ -123,6 +123,12 @@ pozneje Blink »preveri žeton«.
 Številke in omejitve so v RESEARCH.md 9.8. Vse strani berejo **vnaprej izračunane podatke**. Dnevni zagon jih po koraku
 `survival` zapiše v novo tabelo `workspace_cache (page, params, payload, computed_at)`, zato je API samo branje.
 
+**Odločitve (Matej, 2. 12. 2026):**
+- toplotna karta samo po uri (24 stolpcev);
+- Degen Index, kot je predlagan: do 14 dni samo sestavine, nato »začasno«;
+- teme s ključnimi besedami, »neuvrščeno« vedno vidno;
+- loterija z izhodiščem VWAP minut 5–15 in »1 od N« z intervalom zaupanja.
+
 ### Strani in API
 
 Vsak odgovor ima `definition` (`default` | `strict`), `n` pri vsaki vrednosti, `computedAt`, `limitations[]` (besedilo
