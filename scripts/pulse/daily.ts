@@ -11,9 +11,11 @@ import { openDb } from "./db.ts";
  *                  computer that was off for two days loses no cohort
  *   3. capture     the last 24 hours
  *   4. graduated   OHLCV of the pools graduated tokens moved to, for the rebuilt days
- *   5. etf         SOL ETF flows and net assets from SoSoValue (side panel, about 11 calls; the last 30 days each run,
+ *   5. lifetimes   minute OHLCV of new pools and of pools still trading at the last read (time of death)
+ *   6. survival    Kaplan–Meier curves by launchpad, default and strict definition
+ *   7. etf         SOL ETF flows and net assets from SoSoValue (side panel, about 11 calls; the last 30 days each run,
  *                  so missed days fill themselves)
- *   6. status      a summary into the log
+ *   8. status      a summary into the log
  *
  * Each step's output goes to data/logs/<day>.log. A step that fails or meets the call budget does not stop the next.
  *
@@ -46,5 +48,7 @@ if (gapHours > 30) {
 }
 step("scripts/pulse/capture.ts");
 step("scripts/pulse/graduated.ts");
+step("scripts/pulse/lifetimes.ts", ["--reserve", "0"]);
+step("scripts/pulse/survival.ts");
 step("scripts/pulse/etf.ts");
 step("scripts/pulse/status.ts");

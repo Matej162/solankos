@@ -360,8 +360,16 @@ vzorec pokrije ves dan.
 - **Lastnosti ob nastanku:** mint in freeze authority sta pri vseh vzorčenih žetonih izklopljeni (pump.fun in drugi
   launchpadi ju ugasnejo ob ustvarjanju), zato kot ločilo nista uporabni. Ločijo GT Score, delež top 10, delež
   razvijalca in krivulja.
-- **Za preveriti:** pri `meteora-dbc` (89 %) in `bags-fm` (38 %) Token Info pravi, da je krivulja končana
-  (`launchpad_details.completed`), kar je za naključne nove žetone sumljivo visoko.
+- **Diplomiranje pri `meteora-dbc` (89 %) in `bags-fm` (38 %) je resnično, a takojšnje** (preverjeno 2. 12. na
+  vzorcu 16 diplomiranih in 6 kontrolnih žetonov, `scripts/probe-graduation.ts`):
+  - pri vseh 16 obstaja preseljeni pool `meteora-damm-v2`, nastal **0–20 minut po launch poolu**; `completed_at` se
+    ujema s časom nastanka novega poola;
+  - po selitvi ima launch pool 0–10 $ likvidnosti, novi pool pa **0–3 $**. Posle v zadnjih 24 h imajo le 3 od 16
+    (npr. Haruka 1.659 poslov in 68 k$ volumna);
+  - kontrolni (nediplomirani) imajo krivuljo pod 0,2 % in okoli 2.000 $ navidezne likvidnosti krivulje, brez poslov;
+  - razlaga: krivuljo v nekaj minutah odkupi en kupec ali skupina (bundle), žeton se preseli, likvidnost novega poola
+    nato izgine. Diploma pri teh launchpadih zato **ni znak uspeha**. Definicija preživetja to že pravilno obravnava,
+    ker žeton ocenjuje po poslih v novem poolu. V aplikaciji »diplomiral v < 1 h« ne prikazujemo kot uspeh.
 
 ### 9.3 Predlog definicije »preživel na dan N« (odločiš ti)
 
@@ -387,7 +395,56 @@ Prvi rezultati iz zgodovine za nazaj s to definicijo (brez popravka za diplomira
 Pri blažji meji (100 $, 1 ura) se številke skoraj ne spremenijo: memecoini umrejo v prvih urah. Krivulja bo zato
 zanimiva v urah dneva 0, ne le po dnevih. Urni OHLCV to omogoča.
 
+**Potrjeno 2. 12. 2026:** zgornja definicija je privzeta (`default`). Za prikaz robustnosti obstaja še stroga
+različica (`strict`: ≥ 5.000 $, ≥ 25 poslov, ≥ 10 kupcev). Obe sta v `scripts/pulse/definitions.ts`, izbira s
+`--definition default|strict`.
+
+### 9.3a Čas smrti iz minutnega OHLCV (2. 12. 2026)
+
+- **Vir.** Minutni OHLCV (`/pools/{p}/ohlcv/minute`) vrne samo minute s posli, najnovejše najprej, največ 1.000 na klic
+  (`before_timestamp` za starejše). Za mrtev pool en klic pokrije celo življenje. Pri diplomiranih žetonih se prebere še
+  novi pool, minute se seštejejo. 2.253 poolov in 417 preseljenih je stalo 2.695 klicev; 2.249 zgodovin je popolnih
+  (4 aktivni pooli so presegli 4 strani). Shranjeno je 70.521 minut, baza ima 13 MB.
+- **Zadnji pravi posel** je konec zadnjega 24-urnega okna, ki izpolni definicijo: volumen in **aktivne minute kot spodnja
+  meja za posle**. Življenjska doba je zadnji pravi posel minus nastanek, 0 če okno nikoli ne zadosti. Pool, ki definicijo
+  izpolni še v zadnjih 24 urah pred branjem, je živ (cenzuriran). Kupcev OHLCV ne kaže, zato pogoja kupcev tu ni.
+  Ocena preživetja je zaradi spodnje meje rahlo prenizka.
+- **Krivulja:** Kaplan–Meier po launchpadu, ker so kohorte različno stare (`scripts/pulse/survival.ts`, točke tudi v
+  `out/survival-<definicija>.json`). Ob vsakem odstotku je število poolov, ki so bili tisti trenutek še opazovani in živi.
+
+| Launchpad | Pooli | Kdaj živ | Mediana med živimi | 1 h | 6 h | 24 h | 3 d | 7 d |
+|---|---|---|---|---|---|---|---|---|
+| **privzeta** | | | | | | | | |
+| pump-fun | 820 | 10 % | 15,2 h | 8,9 % | 6,3 % | 2,2 % | 0,3 % | 0 % |
+| pumpswap | 540 | 58 % | 8,0 h | 42,8 % | 35,0 % | 17,1 % | 6,1 % | 3,5 % (n = 3) |
+| meteora-dbc | 240 | 40 % | 60 min | 20,0 % | 11,7 % | 7,8 % | – | – |
+| bags-fm | 229 | 27 % | 15 min | 3,1 % | 1,3 % | 0 % | 0 % | 0 % |
+| raydium-launchlab | 204 | 13 % | 14,7 h | 11,8 % | 9,8 % | 4,6 % | 2,0 % | 0 % |
+| letsbonk-fun | 155 | 9 % | 6,1 h | 7,7 % | 5,2 % | 1,9 % | 0 % | 0 % |
+| moonit | 65 | 0 % | – | 0 % | 0 % | 0 % | 0 % | 0 % |
+| **stroga** | | | | | | | | |
+| pump-fun | 820 | 3 % | 23,7 h | 2,8 % | 2,7 % | 0,9 % | 0 % | 0 % |
+| pumpswap | 540 | 33 % | 8,5 h | 26,7 % | 19,8 % | 8,3 % | 2,6 % | 1,2 % (n = 2) |
+| meteora-dbc | 240 | 6 % | 1,3 h | 3,8 % | 1,7 % | 0,6 % | 0 % | 0 % |
+| bags-fm | 229 | 0,4 % | 21,3 h | 0,4 % | 0,4 % | 0 % | 0 % | 0 % |
+| raydium-launchlab | 204 | 6 % | 24,1 h | 6,4 % | 5,9 % | 3,3 % | 1,0 % | – |
+| letsbonk-fun | 155 | 4 % | 20,8 h | 3,9 % | 3,2 % | 0 % | 0 % | 0 % |
+| moonit | 65 | 0 % | – | 0 % | 0 % | 0 % | 0 % | 0 % |
+
+Mediana čez vse poole je povsod 0 (pumpswap 24 min), ker večina žetonov definicije ne izpolni nikoli. Zato je bolj
+povedna mediana med pooli, ki so bili kdaj živi. Opombe:
+- Po 3 in 7 dneh je vzorcev malo (0–8 živih) in vsi so iz zajema za nazaj. Kohorta 7. dne je pristranska (9.2), zato
+  ti številki še nista zanesljivi.
+- Pumpswap so že diplomirani žetoni, zato je pri njih delež živih višji. Življenje na krivulji pump.fun pred diplomo
+  pri njih ni zajeto.
+- Vrstni red launchpadov je pri obeh definicijah enak, kar kaže na robustnost.
+- Meteora DBC ima 40 % kdaj živih, a mediano 60 min. To se ujema s takojšnjim diplomiranjem (9.2).
+
 ### 9.4 Zagon vsak dan
+
+**Stanje 2. 12.:** naloga »Solana Pulse« je bila registrirana 1. 12. ob 21:10, torej po 19:00. Prvi zagon je zato
+2. 12. ob 19:00 in zapisnikov še ni. Nastavitev »ne zaženi na bateriji« (`DisallowStartIfOnBatteries`) je vklopljena,
+zato na bateriji zagon izpade.
 
 Priporočilo: **Windows Task Scheduler** na tvojem računalniku z možnostjo »zaženi takoj, ko je zamujen«, ker:
 - podatki ostanejo lokalni;

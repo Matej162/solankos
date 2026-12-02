@@ -1,6 +1,7 @@
 import { DAILY_LIMIT, usedToday } from "./budget.ts";
 import { etfPanel } from "./etf-panel.ts";
 import { openDb } from "./db.ts";
+import { definitionFromArgs } from "./definitions.ts";
 
 /**
  * Solana Pulse: what is stored, today's calls, and a first survival table from the backfill's daily activity.
@@ -8,12 +9,14 @@ import { openDb } from "./db.ts";
  *   npx tsx scripts/pulse/status.ts [--min-volume 500] [--min-hours 3]
  *
  * "Alive on day N" here (backfill, from hourly candles): volume of at least --min-volume $ and trades in at least
- * --min-hours different hours in the 24 hours of day N after creation. The definition is not settled (Matej decides);
+ * --min-hours different hours in the 24 hours of day N after creation. --definition default|strict (definitions.ts) sets the
+ * volume threshold; hourly candles show neither trades nor buyers, so active hours stand in for them;
  * the thresholds are parameters so the curves can be compared.
  */
 const args = process.argv.slice(2);
 const option = (name: string, fallback: number) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : fallback);
-const MIN_VOLUME = option("--min-volume", 500);
+const DEFINITION = definitionFromArgs();
+const MIN_VOLUME = option("--min-volume", DEFINITION.minVolumeUsd);
 const MIN_HOURS = option("--min-hours", 3);
 const db = openDb();
 
