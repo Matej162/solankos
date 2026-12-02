@@ -19,6 +19,8 @@ Ozadje, endpointi in ugotovitve so v [RESEARCH.md](RESEARCH.md).
 
 - Vsa koda nastaja od 1. 12. 2026 naprej. Ne kopiraj kode iz starejših projektov (npr. Coinlee) ali receptov Builder
   Kita; lahko jih uporabiš kot vir informacij (poti API-ja), kodo napiši na novo.
+- Aplikacija ima vizualni slog po Coinleeju (mini-crypto, Dashboards). Coinlee se sme samo pogledati (barve, razmiki,
+  ploščice, stranska navigacija, merilniki), kode se ne kopira. V README: »vizualni slog po Coinleeju, vsa koda od 1. 12.«
 
 ## Git
 

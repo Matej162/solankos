@@ -175,3 +175,73 @@ Ena številka na dan izida (UTC), samo iz dnevnega zajema od 1. 12. 2026 (dnevi 
 - Preverba: 200 ročno označenih žetonov, poročamo natančnost po temi.
 - Na strani je **»neuvrščeno« vedno vidno kot svoj stolpec**. Brez tega bi bil vtis, da je razvrščenih veliko več.
 - Dokler ni preverbe, je stran označena kot poskusna.
+
+## 5. Aplikacija: tržni del in struktura (predlog, 2. 12. 2026)
+
+Vizualni slog po Coinleeju (pogledano, koda ni kopirana; v README: »vizualni slog po Coinleeju, vsa koda od 1. 12.«):
+- topla svetlo siva stran, bele ploščice z mehko obrobo, en oranžen poudarek, zelena in rdeča za rast in padec;
+- zaobljenja v štirih stopnjah, svetla in temna tema;
+- stranska navigacija, aktivna postavka z oranžnim robom;
+- ploščice s KPI zgoraj, grafi pod njimi.
+
+Barve in razmike določimo na novo kot lastne spremenljivke CSS.
+
+### Overview
+
+- **Ploščice (KPI):**
+  - cena SOL in 24 h;
+  - kapitalizacija SOL;
+  - Solana memecoini (kapitalizacija, 24 h);
+  - razmerje memecoini / SOL;
+  - stablecoini na Solani (USDC + USDT ponudba);
+  - SOL ETF: neto sredstva in zadnji dnevni pretok (»ni objavljeno«, kjer velja);
+  - Pulse: izidi na dan in delež živih po 1 h;
+  - Degen Index: sestavine ali »kalibracija N od 30 dni«.
+- **Grafi:**
+  - cena SOL (1 d / 90 d / 1 l / vse);
+  - memecoini za nazaj, z oznako »rekonstrukcija iz top 50«;
+  - stablecoini na Solani od 2. 12.
+- **Vir in osveževanje:** trg v živo prek strežnika s predpomnilnikom 5–10 min, Pulse iz baze.
+
+### Highlights
+
+- **Gibalci:**
+  - top gainers in losers med žetoni Solane (`top_gainers_losers`, kategorija Solana), filter: volumen 24 h ≥ 100 k$;
+  - ločeno memecoini (`coins/markets`, `solana-meme-coins`, po 24 h spremembi, kapitalizacija ≥ 1 mio $).
+- **Pooli:**
+  - trending pooli na Solani;
+  - pooli z največjim volumnom, z oznako »tokenizirana delnica«, kjer velja.
+- **Iz Pulsa:**
+  - najdlje živ žeton današnje kohorte;
+  - launchpad dneva (največji delež živih po 1 h);
+  - najhitrejša smrt dneva.
+
+### Struktura (Next.js, App Router)
+
+```
+core/                      skupna logika za zajem in aplikacijo (prestavljeno iz scripts/pulse):
+                           definitions, lifetime, kaplanMeier, wilson, etfPanel, themes, lottery
+jobs/                      dnevni zajem (današnji scripts/pulse), piše v Postgres in workspace_cache
+app/
+  layout.tsx               tema, pisave, ogrodje s stransko navigacijo, »Data by CoinGecko API«
+  page.tsx                 Overview
+  highlights/page.tsx
+  survival/page.tsx        krivulje po launchpadu, default/strict, lijak, kill zone
+  odds/page.tsx            loterija (1 od N), »če preživi X ur«, toplotna karta po uri
+  launchpads/page.tsx      primerjava; launchpads/[id]/page.tsx: en launchpad, diplomiranje
+  etf/page.tsx             SOL ETF panel (pretoki, neto sredstva, »ni objavljeno«)
+  news/page.tsx            /news in /insights za Solano; memecoini iz top 20 coin_id (redke)
+  token/[address]/page.tsx Token report: preverba žetona v živo in njegovo mesto na krivuljah
+  method/page.tsx          docs/kako-merimo.md
+  api/…                    route handlers iz razdelkov 2 in 4, plus /api/market/overview in /api/market/highlights
+lib/db.ts                  bralni dostop (vloga reader)
+lib/coingecko.ts           strežniški odjemalec s predpomnilnikom (ključ nikoli v brskalniku)
+```
+
+- **Stran in podatki:**
+  - Survival, Odds, Launchpads: `workspace_cache`, enkrat na dan;
+  - Overview, Highlights, News: CoinGecko v živo s predpomnilnikom;
+  - ETF: baza;
+  - Token report: v živo, 3–6 klicev na žeton, predpomnilnik 5 min, omejitev na IP.
+- **Poraba v živo:** ob predpomnilniku 10 min okoli 6 klicev na osvežitev Overviewa in 5 Highlightsa, torej največ okoli
+  1.600 na dan, ne glede na število obiskovalcev. To je v okviru plana Analyst.

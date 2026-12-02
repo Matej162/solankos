@@ -590,6 +590,34 @@ Omejitve:
   politika 17, druge živali 16.
 - Natančnost je dvomljiva: »COIN«, »PUMP« in »MOON« so generični, »JENSEN« je en mem, kopiran 10-krat.
 
+### 9.9 Tržni del za Solano (2. 12. 2026, 25 klicev, `scripts/probe-market.ts`)
+
+| Podatek | Endpoint | Izvedljivo? | Opažanja |
+|---|---|---|---|
+| Cena SOL | `/simple/price` | da | 72,26 $, kapitalizacija 42,8 mrd $, volumen 2,19 mrd $, 24 h −1,5 % |
+| Zgodovina SOL | `/coins/solana/market_chart` | da | `days=1`: 5 min (289 točk); `90`: urno (2.160); `365`: dnevno; `max`: dnevno od 10. 4. 2020 (2.429). Cena, kapitalizacija, volumen. `/ohlc` 30 d: 180 sveč |
+| Kapitalizacija »Solana ekosistema« | `/coins/categories` | **ne** | `solana-ecosystem` ima `market_cap: null`. Vsota `/coins/markets?category=solana-ecosystem` (250) je 366,6 mrd $, a so to večinoma večverižni žetoni s pogodbo na Solani (USDT 173 mrd $, USDC 69 mrd $, WBTC, LINK, USDS …), ne Solana |
+| Zgodovina kategorije | `/coins/categories/{id}/market_chart` | **ne** (404) | sestavimo sami (spodaj) |
+| Solana memecoini | `/coins/categories` → `solana-meme-coins` | da (trenutno) | 1,93 mrd $, 24 h −0,4 %, volumen 681 mio $; `pump-fun` 798 mio $, `letsbonk-fun-ecosystem` 100 mio $. Top 10 = 64 % kategorije, top 50 = 90 %, top 100 = 95 % |
+| Delež memecoinov | – | delno | »delež v ekosistemu« nima smiselnega imenovalca. Predlog: razmerje memecoini / SOL (danes 4,5 %), z zgodovino |
+| Stablecoini na Solani | `/onchain/networks/solana/tokens/multi/{mints}` | da (trenutno) | ponudba SPL: **USDC 8,34 mrd $, USDT 3,84 mrd $**. Polje `market_cap_usd` je globalna kapitalizacija (69 in 174 mrd $), ni za Solano. `/coins/usd-coin` ponudbe po verigah nima. Zgodovine ponudbe ni |
+| Top gainers/losers | `/coins/top_gainers_losers?category=solana-ecosystem` | da, s filtrom | 30 + 30. Prevladujejo zelo majhni žetoni (RITUAL +933 %); kapitalizacije v odgovoru ni, filtrirati je treba po volumnu. Za memecoine: `/coins/markets?category=solana-meme-coins`, razvrščeno po 24 h spremembi |
+| Trending pooli | `/onchain/networks/solana/trending_pools` | da | 20 (CLAUDIA, TRUMP, Warren/BRK.Bx, STONK, USELESS …) |
+| Največji volumen | `/onchain/networks/solana/pools?sort=h24_volume_usd_desc` | da | 20; SOL/USDC 75 mio $, nato tokenizirane delnice (BUFFETT, HOOD, CYBERCAB). Označiti jih je treba kot delnice |
+| Novice Solana | `/news?coin_id=solana` | da | 20 novic v 18 urah; `/insights?coin_id=solana` 10 |
+| Novice memecoinov | `/news?coin_id=bonk`, `dogwifcoin` | slabo | bonk zadnja 24. 11., wif 22. 9. Filtra po kategoriji ni; novi memecoini nimajo `coin_id`, zato novic zanje ni |
+
+**Kako sestavimo zgodovino, ki je CoinGecko ne da:**
+- **Memecoini za nazaj** (enkrat, okoli 50 klicev): vsota `market_chart` (365 d, dnevno) današnjih top 50 memecoinov,
+  ki pokrijejo 90 % kategorije. Pristranskost: žetoni, ki so bili prej veliki in so propadli, manjkajo, zato je
+  preteklost podcenjena. Na grafu jasno označeno kot rekonstrukcija.
+- **Od 2. 12. naprej dnevni posnetek** (2 klica na dan v `daily.ts`):
+  - `/coins/categories`: memecoini, pump-fun, letsbonk;
+  - `tokens/multi`: ponudba USDC in USDT na Solani; po želji še PYUSD, USDG in USDS, katerih pogodbe na Solani dobimo
+    enkrat iz `/coins/{id}`.
+
+  Graf stablecoinov na Solani bo zato imel zgodovino šele od 2. 12.
+
 ### 9.4 Zagon vsak dan
 
 **Stanje 2. 12.:** naloga »Solana Pulse« je bila registrirana 1. 12. ob 21:10, torej po 19:00. Prvi zagon je zato
