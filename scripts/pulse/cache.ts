@@ -129,6 +129,32 @@ async function league(db: Store, pools: Pool[], definition: Definition) {
   return { rows, dots };
 }
 
+/** One week of the sample (tokens launched in [from, to)), for the Weekly report. Week-over-week only makes sense
+ * when both weeks come from the daily capture: `daily` says which share of the week's tokens did. */
+function week(pools: Pool[], definition: Definition, from: number, to: number) {
+  const g = pools.filter((p) => p.createdAt >= from && p.createdAt < to);
+  const lives = new Map(g.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
+  const e1 = g.filter((p) => p.observedAt - p.createdAt >= 3_600);
+  const alive1h = e1.filter((p) => lives.get(p.address)!.hours > 1).length;
+  const ever = g.filter((p) => lives.get(p.address)!.everAlive).length;
+  const deadAlive = g.map((p) => lives.get(p.address)!).filter((l) => l.everAlive && !l.censored).map((l) => l.hours).sort((a, b) => a - b);
+  const byLp = [...new Set(g.map((p) => p.launchpad))].map((launchpad) => {
+    const x = g.filter((p) => p.launchpad === launchpad);
+    const k = x.filter((p) => lives.get(p.address)!.everAlive).length;
+    return { launchpad, n: x.length, k, ...wilson(k, x.length) };
+  }).filter((x) => x.n >= 30).sort((a, b) => b.pct - a.pct);
+  const lot = lottery(g, LAUNCHPADS);
+  return {
+    from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
+    sampled: g.length, daily: g.length ? g.filter((p) => p.capture_kind === "daily").length / g.length : 0,
+    everAlive: { k: ever, n: g.length, ...wilson(ever, g.length) },
+    alive1h: { k: alive1h, n: e1.length, ...wilson(alive1h, e1.length) },
+    medianDeathHours: deadAlive.length ? deadAlive[Math.floor(deadAlive.length / 2)] : null, deaths: deadAlive.length,
+    bestLaunchpad: byLp[0] ?? null, launchpads: byLp,
+    lottery: { measured: lot.measured, reached: lot.reached },
+  };
+}
+
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   const db = await openDb();
   const pools = await load(db);
@@ -169,6 +195,14 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   for (const definition of Object.values(DEFINITIONS)) {
     await write(db, `highlights:${definition.name}`, { computedAt, definition: definition.name, ...(await highlights(db, pools, definition)) });
     await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition)), pump: pumpConditional(pools, definition) });
+  }
+  /* Weekly report: the 7 days before the latest daily capture started, and the 7 days before those */
+  {
+    const run = await db.get<{ started_at: string }>("SELECT started_at FROM runs WHERE job = 'capture' AND finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 1");
+    const end = run ? Math.floor(Date.parse(run.started_at) / 1000) : Math.floor(Date.now() / 1000);
+    for (const definition of Object.values(DEFINITIONS)) {
+      await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400) });
+    }
   }
   /* Launches indexed per UTC cohort day (daily capture and backfill windows), for the SOL ETF page */
   await write(db, "launches", { computedAt, windows: degenComponents(pools, DEFINITIONS.default).map((w) => ({ window: w.window, launches: w.launches, sampled: w.sampled })) });

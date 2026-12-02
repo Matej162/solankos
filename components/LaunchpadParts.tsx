@@ -50,7 +50,8 @@ type Dot = { launchpad: string; reserve: number };
 export function GraduationTheater({ dots }: { dots: Dot[] }) {
   const lps = [...new Set(dots.map((d) => d.launchpad))];
   const lo = 0.01, hi = 1e6;
-  const x = (v: number) => 4 + (Math.log10(Math.max(lo, v) / lo) / Math.log10(hi / lo)) * 92;
+  /* rounded: server and browser differ in the last digit of log10 (hydration) */
+  const x = (v: number) => Math.round((4 + (Math.log10(Math.max(lo, v) / lo) / Math.log10(hi / lo)) * 92) * 100) / 100;
   const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
   const fmt = (v: number) => (v < 1 ? `$${v.toFixed(2)}` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : `$${v.toFixed(0)}`);
   return (
