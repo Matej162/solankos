@@ -1,0 +1,95 @@
+"use client";
+import { useState } from "react";
+import { launchpadName, LAUNCHPADS } from "@/lib/launchpads";
+import { SurvivalChart, type Curve } from "./SurvivalChart";
+import { Tooltip } from "./Tooltip";
+
+/** Curves with the "% of sampled / % of ever alive" switch. */
+export function SurvivalPanel({ curves }: { curves: Curve[] }) {
+  const [mode, setMode] = useState<"launched" | "alive">("launched");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <div className="seg range-seg">
+          <button data-on={mode === "launched"} onClick={() => setMode("launched")}>% of sampled</button>
+          <button data-on={mode === "alive"} onClick={() => setMode("alive")}>% of ever alive</button>
+        </div>
+      </div>
+      <SurvivalChart curves={curves} mode={mode} />
+    </div>
+  );
+}
+
+/** Time of death of tokens that ever had a real market and died: share per age bin, or cumulative. */
+export function KillZoneChart({ bins, deaths }: { bins: Array<{ label: string; k: number }>; deaths: number }) {
+  const [cumulative, setCumulative] = useState(false);
+  let run = 0;
+  const values = bins.map((b) => { run += b.k; return { ...b, share: deaths ? (cumulative ? run : b.k) / deaths : 0 }; });
+  const max = Math.max(...values.map((v) => v.share), 0.01);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <div className="seg range-seg"><button data-on={!cumulative} onClick={() => setCumulative(false)}>Share</button><button data-on={cumulative} onClick={() => setCumulative(true)}>Cumulative</button></div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))`, gap: 2, alignItems: "end", height: 180, borderBottom: "1px solid var(--line)" }} role="img" aria-label="Time of death histogram">
+        {values.map((v) => (
+          <Tooltip key={v.label} text={<>{v.label}: {(v.share * 100).toFixed(1)}% {cumulative ? "dead by then" : "of observed deaths"} ({cumulative ? values.slice(0, values.indexOf(v) + 1).reduce((s, x) => s + x.k, 0) : v.k} tokens)</>}>
+            <div tabIndex={0} style={{ width: "100%", height: Math.max(2, (v.share / max) * 176), background: "var(--acc)", borderRadius: "4px 4px 0 0", opacity: 0.85 }} />
+          </Tooltip>
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))`, gap: 2 }}>
+        {values.map((v) => (<span key={v.label} className="chart-axis mono" style={{ fontSize: 10, color: "var(--dim)", textAlign: "center" }}>{v.label}</span>))}
+      </div>
+    </div>
+  );
+}
+
+type FunnelRow = {
+  launchpad: string; sampled: number; launchesPerDay: number | null;
+  everTraded: { k: number; n: number }; everAlive: { k: number; n: number };
+  alive1h: { survival: number; atRisk: number }; alive24h: { survival: number; atRisk: number }; alive7d: { survival: number; atRisk: number };
+  graduated: { k: number; n: number } | null;
+};
+
+/** The token life funnel for one launchpad (shares of the sample; graduation shown separately, it is not a stage). */
+export function Funnel({ rows }: { rows: FunnelRow[] }) {
+  const [id, setId] = useState("pump-fun");
+  const r = rows.find((x) => x.launchpad === id) ?? rows[0];
+  if (!r) return null;
+  const stages = [
+    { label: "Sampled", share: 1, n: r.sampled, note: `of ~${r.launchesPerDay ? Math.round(r.launchesPerDay).toLocaleString("en-US") : "?"} launches indexed a day` },
+    { label: "Ever traded", share: r.everTraded.k / r.everTraded.n, n: r.everTraded.k, note: "at least one trade" },
+    { label: "Ever alive", share: r.everAlive.k / r.everAlive.n, n: r.everAlive.k, note: "met the definition once" },
+    { label: "Alive at 1 h", share: r.alive1h.survival, n: r.alive1h.atRisk, note: "Kaplan–Meier" },
+    { label: "Alive at 24 h", share: r.alive24h.survival, n: r.alive24h.atRisk, note: "Kaplan–Meier" },
+    { label: "Alive at 7 d", share: r.alive7d.survival, n: r.alive7d.atRisk, note: r.alive7d.atRisk < 20 ? "few pools observed this long" : "Kaplan–Meier" },
+  ];
+  const fmt = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
+  const oneIn = (v: number) => (v > 0 && v < 1 ? `1 in ${Math.round(1 / v).toLocaleString("en-US")}` : v === 0 ? "none" : "all");
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="seg range-seg" style={{ flexWrap: "wrap", alignSelf: "flex-start" }}>
+        {LAUNCHPADS.filter((l) => rows.some((x) => x.launchpad === l.id)).map((l) => (<button key={l.id} data-on={l.id === id} onClick={() => setId(l.id)}>{l.name}</button>))}
+      </div>
+      <p className="section-note" style={{ margin: 0 }}>
+        Of {r.sampled.toLocaleString("en-US")} sampled {launchpadName(r.launchpad)} tokens, {oneIn(r.everAlive.k / r.everAlive.n)} ever had a real market, {oneIn(r.alive24h.survival)} was alive after a day{r.alive7d.atRisk > 0 || r.alive7d.survival === 0 ? ` and ${oneIn(r.alive7d.survival)} after a week` : ""}.
+      </p>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {stages.map((s) => (
+          <div key={s.label} style={{ display: "grid", gridTemplateColumns: "110px 1fr 70px", gap: 10, alignItems: "center", fontSize: 13 }}>
+            <span>{s.label}</span>
+            <div style={{ height: 22, borderRadius: 5, background: "var(--chip)", position: "relative" }}>
+              <div style={{ width: `${Math.max(0.8, Math.sqrt(s.share) * 100)}%`, height: "100%", borderRadius: 5, background: "var(--sol-gradient)", opacity: 0.85 }} />
+              <span className="mono" style={{ position: "absolute", left: 8, top: 4, fontSize: 11, color: "var(--text)" }}>n={s.n.toLocaleString("en-US")} · {s.note}</span>
+            </div>
+            <b style={{ textAlign: "right" }}>{fmt(s.share)}</b>
+          </div>
+        ))}
+      </div>
+      <div className="kpi-sub">
+        Bar length on a square-root scale so small shares stay visible. Graduated {r.graduated ? `${r.graduated.k} of ${r.graduated.n} (${fmt(r.graduated.k / r.graduated.n)})` : "– (PumpSwap pools are graduated tokens)"}: not a stage, a graduated token can be dead and a live one need not graduate.
+      </div>
+    </div>
+  );
+}

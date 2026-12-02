@@ -3,7 +3,7 @@ import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
 import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights.ts";
 import { lifetime } from "./lifetimes.ts";
-import { curvesByLaunchpad } from "./survival.ts";
+import { curveOf, curvesByLaunchpad } from "./survival.ts";
 import { degenComponents, funnel, heatmap, killZone, LAUNCHPADS, load, lottery, themes, type Pool } from "./workspace.ts";
 
 /**
@@ -42,14 +42,14 @@ async function latestCohort(db: Store, pools: Pool[], definition: Definition) {
 function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnType<typeof graduationFacts>>) {
   const out: Array<{ id: string; highlight: string; text: string; note: string; link: string }> = [];
   const pump = neverAlive(pools, definition).find((r) => r.launchpad === "pump-fun");
-  if (pump) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never trade a real day", note: `${definition.name} definition, n=${pump.pools}`, link: "/survival" });
+  if (pump) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never trade a real day", note: `${definition.name} definition, sample n=${pump.pools}`, link: "/survival" });
   const kz = killZone(pools, definition, LAUNCHPADS);
   const c1 = kz.conditional24h.find((c) => c.x === 1);
-  if (c1 && Number.isFinite(c1.times)) out.push({ id: "first-hour", highlight: `${c1.times.toFixed(1)}×`, text: "likelier to survive the day for a token that survives its first hour", note: `${(c1.p24GivenX * 100).toFixed(1)}% vs ${(kz.p24 * 100).toFixed(1)}%, ${definition.name}, n=${kz.pools}`, link: "/survival" });
+  if (c1 && Number.isFinite(c1.times)) out.push({ id: "first-hour", highlight: `${c1.times.toFixed(1)}×`, text: "likelier to survive the day for a token that survives its first hour", note: `${(c1.p24GivenX * 100).toFixed(1)}% vs ${(kz.p24 * 100).toFixed(1)}%, ${definition.name}, sample n=${kz.pools}`, link: "/survival" });
   const median = kz.deathQuartilesAmongAlive[1];
-  if (median !== null) out.push({ id: "median-death", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", note: `${definition.name} definition, ${kz.everAlive} tokens ever alive of ${kz.pools}`, link: "/survival" });
+  if (median !== null) out.push({ id: "median-death", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", note: `${definition.name} definition, ${kz.everAlive} ever alive of ${kz.pools} sampled`, link: "/survival" });
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
-  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch, and the new pool is left almost empty", note: `median liquidity after ${Math.round(dbc.newPoolLiquidity.median ?? 0)} $, n=${dbc.graduated}`, link: "/launchpads" });
+  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch, and the new pool is left almost empty", note: `median liquidity after ${Math.round(dbc.newPoolLiquidity.median ?? 0)} $, sample n=${dbc.graduated}`, link: "/launchpads" });
   return out;
 }
 
@@ -70,6 +70,9 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     await write(db, `survival:${def}`, {
       computedAt, definition: def, pools: pools.length,
       curves: curvesByLaunchpad(pools, definition),
+      /* All launchpads pooled as sampled (not weighted by launches): the page says so. */
+      all: curveOf("all", definition, pools.map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition))),
+      days: { first: pools.reduce((m, p) => (p.created_at < m ? p.created_at : m), "9999"), last: pools.reduce((m, p) => (p.created_at > m ? p.created_at : m), "") },
       funnel: funnel(pools, definition),
       killZone: { all: killZone(pools, definition, LAUNCHPADS), pumpFun: killZone(pools, definition, ["pump-fun"]), pumpSwap: killZone(pools, definition, ["pumpswap"]) },
       neverAlive: neverAlive(pools, definition),

@@ -45,8 +45,9 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label }: { po
     let lo = Math.min(...points.map((p) => p.v)), hi = Math.max(...points.map((p) => p.v));
     const ticks = niceTicks(lo, hi);
     lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks.at(-1)!);
-    const x = (t: number) => pad.l + ((t - t0) / (t1 - t0 || 1)) * (width - pad.l - pad.r);
-    const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (height - pad.t - pad.b);
+    const r1 = (v: number) => Math.round(v * 10) / 10;
+    const x = (t: number) => r1(pad.l + ((t - t0) / (t1 - t0 || 1)) * (width - pad.l - pad.r));
+    const y = (v: number) => r1(pad.t + (1 - (v - lo) / (hi - lo || 1)) * (height - pad.t - pad.b));
     const path = (list: Point[]) => list.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
     const split = points.findIndex((p) => !p.reconstructed);
     const recon = split === -1 ? points : points.slice(0, Math.max(split + 1, 0));

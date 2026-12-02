@@ -23,6 +23,9 @@ html[data-theme="dark"] {
   --acc-border: oklch(0.62 0.2 295 / 0.65);
   --seg: oklch(0.32 0.006 285);
   --shadow: 0 8px 28px oklch(0 0 0 / 0.45);
+  /* launchpad series (dataviz reference categorical palette, dark steps) */
+  --lp-moonit: #338ced; --lp-letsbonk-fun: #e76624; --lp-raydium-launchlab: #00a888; --lp-bags-fm: #d28e05;
+  --lp-meteora-dbc: #e24d8b; --lp-pump-fun: #0aac23; --lp-pumpswap: #9887ef;
   color-scheme: dark;
 }
 
@@ -48,6 +51,8 @@ html[data-theme="light"] {
   --acc-border: oklch(0.55 0.2 295 / 0.55);
   --seg: oklch(0.92 0.005 285);
   --shadow: 0 8px 24px oklch(0 0 0 / 0.1);
+  --lp-moonit: #257de0; --lp-letsbonk-fun: #f47230; --lp-raydium-launchlab: #00b894; --lp-bags-fm: #f2a600;
+  --lp-meteora-dbc: #ee7fac; --lp-pump-fun: #008a17; --lp-pumpswap: #6a4ce2;
   color-scheme: light;
 }
 
