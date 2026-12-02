@@ -81,3 +81,21 @@ neposredno primerljiva. Prikazujemo:
 - **Honeypot na Solani ni podprt**, zato ga ne ocenjujemo.
 - Pri delu vzorčenih poolov PumpSwap (96 od 540) je vzorčeni pool drugotni pool žetona. Minute obeh poolov štejemo
   skupaj kot trgovanje žetona.
+
+## Trg Solane: dominanci in zgodovina
+
+- **Meme dominance** = tržna kapitalizacija Solana memecoinov (CoinGecko kategorija »Solana Meme«) / tržna
+  kapitalizacija SOL. Pove, kako velik je memecoin trg na Solani v primerjavi s samo verigo. 2. 12. 2026: okoli 1,9 mrd $
+  proti 42,8 mrd $, torej okoli 4,5 %.
+- **Stablecoin dominance** = ponudba USDC in USDT na Solani / tržna kapitalizacija SOL. Ponudba na Solani je količina
+  žetonov, izdanih na Solani (SPL), ne globalna kapitalizacija USDC ali USDT na vseh verigah. 2. 12. 2026: okoli
+  12,1 mrd $ proti 42,8 mrd $, torej okoli 28 %.
+- Kapitalizacija SOL je iz CoinGeckove zgodovine cene SOL, ob isti uri kot števec.
+- **»Solana ekosistem« ne uporabljamo.** CoinGeckova kategorija »Solana Ecosystem« vsebuje vse žetone, ki imajo
+  pogodbo tudi na Solani, večinoma večverižne stablecoine in zavite žetone (USDT, USDC, WBTC …). Kot mera Solane bi
+  bila zavajajoča.
+- **Zgodovina.** CoinGecko ne hrani zgodovine kategorij in ponudbe po verigah. Zato jih od 2. 12. 2026 beležimo
+  vsak dan sami.
+- **Rekonstrukcija.** Starejšo zgodovino memecoinov sestavimo iz današnjih 50 največjih memecoinov (okoli 90 %
+  kategorije danes). Je **podcenjena**, ker žetoni, ki so bili prej veliki in so medtem propadli, manjkajo. Vsak graf in
+  vsaka številka iz rekonstrukcije sta v aplikaciji vedno označena z »rekonstrukcija«, nikoli prikazana kot izmerjena.

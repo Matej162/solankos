@@ -125,6 +125,16 @@ const SCHEMA = `
     cum_net_inflow REAL,                 -- kept for checks only, not shown
     fetched_at TEXT NOT NULL
   );
+  -- Daily market snapshot (market.ts): CoinGecko keeps no history for categories or per-chain stablecoin supply.
+  CREATE TABLE IF NOT EXISTS market_snapshots (
+    day TEXT NOT NULL,
+    key TEXT NOT NULL,                   -- e.g. category:solana-meme-coins:market_cap, stable:USDC:supply_solana
+    value REAL NOT NULL,
+    source TEXT NOT NULL,
+    taken_at TEXT NOT NULL,
+    reconstructed INTEGER NOT NULL DEFAULT 0, -- 1 = rebuilt later from today's top coins: always labelled in the app
+    PRIMARY KEY (day, key)
+  );
   CREATE TABLE IF NOT EXISTS soso_usage (
     day TEXT PRIMARY KEY,
     calls INTEGER NOT NULL DEFAULT 0
@@ -132,7 +142,7 @@ const SCHEMA = `
 `;
 
 /** Every table, in an order that copies cleanly (migrate-to-postgres.ts). */
-export const TABLES = ["pools", "snapshots", "activity", "ohlcv_minutes", "lifetime_fetch", "graduations", "usage", "runs", "etf_funds", "etf_fund_days", "etf_summary_days", "soso_usage"];
+export const TABLES = ["pools", "snapshots", "activity", "ohlcv_minutes", "lifetime_fetch", "graduations", "usage", "runs", "etf_funds", "etf_fund_days", "etf_summary_days", "soso_usage", "market_snapshots"];
 
 export const schemaFor = (dialect: Store["dialect"]) =>
   dialect === "sqlite"

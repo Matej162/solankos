@@ -618,6 +618,12 @@ Omejitve:
 
   Graf stablecoinov na Solani bo zato imel zgodovino šele od 2. 12.
 
+**Odločeno in uvedeno 2. 12.:** dnevni posnetek `scripts/pulse/market.ts` (2 klica, tabela `market_snapshots`, korak v
+`daily.ts`). Ploščici »Meme dominance« (memecoini / SOL) in »Stablecoin dominance« (USDC + USDT na Solani / SOL),
+razlaga v `docs/kako-merimo.md`. Kapitalizacija SOL ni iz wSOL: kapitalizacija wSOL na verigi je samo zavita ponudba
+(okoli 1,0 mrd $). Imenovalec je iz `/coins/solana/market_chart` ob uri posnetka. Rekonstruirana zgodovina ima
+`reconstructed = 1` in je v aplikaciji vedno označena.
+
 ### 9.4 Zagon vsak dan
 
 **Stanje 2. 12.:** naloga »Solana Pulse« je bila registrirana 1. 12. ob 21:10, torej po 19:00. Prvi zagon je zato

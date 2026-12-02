@@ -17,7 +17,8 @@ import { openDb } from "./db.ts";
  *   8. insights    never alive, graduation, pump.fun → PumpSwap (out/insights.json)
  *   9. etf         SOL ETF flows and net assets from SoSoValue (side panel, about 11 calls; the last 30 days each run,
  *                  so missed days fill themselves)
- *  10. status      a summary into the log
+ *  10. market      Solana categories, USDC/USDT supply on Solana, SOL market cap (2 calls; history starts 2 December 2026)
+ *  11. status      a summary into the log
  *
  * Each step's output goes to data/logs/<day>.log. A step that fails or meets the call budget does not stop the next.
  *
@@ -63,6 +64,7 @@ step("scripts/pulse/lifetimes.ts", ["--reserve", "0"]);
 step("scripts/pulse/survival.ts");
 step("scripts/pulse/insights.ts");
 step("scripts/pulse/etf.ts");
+step("scripts/pulse/market.ts");
 step("scripts/pulse/status.ts");
 if (failed.length) {
   console.log(`failed steps: ${failed.join(", ")}`);
