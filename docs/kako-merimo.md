@@ -102,3 +102,15 @@ neposredno primerljiva. Prikazujemo:
 - **Enodnevni skoki v rekonstrukciji.** Dan, ki je za več kot 25 % nad obema sosednjima dnevoma ali pod njima in se
   naslednji dan vrne, je napaka v podatkih posameznega kovanca. Nadomestimo ga s povprečjem sosedov. V letu 2026 sta
   bila taka 2 dneva (10. 2. in 12. 3.).
+
+## Loterijske možnosti (Odds)
+
+- **Izhodiščna cena** je volumsko tehtana cena minut 5–15 po izidu. Prve minute pripadajo sniperjem in bundlu ob
+  izidu; kdor kupi pozneje, plača to ceno. Pooli brez posla v minutah 5–15 so izločeni in prešteti.
+- **Vrh** je najvišja cena, ki je **zdržala dve zaporedni minuti s posli** (nižja od obeh), prva z vsaj 50 $ volumna.
+  Enominutna konica, npr. ob izpraznitvi poola (cena za eno minuto 1.000–35.000-krat višja in takoj nazaj), ni cena, po
+  kateri bi kdo lahko prodal.
+- **»1 od N«** je obratna vrednost deleža žetonov, ki so dosegli večkratnik; interval je 95-odstotni Wilsonov interval
+  deleža, obrnjen. »Nobeden od n« pomeni, da v vzorcu ni bilo nobenega; resnična možnost je kvečjemu tolikšna, kot kaže
+  meja intervala.
+- Cene shranjujemo od 2. 12. 2026, zato so loterijske številke iz poolov od tega dne naprej.

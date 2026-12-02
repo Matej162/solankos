@@ -23,6 +23,7 @@ import { kaplanMeier } from "./survival.ts";
 
 export type Pool = Awaited<ReturnType<typeof poolsWithMinutes>>[number] & {
   name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; window_key: string;
+  info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null;
 };
 
 export const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "raydium-launchlab", "letsbonk-fun", "moonit"];
@@ -30,8 +31,8 @@ export const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "ra
 export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
   const extra = new Map(
-    (await db.all<{ address: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; captured_at: string }>(
-      "SELECT address, name, cohort_day, capture_kind, sample_pages_total, captured_at FROM pools"
+    (await db.all<{ address: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; captured_at: string; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
+      "SELECT address, name, cohort_day, capture_kind, sample_pages_total, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools"
     )).map((row) => [row.address, row])
   );
   return base.map((pool) => {
@@ -218,8 +219,10 @@ export function degenComponents(pools: Pool[], definition: Definition) {
 
 /* ---------- 3 lottery ---------- */
 /** Baseline price: volume-weighted close of the minutes 5–15 after launch (the first minutes belong to snipers and
- * the launch bundle). Peak: the highest close of a later minute with at least LOTTERY_MIN_MINUTE_USD of volume, so a
- * single dust trade cannot make a 100x. Pools without a priced minute in the baseline window are left out (counted). */
+ * the launch bundle). Peak: the highest price that held for two consecutive traded minutes (the lower close of the
+ * pair), the first with at least LOTTERY.minMinuteUsd of volume. A single-minute spike, as when a pool is drained
+ * (prices 1,000–35,000× for one minute and straight back, 2 December 2026), is not a price anyone could sell at.
+ * Pools without a priced minute in the baseline window are left out (counted). */
 export const LOTTERY = { baselineFromMin: 5, baselineToMin: 15, minMinuteUsd: 50, multiples: [2, 10, 100, 1000] };
 
 export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = LOTTERY.baselineFromMin, baselineToMin = LOTTERY.baselineToMin) {
@@ -237,7 +240,11 @@ export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = L
       continue;
     }
     const baseline = window.reduce((s, m) => s + m.close! * m.volume, 0) / volume;
-    const peak = p.minutes.filter((m) => m.t >= to && m.close != null && m.volume >= LOTTERY.minMinuteUsd).reduce((max, m) => Math.max(max, m.close!), 0);
+    const later = p.minutes.filter((m) => m.t >= to && m.close != null).sort((a, b) => a.t - b.t);
+    let peak = 0;
+    for (let i = 0; i + 1 < later.length; i++) {
+      if (later[i].volume >= LOTTERY.minMinuteUsd) peak = Math.max(peak, Math.min(later[i].close!, later[i + 1].close!));
+    }
     multiples.push(peak / baseline);
   }
   return {

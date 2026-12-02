@@ -1,0 +1,121 @@
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { LaunchHour } from "@/components/OddsParts";
+import { Info } from "@/components/Tooltip";
+import { cached } from "@/lib/server/db";
+import { defFrom } from "@/lib/server/overview";
+import { launchpadName } from "@/lib/launchpads";
+
+export const metadata: Metadata = { title: "Odds" };
+export const revalidate = 600;
+
+type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
+type Lottery = { launchpads: string[]; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
+type Band = { label: string; k: number; n: number; pct: number; low: number; high: number };
+type Odds = {
+  lottery: Lottery[];
+  traits: { eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[] }> };
+  launchHour: Array<{ launchpads: string[]; pools: number; hours: Array<{ hour: number; n: number; k: number }>; byHour: { pValue: number; minExpected: number } }>;
+};
+
+const n = (v: number) => Math.round(v).toLocaleString("en-US");
+const cell = (r: Reach) => (r.n === 0 ? { main: "–", sub: "no data" } : r.k ? { main: `1 in ${n(r.oneIn!)}`, sub: `${n(r.oneInLow!)}–${r.oneInHigh ? n(r.oneInHigh) : "∞"}` } : { main: `none of ${n(r.n)}`, sub: r.oneInLow ? `at best 1 in ${n(r.oneInLow)}` : "" });
+const shade = (r: Reach) => (r.k && r.n ? `color-mix(in oklch, var(--spark) ${Math.round(14 + 50 * Math.min(1, Math.log10(1 + (r.k / r.n) * 100) / 2))}%, transparent)` : "var(--chip)");
+
+export default async function OddsPage() {
+  const def = defFrom((await cookies()).get("pulse_def")?.value);
+  const d = await cached<Odds>(`odds:${def}`);
+  if (!d) return <div className="content"><h1 className="page-title">Odds</h1><p className="section-note">No computed data yet.</p></div>;
+  const all = d.lottery[0];
+  const rows = d.lottery.filter((l) => l.launchpads.length === 1 && l.priced > 0);
+  const r10 = all.reached.find((r) => r.multiple === 10)!, r100 = all.reached.find((r) => r.multiple === 100)!;
+  const pump = d.lottery.find((l) => l.launchpads[0] === "pump-fun" && l.launchpads.length === 1);
+
+  return (
+    <div className="content">
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Odds</h1>
+          <p className="page-sub">The real chance a new token pays off, and the launch traits that go with survival.</p>
+        </div>
+        <DefinitionToggle value={def} />
+      </header>
+
+      <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="section-head">
+          <h2 className="section-title">Lottery odds</h2>
+          <span className="kicker">Sample · measured n={n(all.measured)} · from minutes 5–15 · 95% CI</span>
+        </div>
+        <div className="panel">
+          <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+            {all.reached.map((r) => { const c = cell(r); return (
+              <div className="kpi" key={r.multiple}><span className="kicker">Chance of {r.multiple.toLocaleString("en-US")}×</span><span className="kpi-value">{c.main}</span><span className="kpi-sub">{r.k ? `${r.k} tokens · 95% CI ${c.sub}` : c.sub}</span></div>
+            ); })}
+          </div>
+          <div className="kpi-sub" style={{ padding: "8px 16px" }}>
+            Measured on {n(all.measured)} sampled tokens that still traded 5–15 minutes after launch; {n(all.noBaseline)} of {n(all.priced)} with prices had no trade in that window
+            {pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""} and are left out. Prices recorded from 2 Dec 2026.
+          </div>
+        </div>
+      </section>
+
+      <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="section-head"><h2 className="section-title">Lottery ladder by launchpad</h2><span className="kicker">1 in N · 95% CI</span></div>
+        <p className="section-note" style={{ margin: 0 }}>
+          {r10.k ? `1 in ${n(r10.oneIn!)} measured tokens reached 10× their price at minutes 5–15` : `None of ${n(r10.n)} measured tokens reached 10×`}
+          {r100.k ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}
+        </p>
+        <div style={{ overflowX: "auto" }}>
+          <table className="table" style={{ fontSize: 13 }}>
+            <thead><tr><th>Launchpad</th><th>Measured</th>{all.reached.map((r) => <th key={r.multiple}>{r.multiple.toLocaleString("en-US")}×</th>)}</tr></thead>
+            <tbody>
+              {[all, ...rows].map((l) => (
+                <tr key={l.launchpads.join()} style={{ cursor: "default" }}>
+                  <td><b>{l.launchpads.length > 1 ? "All launchpads" : launchpadName(l.launchpads[0])}</b></td>
+                  <td style={{ textAlign: "left" }}>{n(l.measured)} <span style={{ color: "var(--dim)", fontSize: 11 }}>of {n(l.priced)}</span></td>
+                  {l.reached.map((r) => { const c = cell(r); return (<td key={r.multiple} style={{ textAlign: "center", background: shade(r) }}><div style={{ fontWeight: 600 }}>{c.main}</div><div className="mono" style={{ fontSize: 10.5, color: "var(--text2)" }}>{c.sub}</div></td>); })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <span className="kpi-sub">Peak = the highest price that held for two consecutive traded minutes (a one-minute spike when a pool is drained does not count). “None of n” means no token in the sample got there; the true odds are at best the number shown. Fewer than 30 measured: read with care.</span>
+      </section>
+
+      <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div className="section-head"><h2 className="section-title">What goes with survival</h2><span className="kicker">Launch traits · daily sample n={n(d.traits.eligible)} · ever alive · {def}</span></div>
+        <p className="section-note" style={{ margin: 0 }}>Traits read from CoinGecko Token Info at launch. Average: {d.traits.overall.pct.toFixed(1)}% of these tokens were ever alive. Traits correlate with survival, they do not cause it.</p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
+          {d.traits.traits.map((t) => {
+            const usable = t.bands.filter((b) => b.n >= 30);
+            const best = usable.length > 1 ? usable.reduce((a, b) => (b.pct > a.pct ? b : a)) : null;
+            const worst = usable.length > 1 ? usable.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
+            return (
+              <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <b style={{ fontSize: 13.5 }}>{t.label}{t.id === "top10" && <Info text="The top 10 includes the launch curve or pool itself, which holds most of the supply while a token is on its curve. “Over 60%” therefore mostly means “still on the curve”." />}</b>
+                  {best && worst && worst.pct > 0 && <span className="kicker">{(best.pct / worst.pct).toFixed(1)}× gap</span>}
+                </div>
+                {t.bands.map((b) => (
+                  <div key={b.label} style={{ display: "grid", gridTemplateColumns: "1fr 110px 60px", gap: 8, fontSize: 13, alignItems: "center", opacity: b.n >= 30 ? 1 : 0.55 }}>
+                    <span>{b.label}</span>
+                    <span>{b.n ? <><b>{b.pct.toFixed(1)}%</b> <span className="mono" style={{ fontSize: 10.5, color: "var(--dim)" }}>{b.low.toFixed(0)}–{b.high.toFixed(0)}</span></> : "–"}</span>
+                    <span className="mono" style={{ fontSize: 11, color: "var(--dim)", textAlign: "right" }}>n={b.n}{b.n < 30 ? " · few" : ""}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <span className="kpi-sub">Only the daily capture, where traits were read near birth (a later read would see survivors&apos; later state). Faded rows: fewer than 30 tokens, no conclusion drawn. The sample mixes launchpads, and launchpads differ in these traits.</span>
+      </section>
+
+      <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="section-head"><h2 className="section-title">Launch hour</h2><span className="kicker">UTC · ever alive · {def}</span></div>
+        <LaunchHour data={d.launchHour} def={def} />
+      </section>
+      <footer className="kpi-sub">Odds come from our daily random sample of new pools and CoinGecko minute prices; see Method. Data by CoinGecko API.</footer>
+    </div>
+  );
+}

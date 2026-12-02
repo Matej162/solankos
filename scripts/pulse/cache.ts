@@ -4,7 +4,7 @@ import { etfPanel } from "./etf-panel.ts";
 import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights.ts";
 import { lifetime } from "./lifetimes.ts";
 import { curveOf, curvesByLaunchpad } from "./survival.ts";
-import { degenComponents, funnel, heatmap, killZone, LAUNCHPADS, load, lottery, themes, type Pool } from "./workspace.ts";
+import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCHPADS, load, lottery, themes, type Pool } from "./workspace.ts";
 
 /**
  * The app's data: everything the pages show that comes from our own database, computed once a day after the curves
@@ -53,6 +53,40 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   return out;
 }
 
+/**
+ * Launch traits against survival, from Token Info read near birth (daily capture only: a backfill read days later
+ * would see survivors' later state). Outcome: ever alive by the definition. Bands are fixed in advance; the page shows
+ * the best and worst band with the gap, and says that traits correlate, not cause.
+ */
+function traits(pools: Pool[], definition: Definition) {
+  const base = pools.filter((p) => p.capture_kind === "daily" && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
+  const alive = new Map(base.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition).everAlive]));
+  const band = (label: string, test: (p: Pool) => boolean) => {
+    const group = base.filter(test);
+    const k = group.filter((p) => alive.get(p.address)).length;
+    return { label, k, n: group.length, ...wilson(k, group.length) };
+  };
+  const num = (v: number | null) => (v === null || v === undefined ? null : Number(v));
+  const inRange = (v: number | null, lo: number, hi: number) => v !== null && v >= lo && v < hi;
+  return {
+    eligible: base.length,
+    overall: band("all", () => true),
+    traits: [
+      { id: "top10", label: "Top-10 holder share", bands: [band("Under 30%", (p) => inRange(num(p.top10_pct), -1, 30)), band("30–60%", (p) => inRange(num(p.top10_pct), 30, 60.0001)), band("Over 60%", (p) => inRange(num(p.top10_pct), 60.0001, 1e9))] },
+      { id: "dev", label: "Developer wallet share", bands: [band("0%", (p) => p.has_developer === 1 && num(p.dev_holding_pct) === 0), band("0–5%", (p) => inRange(num(p.dev_holding_pct), 1e-9, 5.0001)), band("Over 5%", (p) => inRange(num(p.dev_holding_pct), 5.0001, 1e9))] },
+      { id: "gt", label: "GT Score at launch", bands: [band("Under 40", (p) => inRange(num(p.gt_score), -1, 40)), band("40–70", (p) => inRange(num(p.gt_score), 40, 70)), band("70 or higher", (p) => inRange(num(p.gt_score), 70, 1e9))] },
+    ],
+  };
+}
+
+/** Launch hour (UTC): share ever alive per hour, and a chi-square test of "the same in every hour". */
+function launchHour(pools: Pool[], definition: Definition, launchpads: string[]) {
+  const map = heatmap(pools, definition, launchpads);
+  const hours = map.byHour.map((h) => ({ hour: h.hour, n: h.n ?? 0, k: h.ever ?? 0 }));
+  const blocks = map.byBlock.map((b) => ({ block: b.block, n: b.n ?? 0, k: b.ever ?? 0 }));
+  return { launchpads, pools: map.pools, hours, blocks, byHour: chiSquare(hours), byBlock: chiSquare(blocks) };
+}
+
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   const db = await openDb();
   const pools = await load(db);
@@ -81,7 +115,8 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     await write(db, `odds:${def}`, {
       computedAt, definition: def,
       lottery: [LAUNCHPADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l)),
-      heatmap: LAUNCHPADS.map((l) => heatmap(pools, definition, [l])).concat([heatmap(pools, definition, LAUNCHPADS)]),
+      traits: traits(pools, definition),
+      launchHour: [launchHour(pools, definition, ["pump-fun"]), launchHour(pools, definition, ["pumpswap"]), launchHour(pools, definition, LAUNCHPADS)],
     });
     await write(db, `degen:${def}`, {
       computedAt, definition: def, dailyDays, minDays: DEGEN_MIN_DAYS,

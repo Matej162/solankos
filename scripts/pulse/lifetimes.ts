@@ -63,9 +63,9 @@ export async function poolsWithMinutes(db: Store) {
      FROM pools p JOIN lifetime_fetch f ON f.address = p.address`
   );
   const minutes = new Map<string, Minute[]>();
-  for (const row of await db.all<{ address: string; t: number; volume: number }>("SELECT address, t, volume FROM ohlcv_minutes")) {
+  for (const row of await db.all<{ address: string; t: number; volume: number; close: number | null }>("SELECT address, t, volume, close FROM ohlcv_minutes")) {
     if (!minutes.has(row.address)) minutes.set(row.address, []);
-    minutes.get(row.address)!.push({ t: Number(row.t), volume: Number(row.volume) });
+    minutes.get(row.address)!.push({ t: Number(row.t), volume: Number(row.volume), close: row.close === null ? null : Number(row.close) });
   }
   return pools.map((pool) => ({
     ...pool,
