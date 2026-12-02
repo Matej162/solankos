@@ -58,6 +58,7 @@ html[data-theme="light"] {
 
 /* Solana brand pair, for the sidebar hover gradient and accents */
 :root {
+  --lp-all: var(--muted);
   --sol-purple: #9945ff;
   --sol-green: #14f195;
   --sol-gradient: linear-gradient(90deg, var(--sol-purple), var(--sol-green));

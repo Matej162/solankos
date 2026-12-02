@@ -13,5 +13,5 @@ export const LAUNCHPADS: Array<{ id: string; name: string; note?: string }> = [
   { id: "moonit", name: "Moonit" },
 ];
 
-export const launchpadName = (id: string) => LAUNCHPADS.find((l) => l.id === id)?.name ?? id;
+export const launchpadName = (id: string) => (id === "all" ? "All launchpads" : LAUNCHPADS.find((l) => l.id === id)?.name ?? id);
 export const launchpadColor = (id: string) => `var(--lp-${id})`;
