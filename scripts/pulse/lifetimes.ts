@@ -1,8 +1,7 @@
-import type { DatabaseSync } from "node:sqlite";
 import { BudgetExhausted, meter } from "./budget.ts";
-import { cg } from "../cg.ts";
-import { openDb } from "./db.ts";
-import { DEFINITIONS, type Definition } from "./definitions.ts";
+import { callCount, cg } from "../cg.ts";
+import { finishRun, openDb, startRun, type Store } from "./db.ts";
+import type { Definition } from "./definitions.ts";
 
 /**
  * Time of death from minute OHLCV. GeckoTerminal returns only minutes that had a trade, newest first, up to 1,000 a
@@ -15,29 +14,15 @@ import { DEFINITIONS, type Definition } from "./definitions.ts";
  * real trade − creation, 0 when no window ever qualifies. A pool whose last 24 hours (up to the fetch) still qualify is
  * alive: censored at its age.
  *
- *   npx tsx scripts/pulse/lifetimes.ts [--reserve 1500] [--max-pages 4]   fetch what is missing (budgeted, resumable)
+ * Each run reads the pools never read, and again those younger than 8.5 days at their last read, read over 20 hours
+ * ago, that still traded in the 24 hours before that read (a pool silent for a day is not read again), and those whose
+ * graduation was found after their last read (the new pool's minutes were not in it).
+ *
+ *   npx tsx scripts/pulse/lifetimes.ts [--reserve 1500] [--max-pages 4]   (budgeted, resumable)
  */
 
 export type Minute = { t: number; volume: number };
 export type Lifetime = { hours: number; censored: boolean; everAlive: boolean };
-
-export function ensureLifetimeTables(db: DatabaseSync) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS ohlcv_minutes (
-      address TEXT NOT NULL,                -- the sampled launch pool (candles of its migrated pool are added to it)
-      t INTEGER NOT NULL,                   -- minute start, unix seconds
-      volume REAL NOT NULL,
-      PRIMARY KEY (address, t)
-    );
-    CREATE TABLE IF NOT EXISTS lifetime_fetch (
-      address TEXT PRIMARY KEY,
-      pools TEXT NOT NULL,                  -- the pools read, comma separated
-      observed_at TEXT NOT NULL,
-      complete INTEGER NOT NULL,            -- 1 when every pool's history reached its first trade
-      pages INTEGER NOT NULL
-    );
-  `);
-}
 
 /** Lifetime of one pool under a definition, from its traded minutes (any order). */
 export function lifetime(minutes: Minute[], createdAt: number, observedAt: number, definition: Definition): Lifetime {
@@ -54,6 +39,28 @@ export function lifetime(minutes: Minute[], createdAt: number, observedAt: numbe
   const aliveNow = recent.reduce((sum, minute) => sum + minute.volume, 0) >= definition.minVolumeUsd && recent.length >= definition.minTrades;
   if (aliveNow) return { hours: (observedAt - createdAt) / 3_600, censored: true, everAlive: true };
   return { hours: lastReal < 0 ? 0 : Math.max(0, (lastReal - createdAt) / 3_600), censored: false, everAlive: lastReal >= 0 };
+}
+
+/** Every pool with its stored minutes (one query), for the curves and insights. */
+export async function poolsWithMinutes(db: Store) {
+  const pools = await db.all<{ address: string; launchpad: string; created_at: string; observed_at: string; curve_completed: number | null; migrated_pool: string | null; status_age_hours: number | null }>(
+    /* status_age_hours: the pool's age at the newest read of its graduation status (Token Info at capture, or a refresh). */
+    `SELECT p.address, p.launchpad, p.created_at, f.observed_at, p.curve_completed, p.migrated_pool,
+       CASE WHEN (SELECT MAX(s.age_hours) FROM snapshots s WHERE s.address = p.address) > p.age_hours_at_capture
+            THEN (SELECT MAX(s.age_hours) FROM snapshots s WHERE s.address = p.address) ELSE p.age_hours_at_capture END AS status_age_hours
+     FROM pools p JOIN lifetime_fetch f ON f.address = p.address`
+  );
+  const minutes = new Map<string, Minute[]>();
+  for (const row of await db.all<{ address: string; t: number; volume: number }>("SELECT address, t, volume FROM ohlcv_minutes")) {
+    if (!minutes.has(row.address)) minutes.set(row.address, []);
+    minutes.get(row.address)!.push({ t: Number(row.t), volume: Number(row.volume) });
+  }
+  return pools.map((pool) => ({
+    ...pool,
+    createdAt: Date.parse(pool.created_at) / 1000,
+    observedAt: Date.parse(pool.observed_at) / 1000,
+    minutes: minutes.get(pool.address) ?? [],
+  }));
 }
 
 async function fetchPool(pool: string, maxPages: number): Promise<{ minutes: Minute[]; complete: boolean; pages: number }> {
@@ -73,21 +80,28 @@ async function fetchPool(pool: string, maxPages: number): Promise<{ minutes: Min
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts")) {
   const args = process.argv.slice(2);
   const option = (name: string, fallback: number) => (args.includes(name) ? Number(args[args.indexOf(name) + 1]) : fallback);
-  const db = openDb();
-  ensureLifetimeTables(db);
-  const left = meter(db, option("--reserve", 1_500));
+  const db = await openDb();
+  const left = await meter(db, option("--reserve", 1_500));
   const maxPages = option("--max-pages", 4);
-  const run = db.prepare("INSERT INTO runs (job, started_at) VALUES ('lifetimes', ?)").run(new Date().toISOString());
+  const runId = await startRun(db, "lifetimes");
+
   /* The destination pool: from the latest snapshot if refresh saw the graduation, else from Token Info at capture. */
-  const due = db.prepare(`SELECT p.address, COALESCE((SELECT s.migrated_pool FROM snapshots s WHERE s.address = p.address AND s.migrated_pool IS NOT NULL ORDER BY s.day DESC LIMIT 1), p.migrated_pool) migrated
-    FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address
-    WHERE f.address IS NULL
-       /* read again: younger than 8.5 days, last read over 20 h ago, and a trade in the 24 h before that read */
-       OR (julianday(f.observed_at) - julianday(p.created_at) < 8.5 AND julianday('now') - julianday(f.observed_at) > 20.0 / 24
-           AND EXISTS (SELECT 1 FROM ohlcv_minutes m WHERE m.address = p.address AND m.t > CAST(strftime('%s', f.observed_at) AS INTEGER) - 86400))
-    ORDER BY p.created_at`).all() as Array<{ address: string; migrated: string | null }>;
-  const insertMinute = db.prepare("INSERT INTO ohlcv_minutes (address, t, volume) VALUES (?, ?, ?) ON CONFLICT(address, t) DO UPDATE SET volume = volume + excluded.volume");
-  const done = db.prepare("INSERT OR REPLACE INTO lifetime_fetch (address, pools, observed_at, complete, pages) VALUES (?, ?, ?, ?, ?)");
+  const candidates = await db.all<{ address: string; created_at: string; migrated: string | null; observed_at: string | null; last_t: number | null; pools_read: string | null }>(
+    `SELECT p.address, p.created_at,
+       COALESCE((SELECT s.migrated_pool FROM snapshots s WHERE s.address = p.address AND s.migrated_pool IS NOT NULL ORDER BY s.day DESC LIMIT 1), p.migrated_pool) AS migrated,
+       f.observed_at, f.pools AS pools_read, (SELECT MAX(m.t) FROM ohlcv_minutes m WHERE m.address = p.address) AS last_t
+     FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address ORDER BY p.created_at`
+  );
+  const now = Date.now();
+  const due = candidates.filter((pool) => {
+    if (!pool.observed_at) return true;
+    /* a graduation found after the last read: read again with the new pool */
+    if (pool.migrated && pool.migrated !== pool.address && !(pool.pools_read ?? "").split(",").includes(pool.migrated)) return true;
+    const observed = Date.parse(pool.observed_at);
+    const ageAtRead = (observed - Date.parse(pool.created_at)) / 86_400_000;
+    return ageAtRead < 8.5 && now - observed > 20 * 3_600_000 && pool.last_t !== null && Number(pool.last_t) > observed / 1000 - 86_400;
+  });
+
   let fetched = 0;
   let note = "";
   try {
@@ -97,22 +111,26 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       const observedAt = new Date().toISOString();
       const reads = [];
       for (const address of pools) reads.push(await fetchPool(address, maxPages));
-      db.exec("BEGIN");
-      db.prepare("DELETE FROM ohlcv_minutes WHERE address = ?").run(pool.address);
-      for (const read of reads) for (const minute of read.minutes) insertMinute.run(pool.address, minute.t, minute.volume);
-      done.run(pool.address, pools.join(","), observedAt, reads.every((read) => read.complete) ? 1 : 0, reads.reduce((sum, read) => sum + read.pages, 0));
-      db.exec("COMMIT");
+      /* Minutes of both pools summed per minute (a minute can have trades in both, around the migration). */
+      const merged = new Map<number, number>();
+      for (const read of reads) for (const minute of read.minutes) merged.set(minute.t, (merged.get(minute.t) ?? 0) + minute.volume);
+      await db.tx(async () => {
+        await db.run("DELETE FROM ohlcv_minutes WHERE address = ?", [pool.address]);
+        await db.insertMany("ohlcv_minutes", ["address", "t", "volume"], [...merged].map(([t, volume]) => [pool.address, t, volume]));
+        await db.run(
+          `INSERT INTO lifetime_fetch (address, pools, observed_at, complete, pages) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (address) DO UPDATE SET pools = excluded.pools, observed_at = excluded.observed_at, complete = excluded.complete, pages = excluded.pages`,
+          [pool.address, pools.join(","), observedAt, reads.every((read) => read.complete) ? 1 : 0, reads.reduce((sum, read) => sum + read.pages, 0)]
+        );
+      });
       fetched += 1;
       if (fetched % 200 === 0) console.log(`lifetimes: ${fetched} of ${due.length}`);
     }
     note = `pools=${fetched} of ${due.length}`;
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
     note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}`;
   }
-  db.prepare("UPDATE runs SET finished_at = ?, note = ? WHERE id = ?").run(new Date().toISOString(), note, run.lastInsertRowid);
+  await finishRun(db, runId, callCount(), note);
   console.log(`lifetimes: ${note}; calls left today ${left()}`);
-  db.close();
+  await db.close();
 }
-
-export { DEFINITIONS };

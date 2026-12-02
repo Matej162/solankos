@@ -1,5 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
-import { openDb } from "./db.ts";
+import { openDb, type Store } from "./db.ts";
 
 /**
  * SOL ETF side panel: daily net flows and net assets, in total and per fund, from what etf.ts stored. Cumulative
@@ -39,10 +38,10 @@ function cell(value: number | null | undefined, previous: number | null | undefi
   return { value };
 }
 
-export function etfPanel(db: DatabaseSync): Panel {
-  const tickers = (db.prepare("SELECT ticker FROM etf_funds ORDER BY ticker").all() as Array<{ ticker: string }>).map((row) => row.ticker);
-  const fundRows = db.prepare("SELECT ticker, date, net_inflow, net_assets FROM etf_fund_days").all() as FundRow[];
-  const summaryRows = db.prepare("SELECT date, total_net_inflow, total_net_assets FROM etf_summary_days").all() as SummaryRow[];
+export async function etfPanel(db: Store): Promise<Panel> {
+  const tickers = (await db.all<{ ticker: string }>("SELECT ticker FROM etf_funds ORDER BY ticker")).map((row) => row.ticker);
+  const fundRows = await db.all<FundRow>("SELECT ticker, date, net_inflow, net_assets FROM etf_fund_days");
+  const summaryRows = await db.all<SummaryRow>("SELECT date, total_net_inflow, total_net_assets FROM etf_summary_days");
 
   const byDate = new Map<string, Map<string, FundRow>>();
   for (const row of fundRows) {
@@ -81,9 +80,9 @@ export function etfPanel(db: DatabaseSync): Panel {
 }
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/etf-panel.ts")) {
-  const db = openDb();
-  const { tickers, days } = etfPanel(db);
-  db.close();
+  const db = await openDb();
+  const { tickers, days } = await etfPanel(db);
+  await db.close();
   const show = (c: Cell) => (c.value === null ? `n/p:${c.reason}` : (c.value / 1e6).toFixed(2));
   console.log(`SOL ETF flows and net assets, M$ (n/p = not published)\n${"date".padEnd(11)}${"flow".padStart(14)}${"assets".padStart(10)}  ${tickers.map((t) => t.padStart(13)).join("")}`);
   for (const day of days) {

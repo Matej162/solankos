@@ -10,14 +10,13 @@ import { openDb } from "./db.ts";
  *
  *   npx tsx scripts/pulse/graduated.ts
  */
-const db = openDb();
-const left = meter(db, 0);
-const due = db.prepare(`SELECT address, created_at, migrated_pool FROM pools
-  WHERE capture_kind != 'daily' AND migrated_pool IS NOT NULL AND migrated_pool != address AND graduated_activity_at IS NULL`).all() as Array<{ address: string; created_at: string; migrated_pool: string }>;
+const db = await openDb();
+const left = await meter(db, 0);
+const due = await db.all<{ address: string; created_at: string; migrated_pool: string }>(`SELECT address, created_at, migrated_pool FROM pools
+  WHERE capture_kind != 'daily' AND migrated_pool IS NOT NULL AND migrated_pool != address AND graduated_activity_at IS NULL`);
 
-const add = db.prepare(`INSERT INTO activity (address, day_index, volume_usd, active_hours, fetched_at) VALUES (?, ?, ?, ?, ?)
-  ON CONFLICT(address, day_index) DO UPDATE SET volume_usd = activity.volume_usd + excluded.volume_usd, active_hours = MIN(24, activity.active_hours + excluded.active_hours), fetched_at = excluded.fetched_at`);
-const done = db.prepare("UPDATE pools SET graduated_activity_at = ? WHERE address = ?");
+const ADD_CONFLICT = `ON CONFLICT (address, day_index) DO UPDATE SET volume_usd = activity.volume_usd + excluded.volume_usd,
+  active_hours = CASE WHEN activity.active_hours + excluded.active_hours > 24 THEN 24 ELSE activity.active_hours + excluded.active_hours END, fetched_at = excluded.fetched_at`;
 
 let merged = 0;
 try {
@@ -35,13 +34,16 @@ try {
       days.set(index, day);
     }
     const now = new Date().toISOString();
-    for (const [index, day] of days) add.run(pool.address, index, day.volume, day.hours, now);
-    done.run(now, pool.address);
+    await db.tx(async () => {
+      await db.insertMany("activity", ["address", "day_index", "volume_usd", "active_hours", "fetched_at"], [...days].map(([index, day]) => [pool.address, index, day.volume, day.hours, now]), ADD_CONFLICT);
+      await db.run("UPDATE pools SET graduated_activity_at = ? WHERE address = ?", [now, pool.address]);
+    });
     merged += 1;
   }
 } catch (error) {
   if (error instanceof BudgetExhausted) console.log(`STOPPED: ${error.message}. The rest are picked up by the next run.`);
   else throw error;
 } finally {
-  console.log(`graduated: ${merged} of ${due.length} merged · this run ${callCount()} calls · today ${usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  console.log(`graduated: ${merged} of ${due.length} merged · this run ${callCount()} calls · today ${await usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  await db.close();
 }

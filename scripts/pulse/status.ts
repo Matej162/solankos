@@ -1,6 +1,6 @@
 import { DAILY_LIMIT, usedToday } from "./budget.ts";
 import { etfPanel } from "./etf-panel.ts";
-import { openDb } from "./db.ts";
+import { openDb, utcDay } from "./db.ts";
 import { definitionFromArgs } from "./definitions.ts";
 
 /**
@@ -18,40 +18,45 @@ const option = (name: string, fallback: number) => (args.includes(name) ? Number
 const DEFINITION = definitionFromArgs();
 const MIN_VOLUME = option("--min-volume", DEFINITION.minVolumeUsd);
 const MIN_HOURS = option("--min-hours", 3);
-const db = openDb();
+const db = await openDb();
 
-console.log(`calls today (UTC): ${usedToday(db)} of ${DAILY_LIMIT}`);
+console.log(`calls today (UTC): ${await usedToday(db)} of ${DAILY_LIMIT}`);
 console.log("\nruns:");
-for (const run of db.prepare("SELECT job, started_at, finished_at, calls, note FROM runs ORDER BY id DESC LIMIT 6").all() as Array<Record<string, unknown>>) {
+for (const run of await db.all("SELECT job, started_at, finished_at, calls, note FROM runs ORDER BY id DESC LIMIT 8")) {
   console.log(`  ${run.job} ${run.started_at} → ${run.finished_at ?? "(running or cut short)"} calls=${run.calls ?? "?"} ${run.note ?? ""}`);
 }
 
 console.log("\npools by launchpad and capture:");
-for (const row of db.prepare(`SELECT launchpad, capture_kind, COUNT(*) n, SUM(info_status = 200) info_ok, SUM(info_status IS NULL) info_pending, MIN(cohort_day) first_day, MAX(cohort_day) last_day,
-  ROUND(AVG(gt_score), 1) gt, ROUND(AVG(top10_pct), 1) top10, SUM(mint_authority = 'yes') mint_on, SUM(freeze_authority = 'yes') freeze_on, SUM(curve_completed = 1) graduated
-  FROM pools GROUP BY launchpad, capture_kind ORDER BY capture_kind, n DESC`).all() as Array<Record<string, unknown>>) {
-  console.log(`  ${String(row.launchpad).padEnd(18)} ${String(row.capture_kind).padEnd(8)} n=${String(row.n).padStart(4)} info ok=${row.info_ok ?? 0} pending=${row.info_pending ?? 0} days ${row.first_day}…${row.last_day} avg GT=${row.gt ?? "-"} top10=${row.top10 ?? "-"}% mint on=${row.mint_on ?? 0} freeze on=${row.freeze_on ?? 0} graduated=${row.graduated ?? 0}`);
+const flag = (condition: string) => `SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END)`;
+const round1 = (value: unknown) => (value === null || value === undefined ? "-" : Number(value).toFixed(1));
+for (const row of await db.all(`SELECT launchpad, capture_kind, COUNT(*) AS n, ${flag("info_status = 200")} AS info_ok, ${flag("info_status IS NULL")} AS info_pending,
+  MIN(cohort_day) AS first_day, MAX(cohort_day) AS last_day, AVG(gt_score) AS gt, AVG(top10_pct) AS top10, ${flag("mint_authority = 'yes'")} AS mint_on,
+  ${flag("freeze_authority = 'yes'")} AS freeze_on, ${flag("curve_completed = 1")} AS graduated
+  FROM pools GROUP BY launchpad, capture_kind ORDER BY capture_kind, n DESC`)) {
+  console.log(`  ${String(row.launchpad).padEnd(18)} ${String(row.capture_kind).padEnd(8)} n=${String(row.n).padStart(4)} info ok=${row.info_ok ?? 0} pending=${row.info_pending ?? 0} days ${row.first_day}…${row.last_day} avg GT=${round1(row.gt)} top10=${round1(row.top10)}% mint on=${row.mint_on ?? 0} freeze on=${row.freeze_on ?? 0} graduated=${row.graduated ?? 0}`);
 }
 
 console.log(`\nsurvival from the backfill (alive on day N: volume ≥ ${MIN_VOLUME} $ and trades in ≥ ${MIN_HOURS} hours that day):`);
 const DAYS = [1, 3, 5, 7];
 console.log(`  ${"launchpad".padEnd(18)} ${"pools".padStart(6)} ${DAYS.map((day) => `day ${day}`.padStart(9)).join("")}`);
-for (const { launchpad } of db.prepare("SELECT DISTINCT launchpad FROM pools WHERE capture_kind = 'backfill' ORDER BY launchpad").all() as Array<{ launchpad: string }>) {
-  const cells = DAYS.map((day) => {
-    const row = db.prepare(`SELECT COUNT(*) n, SUM(a.volume_usd >= ? AND a.active_hours >= ?) alive FROM pools p JOIN activity a ON a.address = p.address
-      WHERE p.launchpad = ? AND p.capture_kind = 'backfill' AND a.day_index = ?`).get(MIN_VOLUME, MIN_HOURS, launchpad, day) as { n: number; alive: number | null };
-    return row.n ? `${Math.round(((row.alive ?? 0) / row.n) * 100)}% /${row.n}`.padStart(9) : "-".padStart(9);
-  });
-  const pools = (db.prepare("SELECT COUNT(*) n FROM pools WHERE launchpad = ? AND capture_kind = 'backfill'").get(launchpad) as { n: number }).n;
+for (const { launchpad } of await db.all<{ launchpad: string }>("SELECT DISTINCT launchpad FROM pools WHERE capture_kind = 'backfill' ORDER BY launchpad")) {
+  const cells: string[] = [];
+  for (const day of DAYS) {
+    const row = (await db.get<{ n: number; alive: number | null }>(`SELECT COUNT(*) AS n, ${flag("a.volume_usd >= ? AND a.active_hours >= ?")} AS alive FROM pools p JOIN activity a ON a.address = p.address
+      WHERE p.launchpad = ? AND p.capture_kind = 'backfill' AND a.day_index = ?`, [MIN_VOLUME, MIN_HOURS, launchpad, day]))!;
+    cells.push(row.n ? `${Math.round(((row.alive ?? 0) / row.n) * 100)}% /${row.n}`.padStart(9) : "-".padStart(9));
+  }
+  const pools = (await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM pools WHERE launchpad = ? AND capture_kind = 'backfill'", [launchpad]))!.n;
   console.log(`  ${launchpad.padEnd(18)} ${String(pools).padStart(6)} ${cells.join("")}`);
 }
 
 /* SOL ETF side panel: the latest day and how many values are "not published" (etf-panel.ts). */
-const etf = etfPanel(db);
+const etf = await etfPanel(db);
 const latest = etf.days.at(-1);
 if (latest) {
   const missing = etf.days.flatMap((day) => [day.total.flow, ...Object.values(day.funds).map((fund) => fund.flow)]).filter((cell) => cell.value === null).length;
   const fmt = (value: number | null) => (value === null ? "not published" : `${(value / 1e6).toFixed(1)} M$`);
-  const soso = (db.prepare("SELECT calls FROM soso_usage WHERE day = date('now')").get() as { calls?: number } | undefined)?.calls ?? 0;
+  const soso = (await db.get<{ calls: number }>("SELECT calls FROM soso_usage WHERE day = ?", [utcDay()]))?.calls ?? 0;
   console.log(`\nSOL ETF: ${etf.days.length} days ${etf.days[0].date}…${latest.date}, ${etf.tickers.length} funds; ${latest.date} flow ${fmt(latest.total.flow.value)}, net assets ${fmt(latest.total.assets.value)}; flows not published: ${missing}; SoSoValue calls today: ${soso}`);
 }
+await db.close();

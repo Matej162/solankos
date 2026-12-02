@@ -1,6 +1,7 @@
 import { callCount, cg } from "../cg.ts";
 import { BudgetExhausted, DAILY_LIMIT, meter, usedToday } from "./budget.ts";
-import { openDb, utcDay } from "./db.ts";
+import { finishRun, openDb, startRun, utcDay } from "./db.ts";
+import { updateAll } from "./store.ts";
 
 /**
  * Solana Pulse: the daily refresh of every pool still tracked (up to 22 days old), 30 pools a call (pools/multi).
@@ -16,14 +17,14 @@ import { openDb, utcDay } from "./db.ts";
  */
 
 const TRACK_DAYS = 22;
-const db = openDb();
-const left = meter(db, 0);
-const runId = Number(db.prepare("INSERT INTO runs (job, started_at) VALUES ('refresh', ?)").run(new Date().toISOString()).lastInsertRowid);
+const db = await openDb();
+const left = await meter(db, 0);
+const runId = await startRun(db, "refresh");
 
-db.prepare("UPDATE pools SET tracking = 0 WHERE tracking = 1 AND julianday('now') - julianday(created_at) > ?").run(TRACK_DAYS);
+await db.run("UPDATE pools SET tracking = 0 WHERE tracking = 1 AND created_at < ?", [new Date(Date.now() - TRACK_DAYS * 86_400_000).toISOString()]);
 const today = utcDay();
-const due = db.prepare(`SELECT p.address, p.created_at, p.migrated_pool FROM pools p
-  WHERE p.tracking = 1 AND NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.address = p.address AND s.day = ?)`).all(today) as Array<{ address: string; created_at: string; migrated_pool: string | null }>;
+const due = await db.all<{ address: string; created_at: string; migrated_pool: string | null }>(`SELECT p.address, p.created_at, p.migrated_pool FROM pools p
+  WHERE p.tracking = 1 AND NOT EXISTS (SELECT 1 FROM snapshots s WHERE s.address = p.address AND s.day = ?)`, [today]);
 
 type PoolRow = { attributes: Record<string, any> };
 const num = (value: unknown) => (value == null || value === "" ? null : Number(value));
@@ -50,9 +51,11 @@ async function readMany(addresses: string[]): Promise<Map<string, PoolRow>> {
   return found;
 }
 
-const insert = db.prepare(`INSERT OR REPLACE INTO snapshots (address, taken_at, day, age_hours, reserve_usd, fdv_usd, price_usd, volume_h24, buys_h24, sells_h24, buyers_h24, sellers_h24,
-  curve_pct, curve_completed, migrated_pool, missing, last_trade_within, source_pool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-const setMigrated = db.prepare("UPDATE pools SET migrated_pool = ?, curve_completed = 1 WHERE address = ?");
+const SNAPSHOT_COLUMNS = ["address", "taken_at", "day", "age_hours", "reserve_usd", "fdv_usd", "price_usd", "volume_h24", "buys_h24", "sells_h24", "buyers_h24", "sellers_h24",
+  "curve_pct", "curve_completed", "migrated_pool", "missing", "last_trade_within", "source_pool"];
+const rows: unknown[][] = [];
+const insert = { run: (...values: unknown[]) => rows.push(values) };
+const setMigrated = (destination: string, address: string) => db.run("UPDATE pools SET migrated_pool = ?, curve_completed = 1 WHERE address = ?", [destination, address]);
 
 let written = 0;
 let missing = 0;
@@ -66,7 +69,7 @@ try {
     const destination = pool.migrated_pool ?? (launch?.completed ? launch.migrated_destination_pool_address : null);
     if (destination && destination !== pool.address) {
       destinations.set(pool.address, destination);
-      if (!pool.migrated_pool) setMigrated.run(destination, pool.address);
+      if (!pool.migrated_pool) await setMigrated(destination, pool.address);
     }
   }
   const migrated = await readMany([...new Set(destinations.values())]);
@@ -93,10 +96,12 @@ try {
     written += 1;
     if (destination) graduated += 1;
   }
+  await db.insertMany("snapshots", SNAPSHOT_COLUMNS, rows, updateAll(SNAPSHOT_COLUMNS, ["address", "day"]));
 } catch (error) {
   if (error instanceof BudgetExhausted) console.log(`STOPPED: ${error.message}. The pools not refreshed today are picked up by the next run.`);
   else throw error;
 } finally {
-  db.prepare("UPDATE runs SET finished_at = ?, calls = ?, note = ? WHERE id = ?").run(new Date().toISOString(), callCount(), `due=${due.length} written=${written} missing=${missing} graduated=${graduated}`, runId);
-  console.log(`refresh: due ${due.length}, written ${written} (${graduated} read from the pool they graduated to), missing ${missing} · this run ${callCount()} calls · today ${usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  await finishRun(db, runId, callCount(), `due=${due.length} written=${written} missing=${missing} graduated=${graduated}`);
+  console.log(`refresh: due ${due.length}, written ${written} (${graduated} read from the pool they graduated to), missing ${missing} · this run ${callCount()} calls · today ${await usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  await db.close();
 }

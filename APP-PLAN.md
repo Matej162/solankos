@@ -1,4 +1,4 @@
-# Solana Pulse: podatkovni model, API in selitev v oblak (predlog, 2. 12. 2026)
+# Solana Pulse: podatkovni model, API in selitev v oblak (2. 12. 2026)
 
 Jedro aplikacije je krivulja preživetja po launchpadu. Stranski panel kaže SOL ETF. Sled: Analytics.
 
@@ -14,6 +14,7 @@ Ostane razdelitev, ki jo imamo: **surovi podatki** (kot so bili prebrani, s čas
 | `ohlcv_minutes` | surovo | minute s posli (launch in preseljeni pool skupaj) | `address, t` |
 | `activity` | surovo | dnevi iz urnega OHLCV (zajem za nazaj) | `address, day_index` |
 | `lifetime_fetch` | surovo | kdaj in kako popolno so prebrane minute | `address` |
+| `graduations` | surovo | pool po diplomi: DEX, čas nastanka (= diploma), likvidnost in posli ob branju | `address` |
 | `etf_funds`, `etf_fund_days`, `etf_summary_days` | surovo | SoSoValue, zadnjih 30 dni ob vsakem zajemu | glej `db.ts` |
 | `usage`, `soso_usage`, `runs` | evidenca | poraba klicev po dnevih, zagoni | |
 | **`pool_lifetimes`** (novo) | izpeljano | `address, definition, hours, censored, ever_alive, computed_at` | `address, definition` |
@@ -42,26 +43,77 @@ Strani: `/` (krivulje po launchpadih, preklop default/strict), `/launchpad/[id]`
 strani. Solana: povezava denarnice ni nujna; za zahtevo »Solana je uporabljena« zadoščajo on-chain podatki. Po želji
 pozneje Blink »preveri žeton«.
 
-## 3. Selitev v oblak do 7. 12.
+## 3. Selitev v oblak (cilj 4. 12. 2026)
 
-**Predlog: Neon Postgres + GitHub Actions (dnevni zajem) + Vercel (aplikacija).** Vse tri imajo brezplačno raven, ki
-zadošča. Računalnik potem ni več potreben.
+**Neon Postgres + GitHub Actions (dnevni zajem) + Vercel (aplikacija).** Zajem ne bo več odvisen od tvojega računalnika.
 
-| Dan | Korak |
-|---|---|
-| 4.–5. 12. | Tanka plast za bazo (`query`, `all`, `run`) z dvema izvedbama: `node:sqlite` lokalno, `pg` v oblaku. Shema kot SQL migracija v narečju Postgres (`INSERT OR REPLACE` → `ON CONFLICT … DO UPDATE`, `AUTOINCREMENT` → `GENERATED … AS IDENTITY`, `PRAGMA table_info` → migracije). |
-| 6. 12. | Neon: baza in dve vlogi, `writer` za zajem in `reader` za aplikacijo. Enkratni prenos SQLite → Postgres s skripto in preverba števila vrstic po tabelah. |
-| 6. 12. | GitHub Actions: `.github/workflows/daily.yml`, `cron: "0 18 * * *"` (19:00 po srednjeevropskem času), `workflow_dispatch`, `concurrency: pulse`, `timeout-minutes: 90`. Skrivnosti `COINGECKO_PRO_API_KEY`, `SOSOVALUE_API_KEY` in `DATABASE_URL` so v GitHub Secrets, ne v repozitoriju. |
-| 7. 12. | Prvi zagon v oblaku ročno. Ko uspe, se Task Scheduler izklopi, da ne tečeta dva zajema (dvojna poraba). Evidenca porabe je v isti bazi, zato velja ena meja. |
-| 7.–8. 12. | Vercel: Next.js z `DATABASE_URL` (vloga `reader`) in ključem CoinGecko samo za `/api/token`. |
+### Kaj je pripravljeno (2. 12.)
 
-Opombe:
-- GitHub včasih zamakne ali izpusti cron v javnih repozitorijih. `daily.ts` zamujene dneve nadomesti sam (indeks jih hrani
-  okoli 6 dni, SoSoValue 30 dni).
-- Repozitorij bo javen (zahteva oddaje). Skripte ključev ne izpisujejo, zapisniki Actions so zato varni. Podatki ostanejo
-  v Neonu, ne v gitu.
-- Velikost: največja tabela je `ohlcv_minutes`. 2. 12. je bilo 70.521 minut za 2.253 poolov, cela baza 13 MB. Ob
-  okoli 1.000 novih poolih na dan to do konca decembra pomeni okoli 0,2 GB, kar je v brezplačni ravni Neona (0,5 GB).
-  Če bo tesno, minute starejše od 8 dni zamenjamo z izračunanim `pool_lifetimes`.
-- Alternativa brez prepisa na Postgres je Turso (libSQL, narečje SQLite), vendar je njegov odjemalec asinhron. Sprememba
-  kode je zato podobno velika, Vercel pa ima Neon vgrajen.
+- `scripts/pulse/store.ts`: ena asinhrona plast za bazo. Brez `PULSE_DATABASE_URL` uporablja lokalni SQLite, z njim
+  Postgres. Vsa opravila (`capture`, `refresh`, `graduated`, `graduations`, `lifetimes`, `survival`, `insights`, `etf`,
+  `status`, `daily`) tečejo na obeh.
+- Shema za obe narečji v `scripts/pulse/db.ts`. `REAL` je v Postgresu `DOUBLE PRECISION`, ker je `REAL` tam 4-bajten.
+- `scripts/pulse/migrate-to-postgres.ts`: enkratni prenos SQLite → Postgres s preverbo števila vrstic. V neprazno bazo
+  prenosa ne naredi.
+- `scripts/pulse/store.test.ts`: isti zapisi in branja na SQLite in na Postgresu v procesu (`pglite`), brez klicev
+  API-ja.
+- `.github/workflows/daily.yml`: vsak dan ob 18:00 UTC in ročno (`workflow_dispatch`); zapisnik in krivulje kot
+  artefakt (14 dni). Če kateri korak pade, je zagon rdeč.
+- `daily.ts` ne ponovi zajema, ki se je začel pred manj kot 20 urami. Ročni ponovni zagon zato ne podvoji vzorca.
+- **Preverjeno na Postgresu (pglite) s pravimi podatki:**
+  - prenos vseh 12 tabel, število vrstic se ujema;
+  - `status`, `survival` in `etf-panel` dajo enak izpis kot na SQLite;
+  - `refresh`, `capture`, `graduated` in `etf` so na kopiji tekli s pravimi klici.
+
+### Kaj moraš narediti sam
+
+1. **Neon** (https://neon.tech, prijava z GitHubom):
+   - nov projekt `solana-pulse`, regija `AWS Europe Central (Frankfurt)`, Postgres 17;
+   - v *Connection Details* izberi vlogo `neondb_owner` in kopiraj connection string (`postgresql://…?sslmode=require`);
+   - kasneje za aplikacijo naredimo še vlogo samo za branje. To lahko naredim jaz s SQL, ko bo baza tekla.
+2. **GitHub repozitorij, zaseben:**
+   - na github.com → *New repository* → ime npr. `solana-pulse`, **Private**, brez README, `.gitignore` in licence;
+   - pošlji mi URL. Remote dodam jaz, **push pa naredim samo s tvojo potrditvijo**. `data/`, `out/` in `.env` niso v
+     gitu.
+3. **Secrets** (repozitorij → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*), tri vrednosti:
+   - `COINGECKO_PRO_API_KEY`: ista vrednost kot v `.env`;
+   - `SOSOVALUE_API_KEY`: ista vrednost kot v `.env`;
+   - `PULSE_DATABASE_URL`: connection string iz Neona.
+
+   Vrednosti vpiši sam neposredno v GitHub, ne v klepet in ne v datoteke.
+4. **Prenos podatkov.** Enkrat, na tvojem računalniku, v PowerShellu v mapi projekta:
+   ```powershell
+   $env:PULSE_DATABASE_URL = Read-Host "Neon connection string"
+   npx tsx scripts/pulse/migrate-to-postgres.ts
+   Remove-Item Env:PULSE_DATABASE_URL
+   ```
+   `Read-Host` vrednosti ne shrani v zgodovino ukazov. `PULSE_DATABASE_URL` **ne dodaj v `.env`**, sicer bi lokalni
+   zajem pisal v oblak. Prenos naj teče, ko se lokalni zajem ne izvaja (ne okoli 19:00).
+5. **Prvi zagon:** GitHub → *Actions* → *Solana Pulse daily* → *Run workflow*. Zagon traja 20–40 minut. Zeleno
+   pomeni, da so vsi koraki uspeli. Če bo rdeče, mi pošlji ime koraka, ki je padel.
+
+### Časovnica
+
+| Dan | Kdo | Korak |
+|---|---|---|
+| 2.–3. 12. | ti | Neon, repozitorij, secrets (koraki 1–3) |
+| 3. 12. | jaz in ti | remote in push (s tvojo potrditvijo), prenos podatkov (korak 4), prvi ročni zagon (korak 5) |
+| 3.–4. 12. | GitHub | prva zagona po urniku |
+| ko oblak 2 dni zapored teče brez napak | ti | izklop Task Schedulerja (`schtasks /Change /TN "Solana Pulse" /DISABLE`) |
+
+### Med vzporednim tekom
+
+- **Oblak je glavna baza od prenosa naprej.** Lokalni SQLite je samo rezerva. Vsak zajem vzame svoj naključni vzorec,
+  zato baz ne združujemo. Če oblak kateri dan izpade, lahko manjkajoči dan iz lokalne baze prenesemo ročno.
+- **Poraba se podvoji.** Dva zajema na dan pomenita do okoli 2 × 2.500 klicev CoinGecko (vsak ima svojo dnevno mejo
+  4.500) in 2 × 11 klicev SoSoValue. Ključ CoinGecko si deli s Coinleejem (500.000 na mesec), SoSoValue pa ima
+  10.000 na mesec. Za 2–3 dni je to sprejemljivo, dlje ne.
+- GitHub včasih zamakne ali izpusti cron. `daily.ts` zamujene dneve nadomesti sam (indeks jih hrani okoli 6 dni,
+  SoSoValue 30 dni).
+
+### Opombe
+
+- Velikost: 2. 12. je bilo 70.521 minut za 2.253 poolov, cela baza 13 MB. Do konca decembra okoli 0,2 GB, kar je v
+  brezplačni ravni Neona (0,5 GB).
+- Repozitorij ostane zaseben do oddaje. Pred javno objavo še enkrat preverimo zgodovino gita, da v njej ni ključev.
+- Vercel (aplikacija) pride po tem, ko zajem v oblaku teče. Za aplikacijo potrebuje bazo in vlogo samo za branje.

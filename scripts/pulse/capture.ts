@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { callCount, cg } from "../cg.ts";
 import { BudgetExhausted, DAILY_LIMIT, meter, usedToday } from "./budget.ts";
-import { openDb, utcDay } from "./db.ts";
+import { finishRun, openDb, startRun, utcDay } from "./db.ts";
 
 /**
  * Solana Pulse: capture a cohort of new Solana pools per launchpad, as a sample, with their token's properties.
@@ -42,9 +42,9 @@ type Pool = {
   relationships: { base_token: { data: { id: string } }; dex: { data: { id: string } } };
 };
 
-const db = openDb();
-const left = meter(db, 0);
-const runId = Number(db.prepare("INSERT INTO runs (job, started_at, note) VALUES (?, ?, ?)").run(`capture-${captureKind}`.replace("capture-daily", "capture"), new Date().toISOString(), dryRun ? "dry-run" : customWindow ? `window ${customWindow.join("-")}h` : null).lastInsertRowid);
+const db = await openDb();
+const left = await meter(db, 0);
+const runId = await startRun(db, `capture-${captureKind}`.replace("capture-daily", "capture"), dryRun ? "dry-run" : customWindow ? `window ${customWindow.join("-")}h` : null);
 
 async function page(dex: string, hourMin: number, hourMax: number, number: number, cache: Map<number, Pool[]>): Promise<Pool[]> {
   if (cache.has(number)) return cache.get(number)!;
@@ -82,13 +82,13 @@ async function lastPage(dex: string, hourMin: number, hourMax: number, cache: Ma
   return (await page(dex, hourMin, hourMax, high, cache)).length ? high : low;
 }
 
-const insertPool = db.prepare(`INSERT OR IGNORE INTO pools (address, token_address, launchpad, name, created_at, cohort_day, captured_at, capture_kind, age_hours_at_capture, sample_page, sample_pages_total, initial_reserve_usd, initial_fdv_usd)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-const updateInfo = db.prepare(`UPDATE pools SET info_status = ?, gt_score = ?, gt_details = ?, mint_authority = ?, freeze_authority = ?, top10_pct = ?, holders_count = ?, dev_holding_pct = ?, has_developer = ?,
-  curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ? WHERE address = ?`);
-const upsertActivity = db.prepare(`INSERT INTO activity (address, day_index, volume_usd, active_hours, fetched_at) VALUES (?, ?, ?, ?, ?)
-  ON CONFLICT(address, day_index) DO UPDATE SET volume_usd = excluded.volume_usd, active_hours = excluded.active_hours, fetched_at = excluded.fetched_at`);
-const needsInfo = db.prepare("SELECT address, token_address, created_at, capture_kind FROM pools WHERE info_status IS NULL AND launchpad = ? AND cohort_day = ?");
+const POOL_COLUMNS = ["address", "token_address", "launchpad", "name", "created_at", "cohort_day", "captured_at", "capture_kind", "age_hours_at_capture", "sample_page", "sample_pages_total", "initial_reserve_usd", "initial_fdv_usd"];
+const UPDATE_INFO = `UPDATE pools SET info_status = ?, gt_score = ?, gt_details = ?, mint_authority = ?, freeze_authority = ?, top10_pct = ?, holders_count = ?, dev_holding_pct = ?, has_developer = ?,
+  curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ? WHERE address = ?`;
+const ACTIVITY_CONFLICT = "ON CONFLICT (address, day_index) DO UPDATE SET volume_usd = excluded.volume_usd, active_hours = excluded.active_hours, fetched_at = excluded.fetched_at";
+type Pending = { address: string; token_address: string; created_at: string; capture_kind: string };
+const needsInfo = (dex: string, day: string) =>
+  db.all<Pending>("SELECT address, token_address, created_at, capture_kind FROM pools WHERE info_status IS NULL AND launchpad = ? AND cohort_day = ?", [dex, day]);
 
 const num = (value: unknown) => (value == null || value === "" ? null : Number(value));
 
@@ -96,12 +96,12 @@ async function readInfo(pool: { address: string; token_address: string }) {
   const result = await cg(`/onchain/networks/solana/tokens/${pool.token_address}/info`);
   const a = ((result.body as { data?: { attributes?: Record<string, any> } }).data?.attributes ?? {}) as Record<string, any>;
   const launch = a.launchpad_details ?? null;
-  updateInfo.run(
+  await db.run(UPDATE_INFO, [
     result.status, num(a.gt_score), a.gt_score_details ? JSON.stringify(a.gt_score_details) : null, a.mint_authority ?? null, a.freeze_authority ?? null,
     num(a.holders?.distribution_percentage?.top_10), num(a.holders?.count), num(a.developer_holding_percentage), a.developer_address ? 1 : 0,
     num(launch?.graduation_percentage), launch ? (launch.completed ? 1 : 0) : null, launch?.migrated_destination_pool_address ?? null, a.is_nsfw ? 1 : 0,
-    Array.isArray(a.categories) ? a.categories.join("|") : null, pool.address
-  );
+    Array.isArray(a.categories) ? a.categories.join("|") : null, pool.address,
+  ]);
 }
 
 /** Backfill only: the days since creation, rebuilt from hourly candles (one call; a candle exists only for an hour with trades). */
@@ -120,10 +120,12 @@ async function readActivity(pool: { address: string; created_at: string }) {
   }
   const now = new Date().toISOString();
   const lastIndex = Math.floor((Date.now() / 1000 - created) / 86_400);
+  const rows: unknown[][] = [];
   for (let index = 0; index <= lastIndex; index++) {
     const day = days.get(index) ?? { volume: 0, hours: 0 };
-    upsertActivity.run(pool.address, index, day.volume, day.hours, now);
+    rows.push([pool.address, index, day.volume, day.hours, now]);
   }
+  await db.insertMany("activity", ["address", "day_index", "volume_usd", "active_hours", "fetched_at"], rows, ACTIVITY_CONFLICT);
 }
 
 const windows = backfill
@@ -148,18 +150,18 @@ try {
       let added = 0;
       if (!dryRun) {
         for (const number of chosen) {
-          for (const pool of await page(dex, window.hourMin, window.hourMax, number, cache)) {
+          const rows = (await page(dex, window.hourMin, window.hourMax, number, cache)).map((pool) => {
             const created = pool.attributes.pool_created_at;
-            const result = insertPool.run(
+            return [
               pool.attributes.address, pool.relationships.base_token.data.id.replace(/^solana_/, ""), dex, pool.attributes.name, created, utcDay(new Date(created)),
-              new Date().toISOString(), captureKind, (Date.now() - Date.parse(created)) / 3_600_000, number, pages, num(pool.attributes.reserve_in_usd), num(pool.attributes.fdv_usd)
-            );
-            added += Number(result.changes);
-          }
+              new Date().toISOString(), captureKind, (Date.now() - Date.parse(created)) / 3_600_000, number, pages, num(pool.attributes.reserve_in_usd), num(pool.attributes.fdv_usd),
+            ];
+          });
+          added += await db.insertMany("pools", POOL_COLUMNS, rows, "ON CONFLICT (address) DO NOTHING");
         }
-        const pending = needsInfo.all(dex, cohortDay) as Array<{ address: string; token_address: string; created_at: string; capture_kind: string }>;
+        const pending = await needsInfo(dex, cohortDay);
         /* The days the window spans can straddle two UTC dates: take every pool still without info for this launchpad. */
-        const pendingAll = [...pending, ...(needsInfo.all(dex, utcDay(new Date(Date.now() - window.hourMin * 3_600_000))) as typeof pending), ...(needsInfo.all(dex, utcDay(new Date(Date.now() - window.hourMax * 3_600_000))) as typeof pending)];
+        const pendingAll = [...pending, ...(await needsInfo(dex, utcDay(new Date(Date.now() - window.hourMin * 3_600_000)))), ...(await needsInfo(dex, utcDay(new Date(Date.now() - window.hourMax * 3_600_000))))];
         const seen = new Set<string>();
         for (const pool of pendingAll) {
           if (seen.has(pool.address)) continue;
@@ -168,7 +170,7 @@ try {
           if (pool.capture_kind !== "daily") await readActivity(pool);
         }
       }
-      const line = `${backfill || customWindow ? `${window.hourMin}-${window.hourMax}h` : "24h"} ${dex.padEnd(18)} pages=${String(pages).padStart(5)} (~${pages * 20} pools) sampled pages=${chosen.length} new pools=${added} · calls today ${usedToday(db)}`;
+      const line = `${backfill || customWindow ? `${window.hourMin}-${window.hourMax}h` : "24h"} ${dex.padEnd(18)} pages=${String(pages).padStart(5)} (~${pages * 20} pools) sampled pages=${chosen.length} new pools=${added} · calls today ${await usedToday(db)}`;
       summary.push(line);
       console.log(line);
     }
@@ -177,6 +179,7 @@ try {
   if (error instanceof BudgetExhausted) console.log(`STOPPED: ${error.message}. What was saved stays; the next run carries on.`);
   else throw error;
 } finally {
-  db.prepare("UPDATE runs SET finished_at = ?, calls = ? WHERE id = ?").run(new Date().toISOString(), callCount(), runId);
-  console.log(`\nthis run: ${callCount()} calls · today: ${usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  await finishRun(db, runId, callCount());
+  console.log(`\nthis run: ${callCount()} calls · today: ${await usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  await db.close();
 }

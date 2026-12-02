@@ -440,11 +440,67 @@ povedna mediana med pooli, ki so bili kdaj živi. Opombe:
 - Vrstni red launchpadov je pri obeh definicijah enak, kar kaže na robustnost.
 - Meteora DBC ima 40 % kdaj živih, a mediano 60 min. To se ujema s takojšnjim diplomiranjem (9.2).
 
+### 9.3b Glavni uvidi za aplikacijo (2. 12. 2026)
+
+`scripts/pulse/insights.ts` (rezultat tudi v `out/insights.json`, korak v `daily.ts`). Metodologija za aplikacijo je v
+[docs/kako-merimo.md](docs/kako-merimo.md). Deleži imajo 95-odstotni interval zaupanja (Wilson), v oklepaju.
+
+**A. Nikoli živi** (pooli, stari ≥ 24 h ob branju):
+
+| Launchpad | n | Privzeta | Stroga |
+|---|---|---|---|
+| pump-fun | 660 | 88,9 % (86,3–91,1) | 96,7 % (95,0–97,8) |
+| pumpswap | 420 | 41,7 % (37,0–46,4) | 64,5 % (59,8–68,9) |
+| bags-fm | 212 | 71,7 % (65,3–77,3) | 99,5 % (97,4–99,9) |
+| meteora-dbc | 190 | 58,4 % (51,3–65,2) | 92,6 % (88,0–95,6) |
+| raydium-launchlab | 164 | 86,0 % (79,8–90,5) | 93,3 % (88,4–96,2) |
+| letsbonk-fun | 114 | 91,2 % (84,6–95,2) | 97,4 % (92,5–99,1) |
+| moonit | 63 | 100 % (94,3–100) | 100 % (94,3–100) |
+
+**B. Diplomiranje na Meteora DBC in Bags**: vsi diplomirani v vzorcu (214 in 86, ne le 16). Novi pool je vedno
+Meteora DAMM v2. Za posle po diplomi štejejo šele minute po minuti diplome.
+
+| | Meteora DBC | Bags |
+|---|---|---|
+| diplomirani / vzorec | 214 / 240 = 89,2 % (84,6–92,5) | 86 / 229 = 37,6 % (31,5–44,0) |
+| čas do diplome: mediana, 90. percentil | 1,6 min, 15,1 min | 5,4 min, 5,7 min |
+| diplomirani v 60 min | 99,5 % (97,4–99,9) | 100 % (95,7–100) |
+| likvidnost novega poola (ob zadnjem branju 2. 12.): mediana | 1 $ | 0 $ |
+| novi pool pod 100 $ likvidnosti | 100 % (98,2–100) | 97,7 % (91,9–99,4) |
+| prvih 24 h po diplomi: mediana volumna, minut s posli | 355 $, 7 | 1.798 $, 8 |
+| brez posla po diplomi | 3,7 % (1,9–7,2) | 0 % (0–4,3) |
+| kdaj živ po diplomi, privzeta | 23,4 % (18,2–29,5) | 18,6 % (11,8–28,1) |
+| kdaj živ po diplomi, stroga | 2,3 % (1,0–5,4) | 1,2 % (0,2–6,3) |
+
+Trditev je trdna: diploma na teh launchpadih je takojšnja (v minutah) in skoraj nikoli ne vodi do trajnega trga. Po
+strogi definiciji je po diplomi kdaj živih 1–2 %. Omejitev: likvidnost je trenutna, ne ob diplomi (zgodovine
+likvidnosti ni). Da je bila ob diplomi višja in je izginila, kažejo posli v prvih minutah po diplomi.
+
+**C. pump.fun → PumpSwap kot pogojna verjetnost.** Krivulja PumpSwap je pogojena z diplomo, zato je s krivuljo pump.fun
+neposredno ne primerjamo.
+
+| Privzeta (stroga) | 1 h | 6 h | 1 d | 3 d | 7 d |
+|---|---|---|---|---|---|
+| pump.fun od starta (n = 820) | 8,9 % (2,8) | 6,3 (2,7) | 2,2 (0,9) | 0,3 (0) | 0 (0) |
+| PumpSwap po diplomi (n = 540) | 42,8 (26,7) | 35,0 (19,8) | 17,1 (8,3) | 6,1 (2,6) | 3,5 (1,2) |
+| na vsak start pump.fun, t po diplomi | 0,7 (0,4) | 0,6 (0,3) | 0,3 (0,1) | 0,1 (0) | 0,1 (0) |
+| pump.fun, če živ po 1 h | 100 | 71,2 (95,7) | 24,9 (32,2) | 3,0 (0) | 0 (0) |
+| PumpSwap, če živ po 1 h | 100 | 81,8 (74,3) | 40,0 (31,1) | 14,2 (9,8) | 8,3 (4,4) |
+
+- P(diploma | start na pump.fun) = 1,7 % (0,8–3,4), 7 od 420 poolov, katerih stanje je bilo prebrano pri starosti
+  ≥ 24 h (zajem za nazaj). Stanje, prebrano ob rojstvu, kasnejših diplom ne vidi; dnevni posnetki ga od 2. 12. naprej
+  posodabljajo.
+- Pri 3 in 7 dneh je živih le 0–8 poolov, zato te točke še niso zanesljive.
+- `lifetimes.ts` od 2. 12. znova prebere poole, pri katerih je diploma odkrita po zadnjem branju. Prej pri teh žetonih
+  manjkajo minute novega poola.
+- Pri 96 od 540 vzorčenih poolov PumpSwap Token Info kaže na drug pool istega žetona. Minute obeh štejemo skupaj kot
+  trgovanje žetona.
+
 ### 9.4 Zagon vsak dan
 
 **Stanje 2. 12.:** naloga »Solana Pulse« je bila registrirana 1. 12. ob 21:10, torej po 19:00. Prvi zagon je zato
 2. 12. ob 19:00 in zapisnikov še ni. Nastavitev »ne zaženi na bateriji« (`DisallowStartIfOnBatteries`) je vklopljena,
-zato na bateriji zagon izpade.
+zato na bateriji zagon izpade. Izklopljena 2. 12. (skupaj z »ustavi ob prehodu na baterijo«).
 
 Priporočilo: **Windows Task Scheduler** na tvojem računalniku z možnostjo »zaženi takoj, ko je zamujen«, ker:
 - podatki ostanejo lokalni;

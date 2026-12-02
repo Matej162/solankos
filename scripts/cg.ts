@@ -35,7 +35,7 @@ export const callCount = () => calls;
  * 240 a minute, half the plan's 500), and an `onCall` hook that counts every call against the day's budget before it is
  * made. The key is shared with Coinlee, so the budget is a hard stop, not a warning.
  */
-export const pacing: { minIntervalMs: number; onCall: ((path: string) => void) | null } = { minIntervalMs: 0, onCall: null };
+export const pacing: { minIntervalMs: number; onCall: ((path: string) => void | Promise<void>) | null } = { minIntervalMs: 0, onCall: null };
 let lastCallAt = 0;
 const sleep = (ms: number) => new Promise((resolveSleep) => setTimeout(resolveSleep, ms));
 
@@ -53,7 +53,7 @@ export async function cg(path: string, params: Record<string, string | number | 
     const wait = lastCallAt + pacing.minIntervalMs - Date.now();
     if (wait > 0) await sleep(wait);
     lastCallAt = Date.now();
-    pacing.onCall?.(path);
+    await pacing.onCall?.(path);
     try {
       const result = await once(url, name);
       if ((result.status === 429 || result.status >= 500) && attempt < retries) {

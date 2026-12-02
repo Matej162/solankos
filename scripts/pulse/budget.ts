@@ -1,6 +1,5 @@
-import type { DatabaseSync } from "node:sqlite";
 import { pacing } from "../cg.ts";
-import { utcDay } from "./db.ts";
+import { utcDay, type Store } from "./db.ts";
 
 /**
  * The day's call budget (Matej, 1 December 2026: at most about 5,000 calls a day, the key is shared with Coinlee). Every
@@ -15,20 +14,28 @@ export class BudgetExhausted extends Error {
   }
 }
 
-export function usedToday(db: DatabaseSync): number {
-  const row = db.prepare("SELECT calls FROM usage WHERE day = ?").get(utcDay()) as { calls?: number } | undefined;
-  return row?.calls ?? 0;
+export async function usedToday(db: Store): Promise<number> {
+  const row = await db.get<{ calls: number }>("SELECT calls FROM usage WHERE day = ?", [utcDay()]);
+  return Number(row?.calls ?? 0);
 }
 
-/** Turns pacing on (240 calls a minute) and counts every call; throws before a call that would pass the limit. */
-export function meter(db: DatabaseSync, reserve = 0) {
-  const bump = db.prepare("INSERT INTO usage (day, calls) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET calls = calls + 1");
+/**
+ * Turns pacing on (240 calls a minute) and counts every call; throws before a call that would pass the limit. The count
+ * is read once and kept in memory (one job runs at a time), each call adds one row update.
+ * Returns a function giving the calls left today, after the reserve.
+ */
+export async function meter(db: Store, reserve = 0): Promise<() => number> {
+  let day = utcDay();
+  let used = await usedToday(db);
   pacing.minIntervalMs = 250;
-  pacing.onCall = () => {
-    const used = usedToday(db);
+  pacing.onCall = async () => {
+    if (utcDay() !== day) {
+      day = utcDay();
+      used = await usedToday(db);
+    }
     if (used + 1 > DAILY_LIMIT - reserve) throw new BudgetExhausted(used);
-    bump.run(utcDay());
+    used += 1;
+    await db.run("INSERT INTO usage (day, calls) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET calls = usage.calls + 1", [day]);
   };
-  /** Calls left today, after the reserve. */
-  return () => DAILY_LIMIT - reserve - usedToday(db);
+  return () => DAILY_LIMIT - reserve - used;
 }

@@ -1,0 +1,45 @@
+# Solana Pulse: the daily capture in the cloud (Postgres on Neon). Same job as scripts/pulse/run-daily.cmd locally.
+# Secrets (repository → Settings → Secrets and variables → Actions): COINGECKO_PRO_API_KEY, SOSOVALUE_API_KEY,
+# PULSE_DATABASE_URL (Neon connection string of the writer role). The scripts never print them.
+name: Solana Pulse daily
+
+on:
+  schedule:
+    - cron: "0 18 * * *" # 18:00 UTC = 19:00 in Ljubljana (winter time)
+  workflow_dispatch: {}
+
+concurrency:
+  group: solana-pulse
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Daily job
+        run: node node_modules/tsx/dist/cli.mjs scripts/pulse/daily.ts
+        env:
+          COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
+          SOSOVALUE_API_KEY: ${{ secrets.SOSOVALUE_API_KEY }}
+          PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+      - name: Keep the log and the computed curves
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-${{ github.run_id }}
+          path: |
+            data/logs/
+            out/survival-*.json
+            out/insights.json
+          retention-days: 14
+          if-no-files-found: ignore
