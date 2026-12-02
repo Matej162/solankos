@@ -34,4 +34,5 @@ Ozadje, endpointi in ugotovitve so v [RESEARCH.md](RESEARCH.md).
 ## Delo
 
 - Skripte: TypeScript, `tsx`, Node z vgrajenim `node:sqlite` in `process.loadEnvFile`.
-- CoinGecko klici gredo prek `scripts/cg.ts` (tempo, štetje porabe); ključ si deli s Coinleejem, zato pazi na porabo.
+- CoinGecko klici gredo prek `scripts/cg.ts` (tempo, štetje porabe). Od 2. 12. je ključ hackathonski Analyst (500.000 klicev
+  na mesec, samo ta projekt); dnevno mejo zajema določi `limitFromQuota` v `scripts/pulse/budget.ts`.

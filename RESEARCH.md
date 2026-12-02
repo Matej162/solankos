@@ -624,6 +624,23 @@ razlaga v `docs/kako-merimo.md`. Kapitalizacija SOL ni iz wSOL: kapitalizacija w
 (okoli 1,0 mrd $). Imenovalec je iz `/coins/solana/market_chart` ob uri posnetka. Rekonstruirana zgodovina ima
 `reconstructed = 1` in je v aplikaciji vedno označena.
 
+### 9.10 Hackathonski ključ in rekonstrukcija memecoinov (2. 12. 2026)
+
+- **Ključ:** `/key` vrne 500 klicev na minuto in 500.000 na mesec, ob zamenjavi 0 porabljenih. Ključ je samo za ta
+  projekt, s Coinleejem si ga ne delimo več.
+- **Varovalo** (`limitFromQuota` v `budget.ts`, kliče ga `daily.ts` ob vsakem zagonu, 1 klic):
+  - dnevna meja = (preostanek meseca / preostali dnevi − 2.500 za aplikacijo) / 1,3 kredita na klic, največ 8.000;
+  - 2. 12.: 499.999 preostalih, 30 dni → 8.000.
+  - Če `/key` ne odgovori, je meja 4.500.
+  - Ker meja sledi dejanskemu preostanku, se sama zniža, če poraba (tudi aplikacije) raste.
+- **Rekonstrukcija memecoinov** (`scripts/pulse/meme-history.ts`, 51 klicev):
+  - vsota dnevnih kapitalizacij današnjih top 50 Solana memecoinov (90,8 % kategorije danes);
+  - 365 dni: 3. 12. 2025 5,25 mrd $ (podatke ima 37 od 50 žetonov), 4. 3. 2026 3,66 mrd $, 3. 6. 2,77 mrd $,
+    2. 9. 3,06 mrd $, 2. 12. 1,72 mrd $ (49 žetonov);
+  - shranjena pod svojim ključem z `reconstructed = 1`, ločeno od izmerjenih posnetkov;
+  - podcenjena, bolj kot gremo nazaj;
+  - v oblaku jo enkrat naredi `daily.ts`, ko je v bazi še ni.
+
 ### 9.4 Zagon vsak dan
 
 **Stanje 2. 12.:** naloga »Solana Pulse« je bila registrirana 1. 12. ob 21:10, torej po 19:00. Prvi zagon je zato

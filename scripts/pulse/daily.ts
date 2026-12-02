@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { openDb } from "./db.ts";
+import { limitFromQuota } from "./budget.ts";
 
 /**
  * Solana Pulse: the daily job, for Task Scheduler (or a cloud runner later). In order:
@@ -29,6 +30,18 @@ const logs = resolve(root, "data/logs");
 mkdirSync(logs, { recursive: true });
 const log = resolve(logs, `${new Date().toISOString().slice(0, 10)}.log`);
 const tsx = resolve(root, "node_modules/tsx/dist/cli.mjs");
+
+/* Today's call limit for every step, from the month's remaining quota (budget.ts). PULSE_DAILY_CALL_LIMIT set by hand
+ * (environment) wins. */
+if (!process.env.PULSE_DAILY_CALL_LIMIT) {
+  const quota = await limitFromQuota();
+  process.env.PULSE_DAILY_CALL_LIMIT = String(quota.limit);
+  appendFileSync(log, `
+=== quota ${new Date().toISOString()}
+${quota.note}
+`);
+  console.log(quota.note);
+}
 
 const failed: string[] = [];
 function step(script: string, args: string[] = []) {
@@ -65,6 +78,13 @@ step("scripts/pulse/survival.ts");
 step("scripts/pulse/insights.ts");
 step("scripts/pulse/etf.ts");
 step("scripts/pulse/market.ts");
+/* One-off: the reconstructed meme coin history (about 51 calls), only while the database has none. */
+{
+  const check = await openDb();
+  const row = await check.get<{ n: number }>("SELECT COUNT(*) AS n FROM market_snapshots WHERE reconstructed = 1");
+  await check.close();
+  if (!row?.n) step("scripts/pulse/meme-history.ts");
+}
 step("scripts/pulse/status.ts");
 if (failed.length) {
   console.log(`failed steps: ${failed.join(", ")}`);
