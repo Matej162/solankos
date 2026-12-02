@@ -87,6 +87,18 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
 
   let fetched = 0;
   let note = "";
+  /* Pools read but not yet written; written 25 at a time in one transaction (round trips to a remote database). */
+  const batch: Array<{ address: string; pools: string[]; observedAt: string; complete: boolean; pages: number; rows: unknown[][] }> = [];
+  const writeBatch = async () => {
+    if (!batch.length) return;
+    const items = batch.splice(0);
+    await db.tx(async () => {
+      for (const item of items) await db.run("DELETE FROM ohlcv_minutes WHERE address = ?", [item.address]);
+      await db.insertMany("ohlcv_minutes", ["address", "t", "volume", "open", "high", "close"], items.flatMap((i) => i.rows));
+      await db.insertMany("lifetime_fetch", ["address", "pools", "observed_at", "complete", "pages"], items.map((i) => [i.address, i.pools.join(","), i.observedAt, i.complete ? 1 : 0, i.pages]),
+        "ON CONFLICT (address) DO UPDATE SET pools = excluded.pools, observed_at = excluded.observed_at, complete = excluded.complete, pages = excluded.pages");
+    });
+  };
   try {
     for (const pool of due) {
       if (left() < 2 * maxPages) throw new BudgetExhausted(0);
@@ -105,20 +117,16 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
           merged.set(minute.t, entry);
         }
       }
-      await db.tx(async () => {
-        await db.run("DELETE FROM ohlcv_minutes WHERE address = ?", [pool.address]);
-        await db.insertMany("ohlcv_minutes", ["address", "t", "volume", "open", "high", "close"], [...merged].map(([t, m]) => [pool.address, t, m.volume, m.open, m.high, m.close]));
-        await db.run(
-          `INSERT INTO lifetime_fetch (address, pools, observed_at, complete, pages) VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT (address) DO UPDATE SET pools = excluded.pools, observed_at = excluded.observed_at, complete = excluded.complete, pages = excluded.pages`,
-          [pool.address, pools.join(","), observedAt, reads.every((read) => read.complete) ? 1 : 0, reads.reduce((sum, read) => sum + read.pages, 0)]
-        );
-      });
+      batch.push({ address: pool.address, pools, observedAt, complete: reads.every((read) => read.complete), pages: reads.reduce((sum, read) => sum + read.pages, 0),
+        rows: [...merged].map(([t, m]) => [pool.address, t, m.volume, m.open, m.high, m.close]) });
+      if (batch.length >= 25) await writeBatch();
       fetched += 1;
       if (fetched % 200 === 0) console.log(`lifetimes: ${fetched} of ${due.length}`);
     }
+    await writeBatch();
     note = `pools=${fetched} of ${due.length}`;
   } catch (error) {
+    await writeBatch();
     note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}`;
   }
   await finishRun(db, runId, callCount(), note);

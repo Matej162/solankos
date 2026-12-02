@@ -1,5 +1,5 @@
 import { callCount, cg } from "../cg.ts";
-import { BudgetExhausted, DAILY_LIMIT, meter, usedToday } from "./budget.ts";
+import { BudgetExhausted, DAILY_LIMIT, meter, meterFlush, usedToday } from "./budget.ts";
 import { openDb } from "./db.ts";
 
 /**
@@ -45,5 +45,6 @@ try {
   else throw error;
 } finally {
   console.log(`graduated: ${merged} of ${due.length} merged · this run ${callCount()} calls · today ${await usedToday(db)} of ${DAILY_LIMIT} · left ${left()}`);
+  await meterFlush();
   await db.close();
 }

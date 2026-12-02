@@ -22,7 +22,7 @@ permissions:
 jobs:
   daily:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 300 # the larger sample (2 December 2026) and a remote database: room to finish
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

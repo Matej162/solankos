@@ -186,6 +186,8 @@ export async function startRun(db: Store, job: string, note: string | null = nul
 }
 
 export async function finishRun(db: Store, id: number, calls: number | null, note?: string | null) {
+  const { meterFlush } = await import("./budget.ts");
+  await meterFlush();
   if (note === undefined) await db.run("UPDATE runs SET finished_at = ?, calls = ? WHERE id = ?", [new Date().toISOString(), calls, id]);
   else await db.run("UPDATE runs SET finished_at = ?, calls = ?, note = ? WHERE id = ?", [new Date().toISOString(), calls, note, id]);
 }

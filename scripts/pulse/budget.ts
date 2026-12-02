@@ -26,21 +26,39 @@ export async function usedToday(db: Store): Promise<number> {
  * is read once and kept in memory (one job runs at a time), each call adds one row update.
  * Returns a function giving the calls left today, after the reserve.
  */
+/** Ledger writes are batched (every 25 calls and when the job ends): against a remote database each write is a round
+ * trip, and one per call made the cloud job several times slower (2 December 2026). At most 24 calls can go
+ * unrecorded if a job is killed; the daily limit keeps a margin far larger than that. */
+const FLUSH_EVERY = 25;
+
 export async function meter(db: Store, reserve = 0): Promise<() => number> {
   let day = utcDay();
   let used = await usedToday(db);
+  let pending = 0;
+  const flush = async () => {
+    if (!pending) return;
+    const n = pending;
+    pending = 0;
+    await db.run("INSERT INTO usage (day, calls) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET calls = usage.calls + excluded.calls", [day, n]);
+  };
   pacing.minIntervalMs = 250;
   pacing.onCall = async () => {
     if (utcDay() !== day) {
+      await flush();
       day = utcDay();
       used = await usedToday(db);
     }
-    if (used + 1 > DAILY_LIMIT - reserve) throw new BudgetExhausted(used);
+    if (used + 1 > DAILY_LIMIT - reserve) { await flush(); throw new BudgetExhausted(used); }
     used += 1;
-    await db.run("INSERT INTO usage (day, calls) VALUES (?, 1) ON CONFLICT (day) DO UPDATE SET calls = usage.calls + 1", [day]);
+    pending += 1;
+    if (pending >= FLUSH_EVERY) await flush();
   };
+  meterFlush = flush;
   return () => DAILY_LIMIT - reserve - used;
 }
+
+/** Writes the calls not yet in the ledger; every job calls it before closing the database (finishRun does). */
+export let meterFlush: () => Promise<void> = async () => {};
 
 /** Monthly quota guard (2 December 2026, hackathon key: 500,000 calls a month). */
 export const QUOTA = {
