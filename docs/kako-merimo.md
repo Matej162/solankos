@@ -99,3 +99,6 @@ neposredno primerljiva. Prikazujemo:
 - **Rekonstrukcija.** Starejšo zgodovino memecoinov sestavimo iz današnjih 50 največjih memecoinov (okoli 90 %
   kategorije danes). Je **podcenjena**, ker žetoni, ki so bili prej veliki in so medtem propadli, manjkajo. Vsak graf in
   vsaka številka iz rekonstrukcije sta v aplikaciji vedno označena z »rekonstrukcija«, nikoli prikazana kot izmerjena.
+- **Enodnevni skoki v rekonstrukciji.** Dan, ki je za več kot 25 % nad obema sosednjima dnevoma ali pod njima in se
+  naslednji dan vrne, je napaka v podatkih posameznega kovanca. Nadomestimo ga s povprečjem sosedov. V letu 2026 sta
+  bila taka 2 dneva (10. 2. in 12. 3.).

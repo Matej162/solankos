@@ -21,13 +21,13 @@ import { kaplanMeier } from "./survival.ts";
  *   npx tsx scripts/pulse/workspace.ts        prints everything; also out/workspace.json
  */
 
-type Pool = Awaited<ReturnType<typeof poolsWithMinutes>>[number] & {
+export type Pool = Awaited<ReturnType<typeof poolsWithMinutes>>[number] & {
   name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; window_key: string;
 };
 
-const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "raydium-launchlab", "letsbonk-fun", "moonit"];
+export const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "raydium-launchlab", "letsbonk-fun", "moonit"];
 
-async function load(db: Store): Promise<Pool[]> {
+export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
   const extra = new Map(
     (await db.all<{ address: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; captured_at: string }>(
@@ -42,7 +42,7 @@ async function load(db: Store): Promise<Pool[]> {
 }
 
 /** Pools launched per day on a launchpad, from the sampled windows' page counts (20 pools a page), daily captures only. */
-function launchesPerDay(pools: Pool[], launchpad: string) {
+export function launchesPerDay(pools: Pool[], launchpad: string) {
   const windows = new Map<string, number>();
   for (const pool of pools) if (pool.launchpad === launchpad && pool.capture_kind === "daily" && pool.sample_pages_total) windows.set(pool.window_key, pool.sample_pages_total * 20);
   const values = [...windows.values()];
@@ -56,7 +56,7 @@ const ci = (k: number, n: number) => {
 };
 
 /* ---------- 1 funnel ---------- */
-function funnel(pools: Pool[], definition: Definition) {
+export function funnel(pools: Pool[], definition: Definition) {
   return LAUNCHPADS.map((launchpad) => {
     const group = pools.filter((p) => p.launchpad === launchpad);
     const lives = group.map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition));
@@ -83,7 +83,7 @@ function quantileKM(lives: Lifetime[], q: number) {
   return null;
 }
 
-function killZone(pools: Pool[], definition: Definition, launchpads: string[]) {
+export function killZone(pools: Pool[], definition: Definition, launchpads: string[]) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
   const lives = group.map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition));
   const alive = lives.filter((l) => l.everAlive);
@@ -114,7 +114,7 @@ function killZone(pools: Pool[], definition: Definition, launchpads: string[]) {
 }
 
 /* ---------- 4 heatmap ---------- */
-function heatmap(pools: Pool[], definition: Definition, launchpads: string[]) {
+export function heatmap(pools: Pool[], definition: Definition, launchpads: string[]) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
   const cells = new Map<string, { n: number; alive1h: number; ever: number; n24: number; alive24: number }>();
   const dates = new Map<number, Set<string>>();
@@ -149,7 +149,7 @@ function heatmap(pools: Pool[], definition: Definition, launchpads: string[]) {
 }
 
 /** Chi-square test of "alive share is the same in every group" (k of n per group); p-value by Wilson–Hilferty. */
-function chiSquare(groups: Array<{ k: number; n: number }>) {
+export function chiSquare(groups: Array<{ k: number; n: number }>) {
   const used = groups.filter((g) => g.n > 0);
   const K = used.reduce((s, g) => s + g.k, 0);
   const N = used.reduce((s, g) => s + g.n, 0);
@@ -173,7 +173,7 @@ function erf(x: number) {
 }
 
 /* ---------- 5 degen index components ---------- */
-function degenComponents(pools: Pool[], definition: Definition) {
+export function degenComponents(pools: Pool[], definition: Definition) {
   /* Per sampled 24 h window (daily captures and backfill days), weighted by launches: each pool stands for
    * launches/sampled pools of its launchpad that window. */
   const windows = new Map<string, Pool[]>();
@@ -222,7 +222,7 @@ function degenComponents(pools: Pool[], definition: Definition) {
  * single dust trade cannot make a 100x. Pools without a priced minute in the baseline window are left out (counted). */
 export const LOTTERY = { baselineFromMin: 5, baselineToMin: 15, minMinuteUsd: 50, multiples: [2, 10, 100, 1000] };
 
-function lottery(pools: Pool[], launchpads: string[], baselineFromMin = LOTTERY.baselineFromMin, baselineToMin = LOTTERY.baselineToMin) {
+export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = LOTTERY.baselineFromMin, baselineToMin = LOTTERY.baselineToMin) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
   const priced = group.filter((p) => p.minutes.some((m) => m.close != null));
   const multiples: number[] = [];
@@ -263,7 +263,7 @@ export const THEMES: Record<string, RegExp> = {
   internet: /\b(npc|chad|wojak|based|meme|lol|lmao|wtf|bro|sigma|rizz|gigachad|cope|degen|4chan|jeet|ser|gm|gn)\b/i,
 };
 
-function themes(pools: Pool[], definition: Definition) {
+export function themes(pools: Pool[], definition: Definition) {
   const symbolOf = (name: string) => (name ?? "").split(" / ")[0].trim();
   const rows = pools.map((p) => {
     const symbol = symbolOf(p.name);

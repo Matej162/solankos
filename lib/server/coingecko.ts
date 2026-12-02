@@ -1,0 +1,37 @@
+/**
+ * CoinGecko Pro on the server only (the key never reaches the browser). Every response is cached by Next for
+ * `revalidate` seconds, so the number of calls does not grow with visitors.
+ */
+const BASE = "https://pro-api.coingecko.com/api/v3";
+
+export async function cg<T>(path: string, params: Record<string, string | number | boolean> = {}, revalidate = 600): Promise<T | null> {
+  const key = process.env.COINGECKO_PRO_API_KEY?.trim();
+  if (!key) return null;
+  const url = new URL(BASE + path);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
+  try {
+    const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": key }, next: { revalidate } });
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export type MarketCoin = {
+  id: string; symbol: string; name: string; image: string; current_price: number; market_cap: number | null; total_volume: number | null;
+  price_change_percentage_1h_in_currency?: number | null; price_change_percentage_24h_in_currency?: number | null; price_change_percentage_7d_in_currency?: number | null;
+  sparkline_in_7d?: { price: number[] };
+};
+export type Category = { id: string; name: string; market_cap: number | null; market_cap_change_24h: number | null; volume_24h: number | null; updated_at: string };
+
+export const RANGES = { "24H": 1, "7D": 7, "1M": 30, "3M": 90, "1Y": 365, ALL: "max" } as const;
+export type Range = keyof typeof RANGES;
+
+/** SOL price and market cap history for a range: [ms, price][] and [ms, cap][] */
+export async function solChart(range: Range) {
+  const data = await cg<{ prices: number[][]; market_caps: number[][] }>("/coins/solana/market_chart", { vs_currency: "usd", days: RANGES[range] }, range === "24H" ? 300 : 3600);
+  return data ? { prices: data.prices, caps: data.market_caps } : null;
+}
+
+export const SOLANA_STABLE_MINTS = { USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB" };

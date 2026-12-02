@@ -85,6 +85,7 @@ step("scripts/pulse/market.ts");
   await check.close();
   if (!row?.n) step("scripts/pulse/meme-history.ts");
 }
+step("scripts/pulse/cache.ts");
 step("scripts/pulse/status.ts");
 if (failed.length) {
   console.log(`failed steps: ${failed.join(", ")}`);

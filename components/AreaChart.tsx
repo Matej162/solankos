@@ -1,0 +1,102 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+export type Point = { t: number; v: number; reconstructed?: boolean };
+
+const fmtUsd = (v: number) =>
+  Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : Math.abs(v) >= 100 ? `$${v.toFixed(0)}` : `$${v.toFixed(2)}`;
+const fmtDate = (t: number, span: number) => {
+  const d = new Date(t);
+  if (span <= 2 * 86_400_000) return d.toISOString().slice(11, 16);
+  if (span <= 120 * 86_400_000) return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return d.toLocaleDateString("en-GB", { month: "short", year: "2-digit", timeZone: "UTC" }).replace(" ", " '");
+};
+
+function niceTicks(min: number, max: number, count = 5) {
+  const span = max - min || Math.abs(max) || 1;
+  const step0 = span / count;
+  const mag = 10 ** Math.floor(Math.log10(step0));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= step0) ?? step0;
+  const ticks: number[] = [];
+  for (let v = Math.floor(min / step) * step; v <= max + step * 0.001; v += step) ticks.push(v);
+  return ticks;
+}
+
+/**
+ * Single-series area chart: one line, a soft fill, recessive grid, crosshair and tooltip on hover, the last value as a
+ * pill at the right end. Points marked `reconstructed` are drawn dashed (and the tooltip says so).
+ */
+export function AreaChart({ points, height = 300, format = fmtUsd, label }: { points: Point[]; height?: number; format?: (v: number) => string; label: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(900);
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 900));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const pad = { l: 58, r: 70, t: 12, b: 26 };
+  const geo = useMemo(() => {
+    if (points.length < 2) return null;
+    const t0 = points[0].t, t1 = points.at(-1)!.t;
+    let lo = Math.min(...points.map((p) => p.v)), hi = Math.max(...points.map((p) => p.v));
+    const ticks = niceTicks(lo, hi);
+    lo = Math.min(lo, ticks[0]); hi = Math.max(hi, ticks.at(-1)!);
+    const x = (t: number) => pad.l + ((t - t0) / (t1 - t0 || 1)) * (width - pad.l - pad.r);
+    const y = (v: number) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (height - pad.t - pad.b);
+    const path = (list: Point[]) => list.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+    const split = points.findIndex((p) => !p.reconstructed);
+    const recon = split === -1 ? points : points.slice(0, Math.max(split + 1, 0));
+    const measured = split === -1 ? [] : points.slice(split);
+    const area = `${path(points)}L${x(t1).toFixed(1)},${y(lo).toFixed(1)}L${x(t0).toFixed(1)},${y(lo).toFixed(1)}Z`;
+    const xTicks = Array.from({ length: 6 }, (_, i) => t0 + ((t1 - t0) * i) / 5);
+    return { x, y, ticks, xTicks, area, reconPath: split === 0 ? "" : path(recon), measuredPath: measured.length > 1 ? path(measured) : "", span: t1 - t0, lo };
+  }, [points, width, height]);
+
+  if (!geo) return <div className="section-note" style={{ padding: 20 }}>Not enough data for {label} yet.</div>;
+  const last = points.at(-1)!;
+  const h = hover !== null ? points[hover] : null;
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * width;
+    let best = 0;
+    for (let i = 1; i < points.length; i++) if (Math.abs(geo.x(points[i].t) - px) < Math.abs(geo.x(points[best].t) - px)) best = i;
+    setHover(best);
+  };
+  return (
+    <div ref={ref} className="chart-wrap">
+      <svg className="chart-svg" viewBox={`0 0 ${width} ${height}`} height={height} role="img" aria-label={`${label}, latest ${format(last.v)}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+        {geo.ticks.map((v) => (
+          <g key={v}>
+            <line x1={pad.l} x2={width - pad.r} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--grid)" />
+            <text className="chart-axis" x={pad.l - 8} y={geo.y(v) + 3.5} textAnchor="end">{format(v)}</text>
+          </g>
+        ))}
+        {geo.xTicks.map((t, i) => (<text key={i} className="chart-axis" x={geo.x(t)} y={height - 6} textAnchor={i === 0 ? "start" : i === 5 ? "end" : "middle"}>{fmtDate(t, geo.span)}</text>))}
+        <text className="chart-watermark" x={(width - pad.r + pad.l) / 2} y={height / 2} textAnchor="middle">solana pulse</text>
+        <path d={geo.area} fill="var(--spark-fill)" />
+        {geo.reconPath && <path d={geo.reconPath} fill="none" stroke="var(--spark)" strokeWidth={2} strokeDasharray="5 4" opacity={0.85} />}
+        {geo.measuredPath && <path d={geo.measuredPath} fill="none" stroke="var(--spark)" strokeWidth={2} />}
+        <rect x={width - pad.r + 6} y={geo.y(last.v) - 10} width={pad.r - 8} height={20} rx={4} fill="var(--spark)" />
+        <text x={width - pad.r + 6 + (pad.r - 8) / 2} y={geo.y(last.v) + 4} textAnchor="middle" style={{ font: "600 11px var(--font-geist-mono)", fill: "#06120c" }}>{format(last.v)}</text>
+        {h && (
+          <g>
+            <line x1={geo.x(h.t)} x2={geo.x(h.t)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />
+            <circle cx={geo.x(h.t)} cy={geo.y(h.v)} r={4.5} fill="var(--spark)" stroke="var(--panel)" strokeWidth={2} />
+          </g>
+        )}
+      </svg>
+      {h && (
+        <div className="chart-tip" style={{ left: `${(geo.x(h.t) / width) * 100}%`, top: geo.y(h.v) }}>
+          <div style={{ fontWeight: 600 }}>{format(h.v)}</div>
+          <div style={{ color: "var(--dim)" }}>{new Date(h.t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: geo.span <= 2 * 86_400_000 ? "short" : undefined, timeZone: "UTC" })}{h.reconstructed ? " · reconstructed" : ""}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export { fmtUsd };

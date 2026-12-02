@@ -1,0 +1,167 @@
+import { cookies } from "next/headers";
+import { AreaChart } from "@/components/AreaChart";
+import { CheckToken } from "@/components/CheckToken";
+import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { EmbedButton } from "@/components/EmbedButton";
+import { MoversTable } from "@/components/MoversTable";
+import { SolPriceChart } from "@/components/SolPriceChart";
+import { Info } from "@/components/Tooltip";
+import { defFrom, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
+
+export const revalidate = 300;
+
+const usd = (v: number | null | undefined, digits = 2) => (v === null || v === undefined ? "–" : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(digits)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
+const change = (v: number | null | undefined, unit = "%") =>
+  v === null || v === undefined || !Number.isFinite(v) ? <span style={{ color: "var(--dim)" }}>–</span> : <span className={v >= 0 ? "up" : "down"}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(unit === " pts" ? 2 : 1)}{unit}</span>;
+const weekAgo = (points: Array<{ t: number; v: number }>) => {
+  if (points.length < 8) return null;
+  const last = points.at(-1)!;
+  const before = [...points].reverse().find((p) => p.t <= last.t - 7 * 86_400_000);
+  return before ? ((last.v - before.v) / before.v) * 100 : null;
+};
+
+export default async function OverviewPage() {
+  const def = defFrom((await cookies()).get("pulse_def")?.value);
+  const [o, movers] = await Promise.all([overview(def), memeMovers()]);
+  const sentence = marketSentence(o);
+  const cohort = o.pulse?.cohort ?? null;
+  const insightList = o.pulse?.insights ?? [];
+  const dayIndex = Math.floor(Date.now() / 86_400_000);
+  const insight = insightList.length ? insightList[dayIndex % insightList.length] : null;
+  const degenDays = o.degen?.dailyDays ?? 0;
+  const minDays = o.degen?.minDays ?? 14;
+  const firstDaily = o.degen?.windows?.[0]?.window.split("|")[1];
+  const indexFrom = firstDaily ? new Date(Date.parse(firstDaily) + (minDays - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
+  const latestWindow = o.degen?.windows?.at(-1);
+  const solW = weekAgo(o.solPoints);
+  const shareText = insight ? `${insight.highlight} ${insight.text} (${insight.note}). Data by CoinGecko API, via Solana Pulse` : "";
+
+  return (
+    <div className="content">
+      <header className="page-head">
+        <div>
+          <h1 className="page-title">Solana Overview</h1>
+          <p className="page-sub">SOL, memecoins, stablecoins, ETF flows and new-token survival in one workspace.</p>
+        </div>
+        <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
+          <div style={{ width: 360, maxWidth: "100%" }}><CheckToken /></div>
+          <DefinitionToggle value={def} />
+        </div>
+      </header>
+
+      <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <div className="section-head">
+          <h2 className="section-title">Market Overview</h2><span className="live-dot">LIVE</span>
+          {sentence && <span className="section-note">{sentence}</span>}
+        </div>
+        <div className="panel">
+          <div className="grid-kpi">
+            <div className="kpi"><span className="kicker">SOL price</span><span className="kpi-value">{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h{solW !== null && <> · {change(solW)} w/w</>}</span></div>
+            <div className="kpi"><span className="kicker">SOL market cap</span><span className="kpi-value">{usd(o.sol?.usd_market_cap)}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
+            <div className="kpi"><span className="kicker">Solana memecoins</span><span className="kpi-value">{usd(o.meme?.market_cap)}</span><span className="kpi-sub">{change(o.meme?.market_cap_change_24h)} 24h</span></div>
+            <div className="kpi">
+              <span className="kicker">Meme dominance<Info text="Solana memecoins' market cap (CoinGecko category “Solana Meme”) divided by SOL's market cap." /></span>
+              <span className="kpi-value">{o.memeDom !== null ? `${o.memeDom.toFixed(1)}%` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>of SOL</span></span>
+              <span className="kpi-sub">{change(o.memeDom !== null && o.memeDomYesterday !== null ? o.memeDom - o.memeDomYesterday : null, " pts")} 24h</span>
+            </div>
+            <div className="kpi">
+              <span className="kicker">Stablecoins on Solana<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
+              <span className="kpi-value">{usd(o.supply)}</span>
+              <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : "daily record started 2 Dec 2026"}</span>
+            </div>
+            <div className="kpi">
+              <span className="kicker">SOL ETF net flow</span>
+              <span className={`kpi-value ${o.etfLatest && o.etfLatest.total.flow.value! >= 0 ? "up" : "down"}`}>{o.etfLatest ? `${o.etfLatest.total.flow.value! >= 0 ? "+" : "−"}${usd(Math.abs(o.etfLatest.total.flow.value!))}` : "–"}</span>
+              <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"} · SoSoValue</span>
+            </div>
+            <div className="kpi">
+              <span className="kicker">Launched / alive 1h<Info text="Tokens in the latest daily sample (all launchpads) and how many were still alive one hour after launch, by the chosen definition." /></span>
+              <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
+              <span className="kpi-sub">{cohort && cohort.eligible1h ? `${((cohort.alive1h / cohort.eligible1h) * 100).toFixed(1)}% alive at 1h · n=${cohort.eligible1h}` : "no daily sample yet"}</span>
+            </div>
+            <div className="kpi" style={{ background: "var(--acc-tint)" }}>
+              <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>Degen index <span className="badge badge-warn">Calibrating</span></span>
+              <span className="kpi-value" style={{ fontSize: 15 }}>{degenDays} of {minDays} days</span>
+              <div style={{ height: 6, borderRadius: 3, background: "var(--chip)", overflow: "hidden" }}><div style={{ width: `${Math.min(100, (degenDays / minDays) * 100)}%`, height: "100%", background: "var(--sol-gradient)" }} /></div>
+              <span className="kpi-sub">{indexFrom ? `index from ${indexFrom}` : "needs daily data"}</span>
+            </div>
+          </div>
+
+          <div className="split" style={{ borderTop: "1px solid var(--line)" }}>
+            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Dominance vs SOL</h3><span className="kicker">of SOL market cap</span></div>
+              {o.memeDom !== null && o.stableDom !== null ? (
+                <>
+                  <p className="section-note" style={{ margin: 0 }}>Stablecoins on Solana are worth {(o.stableDom / o.memeDom).toFixed(1)}× all Solana memecoins combined.</p>
+                  {[{ label: "Meme dominance", v: o.memeDom, value: o.meme?.market_cap, color: "var(--acc)", tip: "Solana memecoins ÷ SOL market cap" }, { label: "Stablecoin dominance", v: o.stableDom, value: o.supply, color: "var(--spark)", tip: "USDC + USDT on Solana ÷ SOL market cap" }].map((r) => (
+                    <div key={r.label} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>{r.label}<Info text={r.tip} /></span><b>{r.v.toFixed(1)}% <span style={{ color: "var(--dim)", fontWeight: 400 }}>{usd(r.value)}</span></b></div>
+                      <div style={{ height: 8, borderRadius: 4, background: "var(--chip)" }}><div style={{ width: `${Math.min(100, r.v)}%`, height: "100%", borderRadius: 4, background: r.color }} /></div>
+                    </div>
+                  ))}
+                  <span className="kpi-sub">Bars on a 0–100% scale of SOL&apos;s market cap.</span>
+                </>
+              ) : <p className="section-note">Market data unavailable right now.</p>}
+            </div>
+
+            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Degen Index</h3><span className="badge badge-warn">Calibrating</span></div>
+              <p className="section-note" style={{ margin: 0 }}>
+                The index needs {minDays} days of daily data to rank each day against the last 30; we have {degenDays}. Until then we show its parts{indexFrom ? `; the first value appears on ${indexFrom}` : ""}.
+              </p>
+              {latestWindow && (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 12px", fontSize: 13 }}>
+                  <span style={{ color: "var(--text2)" }}>Launches per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
+                  <span style={{ color: "var(--text2)" }}>Alive at 24 h ({def})</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
+                  <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
+                  <span className="kpi-sub" style={{ gridColumn: "1 / -1" }}>Latest daily sample {latestWindow.window.split("|")[1]} · n={latestWindow.sampled}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12, boxShadow: "inset 0 2px 0 0 var(--acc)" }}>
+              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Insight of the day</h3><span className="kicker">{new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span></div>
+              {insight ? (
+                <>
+                  <p style={{ margin: 0, fontSize: 19, lineHeight: 1.35, fontWeight: 600 }}>
+                    <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{insight.highlight}</span> {insight.text} <span style={{ color: "var(--dim)", fontWeight: 400, fontSize: 15 }}>({insight.note})</span>
+                  </p>
+                  <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
+                    <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener">Share on X</a>
+                    <a className="btn" href={insight.link}>See the data →</a>
+                  </div>
+                </>
+              ) : <p className="section-note">No computed insight yet.</p>}
+            </div>
+          </div>
+
+          <div className="panel-pad" style={{ borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <div className="section-head"><h3 className="section-title" style={{ fontSize: 14.5 }}>SOL Price</h3><span className="kicker">Mkt cap <b style={{ color: "var(--text)" }}>{usd(o.sol?.usd_market_cap)}</b> · 24h <b style={{ color: "var(--text)" }}>{o.sol ? `${o.sol.usd_24h_change.toFixed(1)}%` : "–"}</b></span></div>
+              <EmbedButton path="/embed/sol-price" title="SOL price" />
+            </div>
+            {solSentence(o.solPoints) && <p className="section-note" style={{ margin: 0 }}>{solSentence(o.solPoints)}</p>}
+            <SolPriceChart initial={o.solPoints} />
+          </div>
+
+          <div className="panel-pad" style={{ borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <div className="section-head">
+                <h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Memecoins Market Cap</h3>
+                <span className="kicker">Now <b style={{ color: "var(--text)" }}>{usd(o.meme?.market_cap)}</b> · dominance <b style={{ color: "var(--text)" }}>{o.memeDom?.toFixed(1) ?? "–"}%</b></span>
+                <span className="badge badge-warn">Reconstructed history</span>
+              </div>
+              <EmbedButton path="/embed/memecoins" title="Solana memecoins market cap" />
+            </div>
+            {memeSentence(o.memeSeries) && <p className="section-note" style={{ margin: 0 }}>{memeSentence(o.memeSeries)}</p>}
+            <AreaChart points={o.memeSeries} label="Solana memecoins market cap" />
+            <span className="kpi-sub">Dashed: reconstructed from today&apos;s top 50 memecoins (90.8% of the category on 2 Dec 2026). Solid: measured daily from 2 Dec 2026.</span>
+          </div>
+        </div>
+      </section>
+
+      <MoversTable movers={movers} />
+      <footer className="kpi-sub">Data by CoinGecko API (market, on-chain), SoSoValue (SOL ETF). Pulse figures from our daily sample; see Method.</footer>
+    </div>
+  );
+}
