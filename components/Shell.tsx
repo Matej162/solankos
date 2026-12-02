@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { applyTheme, storage } from "@/lib/client-prefs";
 import { IconGrid, IconMenu, IconMethod, IconNews, IconPanel, IconReport, IconSearch, IconSettings } from "./Icons";
 import { Tooltip } from "./Tooltip";
 
@@ -15,29 +16,31 @@ const TOP: Array<{ href: string; label: string; icon: React.ReactNode }> = [
   { href: "/method", label: "Method", icon: <IconMethod /> },
 ];
 
-const setCookie = (name: string, value: string) => { document.cookie = `${name}=${value}; path=/; max-age=31536000; samesite=lax`; };
 
 /** The workspace frame: collapsible sidebar (state remembered), settings menu with the theme, first-visit note. */
 export function Shell({ children, theme: initialTheme }: { children: React.ReactNode; theme: "dark" | "light" }) {
   const path = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  /* Remembered in localStorage; the server renders the defaults (open sidebar, no intro) and the browser corrects. */
+  const collapsed = useSyncExternalStore(storage.subscribe, () => storage.get("pulse_sidebar") === "collapsed", () => false);
+  const introSeen = useSyncExternalStore(storage.subscribe, () => storage.get("pulse_intro_seen") === "1" || new URLSearchParams(window.location.search).has("nointro"), () => true);
+  const [introAgain, setIntroAgain] = useState(false);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [intro, setIntro] = useState(false);
   const [theme, setTheme] = useState(initialTheme);
+  /* Close the mobile drawer and the menu when the page changes (adjusting state during render, not in an effect). */
+  const [seenPath, setSeenPath] = useState(path);
+  if (seenPath !== path) { setSeenPath(path); setOpen(false); setMenu(false); }
 
   useEffect(() => {
-    setCollapsed(localStorage.getItem("pulse_sidebar") === "collapsed");
-    if (!localStorage.getItem("pulse_intro_seen") && !new URLSearchParams(location.search).has("nointro")) setIntro(true);
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenu(false); setOpen(false); } };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
-  useEffect(() => { setOpen(false); setMenu(false); }, [path]);
 
-  const toggle = () => { const next = !collapsed; setCollapsed(next); localStorage.setItem("pulse_sidebar", next ? "collapsed" : "open"); };
-  const chooseTheme = (t: "dark" | "light") => { setTheme(t); document.documentElement.dataset.theme = t; setCookie("pulse_theme", t); };
-  const closeIntro = () => { setIntro(false); localStorage.setItem("pulse_intro_seen", "1"); };
+  const intro = !introSeen || introAgain;
+  const toggle = () => storage.set("pulse_sidebar", collapsed ? "open" : "collapsed");
+  const chooseTheme = (t: "dark" | "light") => { setTheme(t); applyTheme(t); };
+  const closeIntro = () => { setIntroAgain(false); storage.set("pulse_intro_seen", "1"); };
   const inDash = DASHBOARDS.some(([href]) => href === path);
   const label = (text: string, node: React.ReactNode) => (collapsed ? <Tooltip text={text}>{node}</Tooltip> : node);
 
@@ -64,7 +67,7 @@ export function Shell({ children, theme: initialTheme }: { children: React.React
               <div className="seg">
                 {(["dark", "light"] as const).map((t) => (<button key={t} data-on={theme === t} onClick={() => chooseTheme(t)}>{t === "dark" ? "Dark" : "Light"}</button>))}
               </div>
-              <button className="menu-link" onClick={() => { setIntro(true); setMenu(false); }}>What is Solana Pulse?</button>
+              <button className="menu-link" onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solana Pulse?</button>
             </div>
           )}
           <div className="sidebar-foot-text">Data by CoinGecko API · SoSoValue<br />Visual style after Coinlee</div>

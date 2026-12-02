@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { openDb, type Store } from "./db.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { wilson } from "./insights.ts";
+import { LOTTERY_RULE, lotteryMultiple } from "../../lib/core/odds.ts";
 import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
 import { kaplanMeier } from "./survival.ts";
 
@@ -217,13 +218,8 @@ export function degenComponents(pools: Pool[], definition: Definition) {
   });
 }
 
-/* ---------- 3 lottery ---------- */
-/** Baseline price: volume-weighted close of the minutes 5–15 after launch (the first minutes belong to snipers and
- * the launch bundle). Peak: the highest price that held for two consecutive traded minutes (the lower close of the
- * pair), the first with at least LOTTERY.minMinuteUsd of volume. A single-minute spike, as when a pool is drained
- * (prices 1,000–35,000× for one minute and straight back, 2 December 2026), is not a price anyone could sell at.
- * Pools without a priced minute in the baseline window are left out (counted). */
-export const LOTTERY = { baselineFromMin: 5, baselineToMin: 15, minMinuteUsd: 50, multiples: [2, 10, 100, 1000] };
+/* ---------- 3 lottery (rule in lib/core/odds.ts) ---------- */
+export const LOTTERY = LOTTERY_RULE;
 
 export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = LOTTERY.baselineFromMin, baselineToMin = LOTTERY.baselineToMin) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
@@ -231,21 +227,9 @@ export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = L
   const multiples: number[] = [];
   let noBaseline = 0;
   for (const p of priced) {
-    const from = p.createdAt + baselineFromMin * 60;
-    const to = p.createdAt + baselineToMin * 60;
-    const window = p.minutes.filter((m) => m.t >= from && m.t < to && m.close != null && m.volume > 0);
-    const volume = window.reduce((s, m) => s + m.volume, 0);
-    if (!volume) {
-      noBaseline += 1;
-      continue;
-    }
-    const baseline = window.reduce((s, m) => s + m.close! * m.volume, 0) / volume;
-    const later = p.minutes.filter((m) => m.t >= to && m.close != null).sort((a, b) => a.t - b.t);
-    let peak = 0;
-    for (let i = 0; i + 1 < later.length; i++) {
-      if (later[i].volume >= LOTTERY.minMinuteUsd) peak = Math.max(peak, Math.min(later[i].close!, later[i + 1].close!));
-    }
-    multiples.push(peak / baseline);
+    const m = lotteryMultiple(p.minutes, p.createdAt, baselineFromMin, baselineToMin);
+    if (m === null) noBaseline += 1;
+    else multiples.push(m);
   }
   return {
     launchpads, pools: group.length, priced: priced.length, noBaseline, measured: multiples.length, baselineFromMin, baselineToMin,

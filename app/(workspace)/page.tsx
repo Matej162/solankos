@@ -6,7 +6,7 @@ import { EmbedButton } from "@/components/EmbedButton";
 import { MoversTable } from "@/components/MoversTable";
 import { SolPriceChart } from "@/components/SolPriceChart";
 import { Info } from "@/components/Tooltip";
-import { defFrom, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
+import { defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
 
 export const revalidate = 300;
 
@@ -26,8 +26,7 @@ export default async function OverviewPage() {
   const sentence = marketSentence(o);
   const cohort = o.pulse?.cohort ?? null;
   const insightList = o.pulse?.insights ?? [];
-  const dayIndex = Math.floor(Date.now() / 86_400_000);
-  const insight = insightList.length ? insightList[dayIndex % insightList.length] : null;
+  const insight = insightOfDay(insightList);
   const degenDays = o.degen?.dailyDays ?? 0;
   const minDays = o.degen?.minDays ?? 14;
   const firstDaily = o.degen?.windows?.[0]?.window.split("|")[1];
@@ -67,7 +66,7 @@ export default async function OverviewPage() {
             <div className="kpi">
               <span className="kicker">Stablecoins on Solana<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
               <span className="kpi-value">{usd(o.supply)}</span>
-              <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : "daily record started 2 Dec 2026"}</span>
+              <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : `daily record from ${o.measuredFrom ?? "–"}`}</span>
             </div>
             <div className="kpi">
               <span className="kicker">SOL ETF net flow</span>
@@ -156,7 +155,7 @@ export default async function OverviewPage() {
             </div>
             {memeSentence(o.memeSeries) && <p className="section-note" style={{ margin: 0 }}>{memeSentence(o.memeSeries)}</p>}
             <AreaChart points={o.memeSeries} label="Solana memecoins market cap" />
-            <span className="kpi-sub">Dashed: reconstructed from today&apos;s top 50 memecoins (90.8% of the category on 2 Dec 2026). Solid: measured daily from 2 Dec 2026.</span>
+            <span className="kpi-sub">{o.recon ? `Dashed: reconstructed from the top ${o.recon.top} memecoins of ${o.recon.date} (${o.recon.coveragePct}% of the category that day). ` : "Dashed: reconstructed. "}{o.measuredFrom ? `Solid: measured daily from ${o.measuredFrom}.` : ""}</span>
           </div>
         </div>
       </section>

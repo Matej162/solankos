@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { lotteryMultiple } from "../../lib/core/odds.ts";
+import { DEFINITIONS, lifetime } from "../../lib/core/survival-rules.ts";
+import { openDb } from "../pulse/db.ts";
+import { etfPanel } from "../pulse/etf-panel.ts";
+import { wilson } from "../pulse/insights.ts";
+import { kaplanMeier, medianHours } from "../pulse/survival.ts";
+
+/** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
+let passed = 0;
+const test = async (name: string, fn: () => void | Promise<void>) => {
+  try { await fn(); passed += 1; } catch (error) { console.error(`FAIL ${name}`); throw error; }
+};
+const C = 1_000_000, OBS = C + 5 * 86_400, D = DEFINITIONS.default, S = DEFINITIONS.strict;
+const minutes = (n: number, every: number, volume: number, start = C, close?: (i: number) => number) =>
+  Array.from({ length: n }, (_, i) => ({ t: start + every * i, volume, close: close ? close(i) : null }));
+
+await test("lifetime: a 20-minute burst dies at ~20 min", () => {
+  const l = lifetime(minutes(20, 60, 100), C, OBS, D);
+  assert.equal(l.everAlive, true); assert.equal(l.censored, false); assert.ok(Math.abs(l.hours - 1 / 3) < 0.01);
+});
+await test("lifetime: dust after a burst does not extend life (hourly pace rule)", () => {
+  const l = lifetime([...minutes(20, 60, 100), ...minutes(20, 3600, 1, C + 7200)], C, OBS, D);
+  assert.ok(l.hours < 0.4, `hours ${l.hours}`);
+});
+await test("lifetime: one big minute is never alive (needs 10 traded minutes)", () => {
+  assert.equal(lifetime([{ t: C, volume: 10_000 }], C, OBS, D).everAlive, false);
+});
+await test("lifetime: steady 30 $/h for two days lives ~47 h", () => {
+  const l = lifetime(minutes(48, 3600, 30), C, OBS, D);
+  assert.ok(Math.abs(l.hours - 47.02) < 0.05, `hours ${l.hours}`);
+});
+await test("lifetime: still trading at read time is censored", () => {
+  const l = lifetime(minutes(200, 600, 50, OBS - 600 * 199), C, OBS, D);
+  assert.equal(l.censored, true); assert.equal(l.hours, 120);
+});
+await test("lifetime: strict needs 25 traded minutes and 5,000 $", () => {
+  assert.equal(lifetime(minutes(20, 60, 100), C, OBS, S).everAlive, false);
+  assert.equal(lifetime(minutes(30, 60, 200), C, OBS, S).everAlive, true);
+});
+await test("Kaplan–Meier with censoring", () => {
+  const lives = [{ hours: 1, censored: false, everAlive: true }, { hours: 2, censored: false, everAlive: true }, { hours: 3, censored: true, everAlive: true }, { hours: 4, censored: false, everAlive: true }];
+  const p = kaplanMeier(lives, [1, 2, 3, 4]);
+  assert.deepEqual(p.map((x) => x.survival), [0.75, 0.5, 0.5, 0]);
+  assert.equal(medianHours(lives), 2);
+});
+await test("Wilson interval", () => {
+  const w = wilson(5, 10);
+  assert.ok(Math.abs(w.low - 23.66) < 0.05 && Math.abs(w.high - 76.34) < 0.05, JSON.stringify(w));
+  assert.equal(wilson(0, 406).pct, 0); assert.ok(wilson(0, 406).high > 0.9);
+});
+await test("lottery: a one-minute spike is not a peak", () => {
+  const base = minutes(10, 60, 100, C + 300, () => 1);
+  const spike = [{ t: C + 1200, volume: 500, close: 1000 }, { t: C + 1260, volume: 100, close: 1.2 }];
+  assert.ok(Math.abs(lotteryMultiple([...base, ...spike], C)! - 1.2) < 1e-9);
+});
+await test("lottery: a price held two minutes counts; no trade in minutes 5–15 is excluded", () => {
+  const base = minutes(10, 60, 100, C + 300, () => 1);
+  assert.equal(lotteryMultiple([...base, { t: C + 1200, volume: 500, close: 12 }, { t: C + 1260, volume: 80, close: 11 }], C), 11);
+  assert.equal(lotteryMultiple(minutes(3, 60, 100, C, () => 1), C), null);
+});
+await test("ETF panel: all-zero day and copied day are 'not published', never 0", async () => {
+  const db = await openDb("pglite:memory");
+  await db.insertMany("etf_funds", ["ticker", "name", "exchange", "first_seen", "last_seen"], [["AAA", "A", "X", "d", "d"], ["BBB", "B", "X", "d", "d"]]);
+  const day = (t: string, date: string, flow: number, assets: number) => [t, date, flow, assets, "f"];
+  await db.insertMany("etf_fund_days", ["ticker", "date", "net_inflow", "net_assets", "fetched_at"], [
+    day("AAA", "2026-11-02", 0, 100), day("BBB", "2026-11-02", 0, 50),
+    day("AAA", "2026-11-03", 5.5, 105), day("BBB", "2026-11-03", 0, 51),
+    day("AAA", "2026-11-04", 5.5, 110), day("BBB", "2026-11-04", -1, 52),
+  ]);
+  await db.insertMany("etf_summary_days", ["date", "total_net_inflow", "total_net_assets", "fetched_at"], [["2026-11-02", 0, 150, "f"], ["2026-11-03", 5.5, 156, "f"], ["2026-11-04", 4.5, 162, "f"]]);
+  const p = await etfPanel(db);
+  await db.close();
+  assert.equal(p.days[0].total.flow.reason, "all_zero"); assert.equal(p.days[0].total.assets.value, 150);
+  assert.equal(p.days[1].funds.BBB.flow.value, 0, "a fund's 0 on a day another fund reported is a real 0");
+  assert.equal(p.days[2].funds.AAA.flow.reason, "duplicate"); assert.equal(p.days[2].total.flow.reason, "duplicate");
+});
+
+console.log(`compute tests: ${passed} passed`);

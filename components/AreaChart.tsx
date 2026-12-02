@@ -22,6 +22,8 @@ function niceTicks(min: number, max: number, count = 5) {
   return ticks;
 }
 
+const pad = { l: 58, r: 70, t: 12, b: 26 };
+
 /**
  * Single-series area chart: one line, a soft fill, recessive grid, crosshair and tooltip on hover, the last value as a
  * pill at the right end. Points marked `reconstructed` are drawn dashed (and the tooltip says so).
@@ -38,7 +40,6 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label }: { po
     return () => ro.disconnect();
   }, []);
 
-  const pad = { l: 58, r: 70, t: 12, b: 26 };
   const geo = useMemo(() => {
     if (points.length < 2) return null;
     const t0 = points[0].t, t1 = points.at(-1)!.t;

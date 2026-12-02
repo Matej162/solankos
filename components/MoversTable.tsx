@@ -44,7 +44,7 @@ export function MoversTable({ movers }: { movers: Mover[] }) {
             {rows.map((m, i) => (
               <tr key={m.id} onClick={() => router.push(`/token?coin=${encodeURIComponent(m.id)}`)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") router.push(`/token?coin=${encodeURIComponent(m.id)}`); }}>
                 <td style={{ color: "var(--dim)" }}>{i + 1}.</td>
-                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>{/* eslint-disable-next-line @next/next/no-img-element */}<img src={m.image} alt="" width={22} height={22} style={{ borderRadius: "50%" }} /><b>{m.name}</b><span style={{ color: "var(--dim)", fontSize: 12 }}>{m.symbol}</span></span></td>
+                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}><img src={m.image} alt="" width={22} height={22} style={{ borderRadius: "50%" }} /><b>{m.name}</b><span style={{ color: "var(--dim)", fontSize: 12 }}>{m.symbol}</span></span></td>
                 <td style={{ fontWeight: 600 }}>{price(m.price)}</td>
                 <td>{pct(m.h1)}</td><td>{pct(m.h24)}</td><td>{pct(m.d7)}</td>
                 <td>{usd(m.volume)}</td><td>{usd(m.marketCap)}</td>

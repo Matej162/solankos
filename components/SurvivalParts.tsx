@@ -23,8 +23,8 @@ export function SurvivalPanel({ curves }: { curves: Curve[] }) {
 /** Time of death of tokens that ever had a real market and died: share per age bin, or cumulative. */
 export function KillZoneChart({ bins, deaths }: { bins: Array<{ label: string; k: number }>; deaths: number }) {
   const [cumulative, setCumulative] = useState(false);
-  let run = 0;
-  const values = bins.map((b) => { run += b.k; return { ...b, share: deaths ? (cumulative ? run : b.k) / deaths : 0 }; });
+  const totals = bins.map((_, i) => bins.slice(0, i + 1).reduce((s, x) => s + x.k, 0));
+  const values = bins.map((b, i) => ({ ...b, share: deaths ? (cumulative ? totals[i] : b.k) / deaths : 0 }));
   const max = Math.max(...values.map((v) => v.share), 0.01);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

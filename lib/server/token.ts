@@ -1,3 +1,4 @@
+import { lotteryMultiple } from "../core/odds";
 import { DEFINITIONS, lifetime, type Minute } from "../core/survival-rules";
 import { cached } from "./db";
 import { cg } from "./coingecko";
@@ -40,19 +41,6 @@ async function minutesOf(pool: string, createdAt: number, maxPages = 3) {
     if (before <= createdAt) { complete = true; break; }
   }
   return { minutes, complete };
-}
-
-/** Lottery multiple for one token, by the Odds rule (VWAP of minutes 5–15, peak held for two traded minutes). */
-function multiple(minutes: Minute[], createdAt: number) {
-  const from = createdAt + 300, to = createdAt + 900;
-  const w = minutes.filter((m) => m.t >= from && m.t < to && m.close != null && m.volume > 0);
-  const vol = w.reduce((s, m) => s + m.volume, 0);
-  if (!vol) return null;
-  const base = w.reduce((s, m) => s + m.close! * m.volume, 0) / vol;
-  const later = minutes.filter((m) => m.t >= to && m.close != null).sort((a, b) => a.t - b.t);
-  let peak = 0;
-  for (let i = 0; i + 1 < later.length; i++) if (later[i].volume >= 50) peak = Math.max(peak, Math.min(later[i].close!, later[i + 1].close!));
-  return peak ? peak / base : null;
 }
 
 export type TokenReport = Awaited<ReturnType<typeof tokenReport>>;
@@ -106,7 +94,7 @@ export async function tokenReport(address: string, def: Def) {
     pools: pools.slice(0, 5),
     status: { alive: life.censored, everAlive: life.everAlive, lifetimeHours: life.hours, tradedMinutes: minutes.length, complete },
     lastTrade: minutes.length ? Math.max(...minutes.map((m) => m.t)) : null,
-    multiple: complete ? multiple(minutes, launch.createdAt) : null,
+    multiple: complete ? lotteryMultiple(minutes, launch.createdAt) : null,
     traits: {
       gtScore: i.gt_score !== undefined && i.gt_score !== null ? Number(i.gt_score) : null,
       top10: i.holders?.distribution_percentage?.top_10 !== undefined ? Number(i.holders.distribution_percentage.top_10) : null,

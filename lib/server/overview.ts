@@ -19,8 +19,8 @@ export async function overview(def: Def) {
     cached<{ cohort: Cohort; insights: Insight[] }>(`overview:${def}`),
     cached<{ days: EtfDay[] }>("etf"),
     cached<{ dailyDays: number; minDays: number; windows: DegenWindow[] }>(`degen:${def}`),
-    query<{ day: string; key: string; value: number; reconstructed: number }>(
-      "SELECT day, key, value, reconstructed FROM market_snapshots WHERE key IN ('category:solana-meme-coins:market_cap', 'reconstructed:solana-meme-coins:market_cap_top50', 'stable:USDC:supply_solana', 'stable:USDT:supply_solana') ORDER BY day"
+    query<{ day: string; key: string; value: number; reconstructed: number; source: string }>(
+      "SELECT day, key, value, reconstructed, source FROM market_snapshots WHERE key IN ('category:solana-meme-coins:market_cap', 'reconstructed:solana-meme-coins:market_cap_top50', 'stable:USDC:supply_solana', 'stable:USDT:supply_solana') ORDER BY day"
     ),
   ]);
 
@@ -58,8 +58,13 @@ export async function overview(def: Def) {
   if (meme?.market_cap) memeSeries.push({ t: Date.now(), v: meme.market_cap });
 
   const solPoints = (solYear?.prices ?? []).map(([t, v]) => ({ t, v }));
+  /* Coverage of the reconstruction, as recorded by meme-history.ts in the rows' source */
+  const reconSource = snapshots.find((r) => r.key.startsWith("reconstructed:") && !r.key.endsWith(":coins"))?.source ?? "";
+  const reconMatch = reconSource.match(/top (\d+) .*\((\d{4}-\d{2}-\d{2})\), coverage today ([\d.]+)%/);
+  const recon = reconMatch ? { top: Number(reconMatch[1]), date: reconMatch[2], coveragePct: Number(reconMatch[3]) } : null;
+  const measuredFrom = snapshots.find((r) => r.key === "category:solana-meme-coins:market_cap")?.day ?? null;
 
-  return { sol, meme, supply: supply || null, stableChange, memeDom, memeDomYesterday, stableDom, etfLatest, pulse, degen, memeSeries, solPoints };
+  return { sol, meme, supply: supply || null, stableChange, memeDom, memeDomYesterday, stableDom, etfLatest, pulse, degen, memeSeries, solPoints, recon, measuredFrom };
 }
 
 /* ---------- sentences built from numbers ---------- */
@@ -104,4 +109,9 @@ export type Mover = Awaited<ReturnType<typeof memeMovers>>[number];
 /** The definition chosen on analysis pages (cookie), strict by default as in the design. */
 export function defFrom(value: string | undefined): Def {
   return value === "default" ? "default" : "strict";
+}
+
+/** The insight shown today: rotates through the computed insights by UTC date. */
+export function insightOfDay<T>(list: T[]): T | null {
+  return list.length ? list[Math.floor(Date.now() / 86_400_000) % list.length] : null;
 }

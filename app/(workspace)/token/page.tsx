@@ -82,7 +82,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     <div className="content">
       <header className="page-head">
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-          {r.image ? (/* eslint-disable-next-line @next/next/no-img-element */ <img src={r.image} alt="" width={44} height={44} style={{ borderRadius: "50%" }} />) : <span className="brand-mark" style={{ width: 44, height: 44, flexBasis: 44 }} />}
+          {r.image ? (<img src={r.image} alt="" width={44} height={44} style={{ borderRadius: "50%" }} />) : <span className="brand-mark" style={{ width: 44, height: 44, flexBasis: 44 }} />}
           <div>
             <h1 className="page-title">${r.symbol} <span style={{ fontSize: 15, color: "var(--dim)", fontWeight: 400 }}>{r.name}</span></h1>
             <p className="page-sub mono" style={{ fontSize: 12 }}>{r.address}</p>

@@ -9,7 +9,9 @@
     "probe": "tsx scripts/probe.ts",
     "dev": "next dev -p 3001",
     "build": "next build",
-    "start": "next start -p 3001"
+    "start": "next start -p 3001",
+    "check": "tsx scripts/check/run.ts",
+    "lint": "eslint app components lib"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
@@ -17,6 +19,8 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.0",
     "tsx": "^4.20.5",
     "typescript": "^5"
   },

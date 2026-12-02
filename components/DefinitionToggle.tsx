@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { setCookie } from "@/lib/client-prefs";
 
 export type Def = "strict" | "default";
 const TEXT: Record<Def, string> = {
@@ -19,7 +20,7 @@ export function DefinitionToggle({ value }: { value: Def }) {
     return () => document.removeEventListener("mousedown", close);
   }, []);
   const choose = (d: Def) => {
-    document.cookie = `pulse_def=${d}; path=/; max-age=31536000; samesite=lax`;
+    setCookie("pulse_def", d);
     setOpen(false);
     router.refresh();
   };
