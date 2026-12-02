@@ -1,3 +1,4 @@
+# Registered on GitHub with a second push (2 December 2026): the first push did not register the workflow.
 # Solana Pulse: the daily capture in the cloud (Postgres on Neon). Same job as scripts/pulse/run-daily.cmd locally.
 # Secrets (repository → Settings → Secrets and variables → Actions): COINGECKO_PRO_API_KEY, SOSOVALUE_API_KEY,
 # PULSE_DATABASE_URL (Neon connection string of the writer role). The scripts never print them.
