@@ -84,7 +84,7 @@ async function lastPage(dex: string, hourMin: number, hourMax: number, cache: Ma
 
 const POOL_COLUMNS = ["address", "token_address", "launchpad", "name", "created_at", "cohort_day", "captured_at", "capture_kind", "age_hours_at_capture", "sample_page", "sample_pages_total", "initial_reserve_usd", "initial_fdv_usd"];
 const UPDATE_INFO = `UPDATE pools SET info_status = ?, gt_score = ?, gt_details = ?, mint_authority = ?, freeze_authority = ?, top10_pct = ?, holders_count = ?, dev_holding_pct = ?, has_developer = ?,
-  curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ? WHERE address = ?`;
+  curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ?, token_name = ?, token_symbol = ?, token_description = ? WHERE address = ?`;
 const ACTIVITY_CONFLICT = "ON CONFLICT (address, day_index) DO UPDATE SET volume_usd = excluded.volume_usd, active_hours = excluded.active_hours, fetched_at = excluded.fetched_at";
 type Pending = { address: string; token_address: string; created_at: string; capture_kind: string };
 const needsInfo = (dex: string, day: string) =>
@@ -100,7 +100,8 @@ async function readInfo(pool: { address: string; token_address: string }) {
     result.status, num(a.gt_score), a.gt_score_details ? JSON.stringify(a.gt_score_details) : null, a.mint_authority ?? null, a.freeze_authority ?? null,
     num(a.holders?.distribution_percentage?.top_10), num(a.holders?.count), num(a.developer_holding_percentage), a.developer_address ? 1 : 0,
     num(launch?.graduation_percentage), launch ? (launch.completed ? 1 : 0) : null, launch?.migrated_destination_pool_address ?? null, a.is_nsfw ? 1 : 0,
-    Array.isArray(a.categories) ? a.categories.join("|") : null, pool.address,
+    Array.isArray(a.categories) ? a.categories.join("|") : null,
+    a.name ?? null, a.symbol ?? null, typeof a.description === "string" ? a.description.slice(0, 2_000) : null, pool.address,
   ]);
 }
 

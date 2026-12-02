@@ -21,23 +21,35 @@ import type { Definition } from "./definitions.ts";
  *   npx tsx scripts/pulse/lifetimes.ts [--reserve 1500] [--max-pages 4]   (budgeted, resumable)
  */
 
-export type Minute = { t: number; volume: number };
+export type Minute = { t: number; volume: number; open?: number | null; high?: number | null; close?: number | null };
 export type Lifetime = { hours: number; censored: boolean; everAlive: boolean };
+
+/** A trade counts as real only while trading still runs at 1/24 of the daily volume threshold an hour (2 December
+ * 2026): without it, a burst followed by dust trades kept a pool "alive" for up to 24 hours (85 of 91 deaths at
+ * 12–24 h had under 125 $ in their last 6 hours). */
+export const HOURLY_RATE_SHARE = 1 / 24;
+/** A pool is alive at its last read (censored) if its last real trade was within this many hours of the read. */
+export const ALIVE_AT_READ_HOURS = 6;
 
 /** Lifetime of one pool under a definition, from its traded minutes (any order). */
 export function lifetime(minutes: Minute[], createdAt: number, observedAt: number, definition: Definition): Lifetime {
   const sorted = [...minutes].sort((a, b) => a.t - b.t);
+  const hourly = definition.minVolumeUsd * HOURLY_RATE_SHARE;
   let start = 0;
+  let startHour = 0;
   let volume = 0;
+  let volumeHour = 0;
   let lastReal = -1;
   for (let end = 0; end < sorted.length; end += 1) {
     volume += sorted[end].volume;
+    volumeHour += sorted[end].volume;
     while (sorted[start].t <= sorted[end].t - 86_400) volume -= sorted[start++].volume;
-    if (volume >= definition.minVolumeUsd && end - start + 1 >= definition.minTrades) lastReal = sorted[end].t + 60;
+    while (sorted[startHour].t <= sorted[end].t - 3_600) volumeHour -= sorted[startHour++].volume;
+    if (volume >= definition.minVolumeUsd && end - start + 1 >= definition.minTrades && volumeHour >= hourly) lastReal = sorted[end].t + 60;
   }
-  const recent = sorted.filter((minute) => minute.t > observedAt - 86_400);
-  const aliveNow = recent.reduce((sum, minute) => sum + minute.volume, 0) >= definition.minVolumeUsd && recent.length >= definition.minTrades;
-  if (aliveNow) return { hours: (observedAt - createdAt) / 3_600, censored: true, everAlive: true };
+  if (lastReal >= 0 && lastReal >= observedAt - ALIVE_AT_READ_HOURS * 3_600) {
+    return { hours: (observedAt - createdAt) / 3_600, censored: true, everAlive: true };
+  }
   return { hours: lastReal < 0 ? 0 : Math.max(0, (lastReal - createdAt) / 3_600), censored: false, everAlive: lastReal >= 0 };
 }
 
@@ -70,7 +82,7 @@ async function fetchPool(pool: string, maxPages: number): Promise<{ minutes: Min
     const result = await cg(`/onchain/networks/solana/pools/${pool}/ohlcv/minute`, { aggregate: 1, limit: 1000, currency: "usd", before_timestamp: before });
     if (result.status !== 200) throw new Error(`ohlcv ${result.status} for ${pool}`);
     const list = ((result.body as { data?: { attributes?: { ohlcv_list?: number[][] } } }).data?.attributes?.ohlcv_list ?? []);
-    for (const [t, , , , , volume] of list) minutes.push({ t, volume: volume ?? 0 });
+    for (const [t, open, high, , close, volume] of list) minutes.push({ t, volume: volume ?? 0, open, high, close });
     if (list.length < 1000) return { minutes, complete: true, pages: page };
     before = Math.min(...list.map((candle) => candle[0]));
   }
@@ -112,11 +124,19 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       const reads = [];
       for (const address of pools) reads.push(await fetchPool(address, maxPages));
       /* Minutes of both pools summed per minute (a minute can have trades in both, around the migration). */
-      const merged = new Map<number, number>();
-      for (const read of reads) for (const minute of read.minutes) merged.set(minute.t, (merged.get(minute.t) ?? 0) + minute.volume);
+      /* Volume summed per minute; the price from the pool with more volume that minute. */
+      const merged = new Map<number, { volume: number; top: number; open: number | null; high: number | null; close: number | null }>();
+      for (const read of reads) {
+        for (const minute of read.minutes) {
+          const entry = merged.get(minute.t) ?? { volume: 0, top: -1, open: null, high: null, close: null };
+          entry.volume += minute.volume;
+          if (minute.volume > entry.top) Object.assign(entry, { top: minute.volume, open: minute.open ?? null, high: minute.high ?? null, close: minute.close ?? null });
+          merged.set(minute.t, entry);
+        }
+      }
       await db.tx(async () => {
         await db.run("DELETE FROM ohlcv_minutes WHERE address = ?", [pool.address]);
-        await db.insertMany("ohlcv_minutes", ["address", "t", "volume"], [...merged].map(([t, volume]) => [pool.address, t, volume]));
+        await db.insertMany("ohlcv_minutes", ["address", "t", "volume", "open", "high", "close"], [...merged].map(([t, m]) => [pool.address, t, m.volume, m.open, m.high, m.close]));
         await db.run(
           `INSERT INTO lifetime_fetch (address, pools, observed_at, complete, pages) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT (address) DO UPDATE SET pools = excluded.pools, observed_at = excluded.observed_at, complete = excluded.complete, pages = excluded.pages`,

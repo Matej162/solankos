@@ -117,3 +117,55 @@ pozneje Blink »preveri žeton«.
   brezplačni ravni Neona (0,5 GB).
 - Repozitorij ostane zaseben do oddaje. Pred javno objavo še enkrat preverimo zgodovino gita, da v njej ni ključev.
 - Vercel (aplikacija) pride po tem, ko zajem v oblaku teče. Za aplikacijo potrebuje bazo in vlogo samo za branje.
+
+## 4. Delovni prostor: strani in podatkovni API (predlog, 2. 12. 2026)
+
+Številke in omejitve so v RESEARCH.md 9.8. Vse strani berejo **vnaprej izračunane podatke**. Dnevni zagon jih po koraku
+`survival` zapiše v novo tabelo `workspace_cache (page, params, payload, computed_at)`, zato je API samo branje.
+
+### Strani in API
+
+Vsak odgovor ima `definition` (`default` | `strict`), `n` pri vsaki vrednosti, `computedAt`, `limitations[]` (besedilo
+omejitev za stran) in oznako »Data by CoinGecko API«.
+
+| Stran | Pot | Vrne |
+|---|---|---|
+| Lijak | `GET /api/funnel?definition=&launchpad=&from=&to=` | po launchpadu: izidi na dan, vzorec, trgovani, kdaj živi, živi 1 h, 24 h, 7 d (KM z `atRisk`), diplomirani (Wilson, `n`) |
+| Kill zone | `GET /api/killzone?definition=&launchpad=` | predali časa smrti, Q1, mediana, Q3, tabela »živ 24 h, če živ po X h« (X = 1, 3, 6, 12) z `atRisk` |
+| Loterija | `GET /api/lottery?launchpad=&baseline=5-15` | za 2x/10x/100x/1000x: `k`, `n`, »1 od N« z intervalom; izločeni pooli in razlog; občutljivost za izhodišča 1–5 in 15–30 min |
+| Toplotna karta | `GET /api/heatmap?definition=&launchpad=&by=hour\|weekday` | celice s `k`, `n`, intervalom; `sufficient: false` pri n < 50; `by=weekday` vrne 404 z razlogom, dokler ni ≥ 3 tednov |
+| Degen Index | `GET /api/degen-index?days=30` | po dnevih: sestavine (surove in percentil), indeks ali `null`, `calibrationDays` |
+| Teme | `GET /api/themes?definition=` | tema, n, delež kdaj živih z intervalom, delež neuvrščenih, metoda (`keywords` ali `model`) |
+| Krivulje | `GET /api/survival?…` (že predlagano) | nespremenjeno |
+
+### Solana Degen Index (0–100)
+
+Ena številka na dan izida (UTC), samo iz dnevnega zajema od 1. 12. 2026 (dnevi za nazaj so pristranski).
+
+| Sestavina | Mera | Zakaj ta |
+|---|---|---|
+| Izidi | ocena izidov na dan, vsi launchpadi | aktivnost |
+| Preživetje | tehtan delež živih po **1 h** (privzeta) | pri 24 h je živih premalo (1–3 %), da bi bil dnevni delež stabilen |
+| Diplome | delež diplomiranih na pump.fun, iz posnetkov pri starosti ≥ 24 h (zamik 1 dan) | ali dobi kaj trg |
+| Volumen | **mediana** volumna v prvih 24 h na nov pool, tehtana po launchpadih | vsota je nestabilna (en pool = 47 mio $) |
+
+- **Normalizacija:** vsaka sestavina se pretvori v percentilni rang med zadnjimi 30 dnevi (drseče okno).
+  Indeks = povprečje štirih percentilov × 100. Vrednost 50 pomeni tipičen dan zadnjih 30 dni. Rang je odporen na
+  izstopajoče dni in ne potrebuje predpostavk o porazdelitvi.
+- **Dokler ni 30 dni zgodovine:**
+  - pod 14 dni: brez številke 0–100. Prikažemo sestavine (surove vrednosti s trendom) in oznako »kalibracija: N od
+    30 dni«;
+  - 14–29 dni: indeks z oznako »začasno«, rang je izračunan med N razpoložljivimi dnevi, kar je izrecno navedeno;
+  - od 30 dni naprej: polni indeks.
+- Do roka oddaje (15. 12.) bo dnevnega zajema 15 dni, zato bo indeks takrat »začasen«. To je pošteno in na strani
+  jasno označeno.
+
+### Teme
+
+- **Od zdaj shranjujemo ime in opis žetona** iz Token Info ob zajemu (isti klic, brez dodatnih stroškov).
+- Razvrščanje v dveh korakih:
+  1. ključne besede na imenu, simbolu in opisu;
+  2. za ostale, po želji, model (npr. Claude Haiku) z zaprtim seznamom tem in možnostjo »drugo«.
+- Preverba: 200 ročno označenih žetonov, poročamo natančnost po temi.
+- Na strani je **»neuvrščeno« vedno vidno kot svoj stolpec**. Brez tega bi bil vtis, da je razvrščenih veliko več.
+- Dokler ni preverbe, je stran označena kot poskusna.

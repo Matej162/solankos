@@ -51,7 +51,8 @@ const SCHEMA = `
     initial_reserve_usd REAL,
     initial_fdv_usd REAL,
     tracking INTEGER NOT NULL DEFAULT 1, -- 0 after day 22: no longer refreshed
-    graduated_activity_at TEXT
+    graduated_activity_at TEXT,
+    token_name TEXT, token_symbol TEXT, token_description TEXT  -- from Token Info at capture (from 2 December 2026), for themes
   );
   CREATE INDEX IF NOT EXISTS pools_cohort ON pools (launchpad, cohort_day);
   CREATE TABLE IF NOT EXISTS snapshots (
@@ -79,6 +80,7 @@ const SCHEMA = `
     address TEXT NOT NULL,               -- the sampled launch pool (candles of its migrated pool are added to it)
     t INTEGER NOT NULL,                  -- minute start, unix seconds
     volume REAL NOT NULL,
+    open REAL, high REAL, close REAL,    -- USD price of the token that minute (from 2 December 2026; the pool with more volume)
     PRIMARY KEY (address, t)
   );
   CREATE TABLE IF NOT EXISTS lifetime_fetch (
@@ -149,6 +151,12 @@ export async function openDb(url?: string): Promise<Store> {
     await add("snapshots", "last_trade_within", "TEXT");
     await add("snapshots", "source_pool", "TEXT");
     await add("pools", "graduated_activity_at", "TEXT");
+    for (const column of ["open", "high", "close"]) await add("ohlcv_minutes", column, "REAL");
+    for (const column of ["token_name", "token_symbol", "token_description"]) await add("pools", column, "TEXT");
+  } else {
+    /* Added after the move to Postgres (2 December 2026). */
+    await store.exec("ALTER TABLE ohlcv_minutes ADD COLUMN IF NOT EXISTS open DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS high DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS close DOUBLE PRECISION");
+    await store.exec("ALTER TABLE pools ADD COLUMN IF NOT EXISTS token_name TEXT, ADD COLUMN IF NOT EXISTS token_symbol TEXT, ADD COLUMN IF NOT EXISTS token_description TEXT");
   }
   return store;
 }

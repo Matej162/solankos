@@ -401,6 +401,10 @@ različica (`strict`: ≥ 5.000 $, ≥ 25 poslov, ≥ 10 kupcev). Obe sta v `scr
 
 ### 9.3a Čas smrti iz minutnega OHLCV (2. 12. 2026)
 
+> **Popravek 2. 12. 2026 (popoldne):** številke v 9.3a in 9.3b so izračunane s prvotnim pravilom, ki je drobnim poslom
+> po izbruhu dovolil podaljšati »življenje« do 24 ur. Pri 6 h in 24 h so zato previsoke. Veljavne številke po popravku
+> so v 9.8.
+
 - **Vir.** Minutni OHLCV (`/pools/{p}/ohlcv/minute`) vrne samo minute s posli, najnovejše najprej, največ 1.000 na klic
   (`before_timestamp` za starejše). Za mrtev pool en klic pokrije celo življenje. Pri diplomiranih žetonih se prebere še
   novi pool, minute se seštejejo. 2.253 poolov in 417 preseljenih je stalo 2.695 klicev; 2.249 zgodovin je popolnih
@@ -441,6 +445,7 @@ povedna mediana med pooli, ki so bili kdaj živi. Opombe:
 - Meteora DBC ima 40 % kdaj živih, a mediano 60 min. To se ujema s takojšnjim diplomiranjem (9.2).
 
 ### 9.3b Glavni uvidi za aplikacijo (2. 12. 2026)
+> **Popravek 2. 12. 2026 (popoldne):** glej opombo v 9.3a; veljavne številke so v 9.8.
 
 `scripts/pulse/insights.ts` (rezultat tudi v `out/insights.json`, korak v `daily.ts`). Metodologija za aplikacijo je v
 [docs/kako-merimo.md](docs/kako-merimo.md). Deleži imajo 95-odstotni interval zaupanja (Wilson), v oklepaju.
@@ -495,6 +500,95 @@ neposredno ne primerjamo.
   manjkajo minute novega poola.
 - Pri 96 od 540 vzorčenih poolov PumpSwap Token Info kaže na drug pool istega žetona. Minute obeh štejemo skupaj kot
   trgovanje žetona.
+
+### 9.8 Delovni prostor: preverba strani (2. 12. 2026, popoldne)
+
+`scripts/pulse/workspace.ts` (izpis in `out/workspace.json`). Podatki: 2.253 poolov iz lokalne baze (enaki kot v Neonu
+po prvem zagonu v oblaku), zajem za nazaj 23.–30. 11. in dnevni zajem 30. 11.–1. 12. Obe definiciji, n povsod.
+
+**Popravek pravila časa smrti.** Prvotno pravilo je dovolilo drobnim poslom po izbruhu podaljšati življenje do 24 ur.
+Od 91 smrti pri 12–24 h jih je imelo 85 v zadnjih 6 urah manj kot 125 $ volumna. Pri kdaj živih poolih se 95 %
+volumna zgodi v mediani v 16 minutah. Novo pravilo zahteva še sprotno hitrost (v zadnji uri ≥ 1/24 dnevnega praga). Pool
+je ob branju živ, če je imel tak posel v zadnjih 6 urah. Vse spodnje številke so po popravku. Krivulje so nižje, zlasti
+pri 6 h in 24 h.
+
+**1. Lijak** (privzeta / stroga; KM delež živih, v oklepaju število poolov, ki so takrat še opazovani in živi):
+
+| Launchpad | izidov na dan | vzorec | trgovani | kdaj živi | živi 1 h | živi 24 h | diplomirani* | živi 7 d |
+|---|---|---|---|---|---|---|---|---|
+| pump-fun | ~41.000 | 820 | 99,6 % | 8,5 / 2,4 % | 5,6 % (46) / 2,2 % (18) | 1,0 % (8) / 0,2 % (2) | 1,7 % [0,8–3,4] n = 420 | 0 / 0 |
+| pumpswap | ~2.900 | 540 | 99,6 % | 55,9 / 31,9 % | 25,2 % (136) / 21,5 % (116) | 5,5 % (26) / 3,3 % (15) | – (že diplomirani) | 1,6 % (3) / 0,9 % (2) |
+| meteora-dbc | ~1.800 | 240 | 100 % | 40,0 / 6,3 % | 12,1 % (29) / 3,3 % (8) | 0,8 % (2) / 0,4 % (1) | 87,9 % [81,4–92,3] n = 140 | – |
+| bags-fm | ~120 | 229 | 100 % | 25,8 / 0,4 % | 0,9 % (2) / 0,4 % (1) | 0 / 0 | 61,2 % [52,6–69,2] n = 129 | – |
+| raydium-launchlab | ~380 | 204 | 99,5 % | 12,3 / 5,4 % | 8,8 % (18) / 3,9 % (8) | 2,0 % (4) / 1,5 % (3) | 4,8 % [2,1–10,8] n = 104 | – |
+| letsbonk-fun | ~60 | 155 | 99,4 % | 7,1 / 3,9 % | 5,2 % (8) / 3,2 % (5) | 0 / 0 | 0,9 % [0,2–5,1] n = 107 | – |
+| moonit | ~20 | 65 | 98,5 % | 0 / 0 | 0 | 0 | 0 % [0–6,0] n = 60 | – |
+
+\* Med pooli, katerih stanje je bilo prebrano pri starosti ≥ 24 h. Pri Meteora DBC in Bags je diploma takojšnja in ni
+znak uspeha (9.3b).
+
+Omejitve:
+- Stopnje niso gnezdene: diplomiran žeton je lahko mrtev, živ žeton ni nujno diplomiral. Lijak je zato zaporedje
+  deležev od izida, ne pa strogo gnezdenje.
+- Pri 7 d je opazovanih največ 3 pooli. Ta stopnja bo smiselna šele okoli 9. 12.
+- Število izidov na dan je ocena iz števila strani megafiltra (20 poolov na stran) v dnevnem zajemu.
+
+**2. Kill zone** (vsi launchpadi; pri pump.fun in PumpSwap ločeno v `out/workspace.json`):
+
+| | privzeta | stroga |
+|---|---|---|
+| kdaj živi / pooli | 563 / 2.253 | 225 / 2.253 |
+| čas smrti med kdaj živimi: Q1, mediana, Q3 | 21 min, 51 min, 1,8 h | 57 min, 1,4 h, 7,6 h |
+| smrti po starosti | < 15 min 77, 15–60 min 246, 1–3 h 134, 3–24 h 58, > 1 d 23 | 15–60 min 68, 1–3 h 87, 3–24 h 42, > 1 d 12 |
+| živ 24 h od izida | 2,0 % (40) | 1,1 % (21) |
+| živ 24 h, če živ po 1 h | 19,3 % = **9,4-krat** | 16,6 % = 14,4-krat |
+| živ 24 h, če živ po 3 h | 43,5 % = **21-krat** | 37,0 % = 32-krat |
+| živ 24 h, če živ po 6 h | 49,5 % = 24-krat | 43,9 % = 38-krat |
+
+- **Kill zone je prvih 15–60 minut:** 246 od 538 opaženih smrti (privzeta). Prelom je pri 3 urah: kdor jih preživi, ima
+  skoraj polovično možnost, da preživi dan.
+- Zadnji posel kakršne koli velikosti (brez definicije) ima mediano 1,1 h, Q3 pa 3,2 d. Drobni posli tečejo še dolgo
+  po smrti trga.
+- pump.fun sam: živ 24 h 1,0 % (8), če živ po 1 h 18,6 % (17,8-krat), n = 46 pri 1 h. Pri strogi definiciji je n
+  premajhen (18 pri 1 h, 2 pri 24 h).
+
+**3. Loterija: cen še ni.** Shranjene minute so imele samo čas in volumen, odgovor OHLCV pa vsebuje tudi ceno. Od
+2. 12. se shranjujejo `open`, `high` in `close` (brez dodatnih klicev za nove poole).
+- Predlog poštene izhodiščne cene: volumsko tehtana cena minut 5–15 po izidu. Prve minute pripadajo sniperjem in
+  bundlu ob izidu.
+- Vrh: najvišja zaključna cena kasnejše minute z ≥ 50 $ volumna, da en sam drobni posel ne naredi »100x«.
+- Prikaz: »1 od N« z intervalom (obrnjen Wilsonov interval deleža). Pooli brez posla v minutah 5–15 so izločeni in
+  prešteti.
+- Občutljivost: isto za izhodišče 1–5 min in 15–30 min, da se vidi, koliko izbira premakne rezultat.
+- Prve številke bodo iz poolov od 2. 12. naprej (okoli 1.000 na dan). Za za nazaj bi bilo treba minute obstoječih
+  2.253 poolov prebrati znova (okoli 2.700 klicev).
+
+**4. Toplotna karta: samo po uri, in še to ne zanesljivo.**
+- Dan v tednu × ura ni izvedljiv: vsak dan v tednu je v podatkih le 1–2-krat, 46 od 168 celic je praznih, mediana
+  celice je 14 poolov.
+- Po uri (vsi launchpadi skupaj) se delež kdaj živih razlikuje (χ² p < 0,001; 3–43 %). Razlika pa izvira večinoma iz
+  mešanice launchpadov po urah, ker so bili vzorci za nazaj zajeti v različnih urah.
+- Znotraj pump.fun po 4-urnih blokih razlike ni (privzeta p = 0,38: 5,7–12,5 %; stroga p = 0,67).
+- Živi 24 h po urah: 0–4 pooli na celico, neuporabno.
+- Priporočilo: 24 stolpcev po uri za »kdaj živ« in »živ 1 h«, ločeno po launchpadu, celice z n < 50 zasenčene. Dan v
+  tednu šele po ≥ 3 tednih dnevnega zajema.
+
+**5. Sestavine Degen Indexa po dnevih** (utež = izidi / vzorec po launchpadu):
+- Izidov na dan okoli 46.000 (dnevni zajem). Zajem za nazaj kaže 38.000–42.000, 23. 11. pa le 5.900 zaradi praznjenja
+  indeksa. Dnevi za nazaj zato za indeks niso uporabni.
+- Živi 24 h (tehtano): 0,3–3,3 % (privzeta) po dnevih.
+- Diplome: za dnevni zajem še ni (stanje je prebrano ob rojstvu, posnetki ga posodabljajo od 2. 12.).
+- **Skupnega volumna iz vzorca ni mogoče oceniti.** 10 poolov ima 52 % volumna vzorca, en pool PumpSwap 47 mio $ v
+  prvih 24 h. Z utežmi to da 0,15–3,7 mrd $ na dan, kar je šum. Robustna mera je mediana volumna v prvih 24 h na pool:
+  pump.fun 377 $, PumpSwap 33.398 $, Meteora DBC 2.709 $, Bags 316 $.
+
+**6. Teme iz simbolov: ne zanesljivo.**
+- Shranjeno je samo ime poola (simbol / kotirni žeton). Imena in opisa žetona nimamo, kategorije CoinGecko pa so pri
+  98 % prazne ali »Pump Fun«.
+- S ključnimi besedami ostane **neuvrščenih 85,4 %** (1.924 od 2.253), 56 simbolov je samo v nelatinični pisavi.
+- Uvrščeni: mačke 108, psi 71, AI 46 (večinoma kopije enega mema, »JENSEN«), denar 37, žabe 20, internet 18,
+  politika 17, druge živali 16.
+- Natančnost je dvomljiva: »COIN«, »PUMP« in »MOON« so generični, »JENSEN« je en mem, kopiran 10-krat.
 
 ### 9.4 Zagon vsak dan
 

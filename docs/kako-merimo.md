@@ -35,8 +35,15 @@ tednu, in kako se to razlikuje med launchpadi. Data by CoinGecko API.
 
 - Za vsak pool preberemo **minutne sveče** (OHLCV), tudi za pool po diplomi. CoinGecko vrne samo minute, v katerih je
   bil vsaj en posel.
-- **Zadnji pravi posel** je konec zadnjega 24-urnega okna, ki izpolni definicijo. Življenjska doba je čas od nastanka
-  poola do zadnjega pravega posla. Žeton, ki definicije ne izpolni nikoli, ima življenjsko dobo 0.
+- **Zadnji pravi posel** je zadnja minuta, za katero velja oboje:
+  - 24 ur do te minute izpolni definicijo;
+  - v zadnji uri do te minute je bilo vsaj 1/24 dnevnega praga volumna (privzeto 21 $, strogo 208 $).
+
+  Drugi pogoj je potreben, ker bi sicer drobni posli za enim samim izbruhom »življenje« podaljšali do 24 ur, čeprav
+  trga ni več. Življenjska doba je čas od nastanka poola do zadnjega pravega posla. Žeton, ki definicije ne izpolni
+  nikoli, ima življenjsko dobo 0.
+- **Živ ob branju.** Pool, ki je imel pravi posel v zadnjih 6 urah pred branjem, je ob branju še živ. Za krivuljo je
+  »cenzuriran«, ne mrtev.
 - **Spodnja meja za posle.** Minutna sveča pove, da je bil v minuti vsaj en posel, ne pa koliko jih je bilo. Zato
   štejemo **minute s posli** in ne posle. To je spodnja meja: dejanskih poslov je vsaj toliko. Krivulje preživetja so
   zato **rahlo prenizke**, nikoli previsoke.
