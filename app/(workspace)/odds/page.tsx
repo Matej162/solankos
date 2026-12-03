@@ -118,8 +118,8 @@ export default async function OddsPage() {
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">Lottery ladder by launchpad</h2><span className="kicker">1 in N · 95% CI</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          {r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : r10.k ? `${r10.k} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: rarer than about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}
-          {r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (rarer than about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}
+          {r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : r10.k ? `${r10.k} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: at best about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}
+          {r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (at best about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}
         </p>
         <div style={{ overflowX: "auto" }}>
           <table className="table" style={{ fontSize: 13 }}>
@@ -135,7 +135,7 @@ export default async function OddsPage() {
             </tbody>
           </table>
         </div>
-        <span className="kpi-sub">Peak = the highest price that held for two consecutive traded minutes (a one-minute spike when a pool is drained does not count). “None of n” means no token in the sample got there; the true odds are at best the number shown. With fewer than {LOTTERY_RULE.minHitsForPoint} tokens at a level, a row shows “k of n measured” and “rarer than about 1 in X” (the end of the 95% interval), not a “1 in N” that one token would decide. Single-launchpad rows are unweighted. PumpSwap pools are tokens that already graduated, priced from their new pool: not launches, so not part of “All launches”. Fewer than 30 measured: read with care.</span>
+        <span className="kpi-sub">Peak = the highest price that held for two consecutive traded minutes (a one-minute spike when a pool is drained does not count). “None of n” means no token in the sample got there; the true odds are at best the number shown. With fewer than {LOTTERY_RULE.minHitsForPoint} tokens at a level, a row shows “k of n measured” and “at best about 1 in X” (the end of the 95% interval), not a “1 in N” that one token would decide. Single-launchpad rows are unweighted. PumpSwap pools are tokens that already graduated, priced from their new pool: not launches, so not part of “All launches”. Fewer than 30 measured: read with care.</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>

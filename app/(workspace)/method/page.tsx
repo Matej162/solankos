@@ -15,7 +15,7 @@ export default function MethodPage() {
   const d = DEFINITIONS.default, s = DEFINITIONS.strict;
   const usd = (v: number) => `${v.toLocaleString("en-US")} USD`;
   return (
-    <div className="content" style={{ maxWidth: 900 }}>
+    <div className="content">
       <header className="page-head"><div><h1 className="page-title">Method</h1><p className="page-sub">How every number on Solana Pulse is defined and where it comes from.</p></div></header>
       <Item title="The sample">
         <p style={{ margin: 0 }}>Every day we take a systematic random sample of the new pools CoinGecko indexes on each launchpad: whole pages spread evenly over the day from a random start, so every new pool has the same chance, traded or not. Token traits (GT Score, holder shares, developer share) are stored when the pool is sampled, since CoinGecko shows only their current state.</p>

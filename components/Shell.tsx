@@ -3,18 +3,37 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { applyTheme, storage } from "@/lib/client-prefs";
-import { IconGrid, IconMenu, IconMethod, IconNews, IconPanel, IconReport, IconSearch, IconSettings } from "./Icons";
-import { Tooltip } from "./Tooltip";
+import { IconBank, IconCalendar, IconCurve, IconDice, IconGrid, IconMenu, IconMethod, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
 
-const DASHBOARDS: Array<[string, string]> = [
-  ["/", "Overview"], ["/highlights", "Highlights"], ["/survival", "Survival"], ["/odds", "Odds"], ["/launchpads", "Launchpads"], ["/etf", "SOL ETF"],
+type Item = { href: string; label: string; icon: React.ReactNode };
+/* Every page has its own icon (3 December 2026): the dashboards, a divider, then the tools. */
+const DASHBOARDS: Item[] = [
+  { href: "/", label: "Overview", icon: <IconGrid /> },
+  { href: "/highlights", label: "Highlights", icon: <IconSpark /> },
+  { href: "/survival", label: "Survival", icon: <IconCurve /> },
+  { href: "/odds", label: "Odds", icon: <IconDice /> },
+  { href: "/launchpads", label: "Launchpads", icon: <IconRocket /> },
+  { href: "/etf", label: "SOL ETF", icon: <IconBank /> },
 ];
-const TOP: Array<{ href: string; label: string; icon: React.ReactNode }> = [
+const TOOLS: Item[] = [
   { href: "/token", label: "Token report", icon: <IconSearch /> },
   { href: "/news", label: "News", icon: <IconNews /> },
-  { href: "/weekly", label: "Weekly report", icon: <IconReport /> },
+  { href: "/weekly", label: "Weekly report", icon: <IconCalendar /> },
   { href: "/method", label: "Method", icon: <IconMethod /> },
 ];
+const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
+
+/** A sidebar entry: icon, label, and (collapsed sidebar only, CSS) a pill tooltip to the right with no delay. */
+function NavLink({ item, path }: { item: Item; path: string }) {
+  const active = isActive(path, item.href);
+  return (
+    <Link href={item.href} className="nav-item" data-active={active} aria-current={active ? "page" : undefined} aria-label={item.label}>
+      <span className="nav-icon">{item.icon}</span>
+      <span className="nav-label">{item.label}</span>
+      <span className="side-tip" aria-hidden>{item.label}</span>
+    </Link>
+  );
+}
 
 
 /** The workspace frame: collapsible sidebar (state remembered), settings menu with the theme, first-visit note. */
@@ -41,26 +60,28 @@ export function Shell({ children, theme: initialTheme }: { children: React.React
   const toggle = () => storage.set("pulse_sidebar", collapsed ? "open" : "collapsed");
   const chooseTheme = (t: "dark" | "light") => { setTheme(t); applyTheme(t); };
   const closeIntro = () => { setIntroAgain(false); storage.set("pulse_intro_seen", "1"); };
-  const inDash = DASHBOARDS.some(([href]) => href === path);
-  const label = (text: string, node: React.ReactNode) => (collapsed ? <Tooltip text={text}>{node}</Tooltip> : node);
-
   return (
     <div className="shell">
       <div className="scrim" data-open={open} onClick={() => setOpen(false)} />
       <aside className="sidebar" data-collapsed={collapsed} data-open={open} aria-label="Navigation">
+        {/* Open: logo and wordmark, with "Hide sidebar" at the right. Collapsed: only the logo, which turns into the panel
+            icon on hover with "Show sidebar"; a click opens. Which one shows is CSS, so the server render matches. */}
         <div className="sidebar-head">
-          <Link href="/" className="brand"><span className="brand-mark" /><span className="brand-text">solana pulse</span></Link>
-          <button className="icon-btn" onClick={toggle} aria-label={collapsed ? "Open sidebar" : "Close sidebar"} title={collapsed ? "Open sidebar" : "Close sidebar"}><IconPanel /></button>
+          <Link href="/" className="brand head-open"><span className="brand-mark" /><span className="brand-text">solana pulse</span></Link>
+          <button className="side-btn head-open hide-btn" onClick={toggle} aria-label="Hide sidebar"><IconPanel /><span className="side-tip" aria-hidden>Hide sidebar</span></button>
+          <button className="logo-toggle head-collapsed" onClick={toggle} aria-label="Show sidebar">
+            <span className="brand-mark" /><span className="logo-panel"><IconPanel /></span>
+            <span className="side-tip" aria-hidden>Show sidebar</span>
+          </button>
         </div>
-        {label("Dashboards", <Link href="/" className="nav-item" data-active={inDash}><IconGrid /><span className="nav-label">Dashboards</span></Link>)}
-        <div className="nav-subs">
-          {DASHBOARDS.map(([href, text]) => (<Link key={href} href={href} className="nav-sub" data-active={href === path}>{text}</Link>))}
-        </div>
-        {TOP.map((item) => (
-          <div key={item.href}>{label(item.label, <Link href={item.href} className="nav-item" data-active={path.startsWith(item.href)}>{item.icon}<span className="nav-label">{item.label}</span></Link>)}</div>
-        ))}
+        <nav className="nav">
+          <span className="nav-section">Dashboards</span>
+          {DASHBOARDS.map((item) => <NavLink key={item.href} item={item} path={path} />)}
+          <div className="nav-divider" role="separator" />
+          {TOOLS.map((item) => <NavLink key={item.href} item={item} path={path} />)}
+        </nav>
         <div className="sidebar-foot">
-          {label("Settings", <button className="nav-item" style={{ border: 0, background: "none", width: "100%" }} onClick={() => setMenu(!menu)} aria-expanded={menu}><IconSettings /><span className="nav-label">Settings</span></button>)}
+          <button className="nav-item" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
           {menu && (
             <div className="menu" role="menu">
               <span className="menu-label">Theme</span>

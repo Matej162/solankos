@@ -11,6 +11,7 @@ export function applyTheme(theme: "dark" | "light") {
 
 /* A tiny localStorage store for useSyncExternalStore: components re-read a key when it changes. */
 const listeners = new Set<() => void>();
+const memory = new Map<string, string>();
 export const storage = {
   subscribe(listener: () => void) {
     listeners.add(listener);
@@ -18,11 +19,13 @@ export const storage = {
     window.addEventListener("storage", onStorage);
     return () => { listeners.delete(listener); window.removeEventListener("storage", onStorage); };
   },
+  /* localStorage can throw (private mode, storage off): then the value lives in memory for this visit only */
   get(key: string) {
-    return typeof window === "undefined" ? null : window.localStorage.getItem(key);
+    if (typeof window === "undefined") return null;
+    try { return window.localStorage.getItem(key); } catch { return memory.get(key) ?? null; }
   },
   set(key: string, value: string) {
-    window.localStorage.setItem(key, value);
+    try { window.localStorage.setItem(key, value); } catch { memory.set(key, value); }
     listeners.forEach((l) => l());
   },
 };

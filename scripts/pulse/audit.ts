@@ -179,7 +179,7 @@ function share(items: Array<{ hit: boolean; w: number }>) {
  *           priced minute; the highest such value
  * New launches only (no PumpSwap), weighted by launches; the main cards and the "All launches" row are this one set. */
 /* What the pages must show for a weighted level (rule of 3 December 2026, written again): from 5 tokens "1 in N";
- * 1–4 tokens "k token(s) of n measured" and "rarer than about 1 in {CI end}", never the point estimate; 0 tokens
+ * 1–4 tokens "k token(s) of n measured" and "at best about 1 in {CI end}", never the point estimate; 0 tokens
  * "none of n" and "at best 1 in {CI end}". Checked on the live pages with --page <url>. */
 const MIN_POINT = 5;
 const expect: Array<{ path: string; must: string[]; mustNot: string[]; what: string }> = [];
@@ -233,7 +233,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
     const end = big(100 / s.high);
     if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `${x}×: point estimate`, must: [`1 in ${big(100 / s.pct)}`], mustNot: [] });
-    else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} token${s.k > 1 ? "s" : ""} of ${big(items.length)} measured`, `rarer than about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
+    else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} token${s.k > 1 ? "s" : ""} of ${big(items.length)} measured`, `at best about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
     else expect.push({ path: "/odds", what: `${x}×: none`, must: [`none of ${big(items.length)}`, `at best 1 in ${end}`], mustNot: [] });
   }
   /* Ladder rows, one launchpad each (unweighted; PumpSwap is its own row): the same wording rule, short form */
@@ -244,7 +244,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
       const s = share(set.map((i) => ({ hit: i.m >= x, w: 1 })));
       const end = big(100 / s.high);
       if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: point estimate`, must: [`1 in ${big(100 / s.pct)}`], mustNot: [] });
-      else if (s.k) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: ${s.k} of ${set.length}, no point estimate`, must: [`${s.k} of ${big(set.length)} measured`, `rarer than about 1 in ${end}`], mustNot: [`>1 in ${big(100 / s.pct)}<`, `"1 in ${big(100 / s.pct)}"`] });
+      else if (s.k) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: ${s.k} of ${set.length}, no point estimate`, must: [`${s.k} of ${big(set.length)} measured`, `at best about 1 in ${end}`], mustNot: [`>1 in ${big(100 / s.pct)}<`, `"1 in ${big(100 / s.pct)}"`] });
       else expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: none`, must: [`none of ${big(set.length)}`, `at best 1 in ${end}`], mustNot: [] });
     }
   }
@@ -260,7 +260,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
       add("weekly lottery 10×: tokens that got there", cache.get("weekly:strict")?.current?.lottery?.reached?.[1]?.k, s.k, "");
       if (week.length) {
         if (s.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 10×: point estimate", must: [`Odds: 1 in ${big(100 / s.pct)} new tokens`], mustNot: [] });
-        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`Odds: ${s.k} token${s.k > 1 ? "s" : ""} of ${week.length} measured new tokens reached 10×`, `rarer than about 1 in ${big(100 / s.high)}`], mustNot: [`Odds: 1 in `] });
+        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`Odds: ${s.k} token${s.k > 1 ? "s" : ""} of ${week.length} measured new tokens reached 10×`, `at best about 1 in ${big(100 / s.high)}`], mustNot: [`Odds: 1 in `] });
         else expect.push({ path: "/weekly", what: "weekly 10×: none", must: [`Odds: none of ${week.length}`, `at best 1 in ${big(100 / s.high)}`], mustNot: [] });
       }
     }

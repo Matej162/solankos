@@ -47,8 +47,8 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 ### Odds
 | Plošča | Formula, n | Omejitve |
 |---|---|---|
-| Lottery odds (kartice 2×–1000× in vrstica »All launches«, ista množica) | Lansiranja brez PumpSwapa, utežena po lansiranjih. Osnova: VWAP minut 5–15; vrh: cena, ki drži dve zaporedni minuti s trgovanjem (prva ≥ 50 $). »1 in N« = 1 / utežen delež; 95 % Wilson na Kishevem efektivnem n = (Σw)²/Σw² = 128,6 od 225 merjenih. Točkovna ocena »1 in N« samo od 5 tokenov naprej; pri 1–4 tokenih »k token(s) of n measured« in »rarer than about 1 in {konec CI}«; pri 0 »none of n · at best 1 in X« (velja tudi za Weekly). Zdaj: 2×: 1 in 23 (11 tokenov, CI 11–51); 10×: »1 token of 225 measured«, »rarer than about 1 in 32«; 100× in 1000×: »none of 225«, »at best 1 in 34« | Cene shranjujemo od 2. 12.; malo merjenih; utežena ocena iz enega tokena (bila je 1 in 949) bi bila lažna natančnost |
-| Ladder po launchpadih | Neuteženo znotraj launchpada; PumpSwap zadnji, ločen, »after graduation«, ni v »All«. Isto pravilo pod 5 tokeni: »k of n measured« in »rarer than about 1 in X« (npr. letsbonk.fun 10×: »1 of 21 measured«, »rarer than about 1 in 4«; pump.fun 2×: »3 of 93 measured«, »rarer than about 1 in 11«) | – |
+| Lottery odds (kartice 2×–1000× in vrstica »All launches«, ista množica) | Lansiranja brez PumpSwapa, utežena po lansiranjih. Osnova: VWAP minut 5–15; vrh: cena, ki drži dve zaporedni minuti s trgovanjem (prva ≥ 50 $). »1 in N« = 1 / utežen delež; 95 % Wilson na Kishevem efektivnem n = (Σw)²/Σw² = 128,6 od 225 merjenih. Točkovna ocena »1 in N« samo od 5 tokenov naprej; pri 1–4 tokenih »k token(s) of n measured« in »at best about 1 in {konec CI}«; pri 0 »none of n · at best 1 in X« (velja tudi za Weekly). Zdaj: 2×: 1 in 23 (11 tokenov, CI 11–51); 10×: »1 token of 225 measured«, »at best about 1 in 32«; 100× in 1000×: »none of 225«, »at best 1 in 34« | Cene shranjujemo od 2. 12.; malo merjenih; utežena ocena iz enega tokena (bila je 1 in 949) bi bila lažna natančnost |
+| Ladder po launchpadih | Neuteženo znotraj launchpada; PumpSwap zadnji, ločen, »after graduation«, ni v »All«. Isto pravilo pod 5 tokeni: »k of n measured« in »at best about 1 in X« (npr. letsbonk.fun 10×: »1 of 21 measured«, »at best about 1 in 4«; pump.fun 2×: »3 of 93 measured«, »at best about 1 in 11«) | – |
 | What goes with survival | **Privzeto pump.fun** (n = 241, ever alive 1,7 % strict, 4 od 241); pod tem vsi launchpadi brez PumpSwapa, uteženo (n = 444). Brez razmerij »× gap«. Lastnost, pri kateri en pas zajame ≥ 90 % tokenov (ostali skupaj < 30), je en stavek: top-10 pri pump.fun »above 60%« za vseh 226 z znano vrednostjo, pri vseh lansiranjih 424. Developer share se primerja po pasovih (0 %: 4 od 159; 0–5 %: 0 od 44; > 5 %: n = 6, »no conclusion«). Poudarek: GT Score 40–70 → 3 od 27 kdaj živih proti 1 od 214 pod 40 (strict), označeno kot majhen n in povezava, ne vzrok | Lastnosti so z dneva zajema; povezava ni vzrok; pas pod 30 tokenov brez zaključka |
 | Launch hour | Samo pump.fun (zavihek z mešanico launchpadov odstranjen: mešanica se po urah spreminja in sama ustvari razliko) | χ² na neuteženih štetjih |
 
@@ -250,22 +250,22 @@ all compared numbers match (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" a
 ```
 Lottery wording (fewer than 5 tokens: no "1 in N"):
   /odds 2×: point estimate: expect "1 in 23" → on the page
-  /odds 10×: 1 token(s), no point estimate: expect "1 token of 225 measured" + "rarer than about 1 in 32" → on the page
+  /odds 10×: 1 token(s), no point estimate: expect "1 token of 225 measured" + "at best about 1 in 32" → on the page
   /odds 100×: none: expect "none of 225" + "at best 1 in 34" → on the page
   /odds 1000×: none: expect "none of 225" + "at best 1 in 34" → on the page
   /odds ladder bags-fm 2×: none: expect "none of 26" + "at best 1 in 8" → on the page
   /odds ladder bags-fm 10×: none: expect "none of 26" + "at best 1 in 8" → on the page
   /odds ladder bags-fm 100×: none: expect "none of 26" + "at best 1 in 8" → on the page
   /odds ladder bags-fm 1000×: none: expect "none of 26" + "at best 1 in 8" → on the page
-  /odds ladder letsbonk-fun 2×: 1 of 21, no point estimate: expect "1 of 21 measured" + "rarer than about 1 in 4" → on the page
-  /odds ladder letsbonk-fun 10×: 1 of 21, no point estimate: expect "1 of 21 measured" + "rarer than about 1 in 4" → on the page
+  /odds ladder letsbonk-fun 2×: 1 of 21, no point estimate: expect "1 of 21 measured" + "at best about 1 in 4" → on the page
+  /odds ladder letsbonk-fun 10×: 1 of 21, no point estimate: expect "1 of 21 measured" + "at best about 1 in 4" → on the page
   /odds ladder letsbonk-fun 100×: none: expect "none of 21" + "at best 1 in 6" → on the page
   /odds ladder letsbonk-fun 1000×: none: expect "none of 21" + "at best 1 in 6" → on the page
   /odds ladder meteora-dbc 2×: point estimate: expect "1 in 9" → on the page
   /odds ladder meteora-dbc 10×: none: expect "none of 62" + "at best 1 in 17" → on the page
   /odds ladder meteora-dbc 100×: none: expect "none of 62" + "at best 1 in 17" → on the page
   /odds ladder meteora-dbc 1000×: none: expect "none of 62" + "at best 1 in 17" → on the page
-  /odds ladder pump-fun 2×: 3 of 93, no point estimate: expect "3 of 93 measured" + "rarer than about 1 in 11" → on the page
+  /odds ladder pump-fun 2×: 3 of 93, no point estimate: expect "3 of 93 measured" + "at best about 1 in 11" → on the page
   /odds ladder pump-fun 10×: none: expect "none of 93" + "at best 1 in 25" → on the page
   /odds ladder pump-fun 100×: none: expect "none of 93" + "at best 1 in 25" → on the page
   /odds ladder pump-fun 1000×: none: expect "none of 93" + "at best 1 in 25" → on the page
@@ -277,7 +277,7 @@ Lottery wording (fewer than 5 tokens: no "1 in N"):
   /odds ladder raydium-launchlab 10×: none: expect "none of 23" + "at best 1 in 7" → on the page
   /odds ladder raydium-launchlab 100×: none: expect "none of 23" + "at best 1 in 7" → on the page
   /odds ladder raydium-launchlab 1000×: none: expect "none of 23" + "at best 1 in 7" → on the page
-  /weekly weekly 10×: 1 token(s), no point estimate: expect "Odds: 1 token of 74 measured new tokens reached 10×" + "rarer than about 1 in 10" → on the page
+  /weekly weekly 10×: 1 token(s), no point estimate: expect "Odds: 1 token of 74 measured new tokens reached 10×" + "at best about 1 in 10" → on the page
   /odds traits pump.fun top10: one band, one sentence: expect "At launch almost every pump.fun token has its top 10 holders above 60%, so this trait cannot separate survivors (n=226)" → on the page
   /odds traits pump.fun dev: compared by band: expect  → on the page
   /odds traits pump.fun gt: compared by band: expect  → on the page
