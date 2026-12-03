@@ -51,7 +51,8 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   /* New launches only (no PumpSwap), weighted by launches */
   const kz = killZone(pools, definition, LAUNCH_PADS);
   const c1 = kz.conditional24h.find((c) => c.x === 1);
-  if (c1 && Number.isFinite(c1.times)) out.push({ id: "first-hour", highlight: `${c1.times.toFixed(1)}×`, text: "likelier to survive the day for a new token that survives its first hour", note: `${(c1.p24GivenX * 100).toFixed(1)}% vs ${(kz.p24 * 100).toFixed(1)}%, ${definition.name}, weighted by launches, sample n=${kz.pools}`, link: "/survival" });
+  /* the conditional share itself; the "× likelier" multiplier is 1 ÷ alive at 1 h by construction, so not a headline */
+  if (c1 && Number.isFinite(c1.p24GivenX)) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch, ${definition.name}, weighted by launches, ${c1.atRiskAtX} alive at 1 h of n=${kz.pools} sampled`, link: "/survival" });
   const median = kz.deathQuartilesAmongAlive[1];
   if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market (Kaplan–Meier: tokens still alive count as alive)", note: `${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
@@ -203,7 +204,8 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
       lottery: [LAUNCH_PADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l)),
       /* pump.fun alone first (largest n, one launchpad's holders); all launches weighted second */
       traits: traits(pools, definition, ["pump-fun"]), traitsLaunches: traits(pools, definition, LAUNCH_PADS),
-      launchHour: [launchHour(pools, definition, ["pump-fun"]), launchHour(pools, definition, LAUNCH_PADS)],
+      /* pump.fun only: a pooled mix of launchpads would differ by hour just because the mix does (3 December 2026) */
+      launchHour: [launchHour(pools, definition, ["pump-fun"])],
     });
     await write(db, `degen:${def}`, {
       computedAt, definition: def, dailyDays, minDays: DEGEN_MIN_DAYS,

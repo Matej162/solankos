@@ -44,7 +44,7 @@ export default async function SurvivalPage() {
             <div className="kpi"><span className="kicker">Alive at 24 h</span><span className="kpi-value">{pct(a24.survival)}</span><span className="kpi-sub">{a24.atRisk} still observed and alive</span></div>
             <div className="kpi"><span className="kicker">Alive at 7 d</span><span className="kpi-value">{a7.atRisk > 0 || a7.survival === 0 ? pct(a7.survival) : "–"}</span><span className="kpi-sub">{a7.atRisk < 20 ? `only ${a7.atRisk} observed this long: unreliable` : `${a7.atRisk} observed`}</span></div>
             <div className="kpi"><span className="kicker">Median lifetime<Info text="Among new tokens that ever had a real market: the age by which half of them were dead (Kaplan–Meier, tokens still alive count as alive; weighted by launches)." /></span><span className="kpi-value">{fmtHours(k.deathQuartilesAmongAlive[1])}</span><span className="kpi-sub">{k.deathsObserved} deaths observed</span></div>
-            <div className="kpi"><span className="kicker">First-hour multiplier<Info text="Chance to be alive at 24 h if alive at 1 h, divided by the chance from launch." /></span><span className="kpi-value">{Number.isFinite(c1.times) ? `${c1.times.toFixed(1)}×` : "–"}</span><span className="kpi-sub">odds of surviving the day</span></div>
+            <div className="kpi"><span className="kicker">Alive 1 h → alive 24 h<Info text="Of the new tokens alive at 1 h, the share alive at 24 h (Kaplan–Meier, weighted by launches)." /></span><span className="kpi-value">{Number.isFinite(c1.p24GivenX) ? pct(c1.p24GivenX) : "–"}</span><span className="kpi-sub">{c1.atRiskAtX} alive at 1 h observed</span></div>
           </div>
           <div className="kpi-sub" style={{ padding: "8px 16px" }}>New launches on every launchpad except PumpSwap (its pools are graduated pump.fun tokens), weighted by launches indexed per launchpad and capture day, so pump.fun counts as much as it launches.</div>
         </div>
@@ -73,14 +73,14 @@ export default async function SurvivalPage() {
       </div>
 
       <section className="panel panel-pad" style={{ display: "flex", gap: 22, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ fontSize: 44, fontWeight: 700, background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{c1.times.toFixed(1)}×</span>
+        <span style={{ fontSize: 44, fontWeight: 700, background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{pct(c1.p24GivenX)}</span>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 260 }}>
-          <b>Survive the first hour → {c1.times.toFixed(1)}× likelier to survive the day</b>
-          <span className="section-note">Alive at 1 h: {pct(c1.p24GivenX)} are alive at 24 h ({c1.atRiskAtX} tokens observed), against {pct(k.p24)} of all new tokens from launch (weighted by launches). Since every token alive at 24 h was alive at 1 h, this multiplier is 1 ÷ the share alive at 1 h.</span>
+          <b>Alive at 1 h → {pct(c1.p24GivenX)} alive at 24 h</b>
+          <span className="section-note">Of the new tokens still alive one hour after launch, {pct(c1.p24GivenX)} are alive at 24 h ({c1.atRiskAtX} tokens observed), against {pct(k.p24)} of all new tokens from launch (weighted by launches). The table shows the same for tokens alive at 3, 6 and 12 h.</span>
         </div>
         <table className="table" style={{ width: "auto", fontSize: 12.5 }}>
-          <thead><tr><th>If alive at</th><th>Alive at 24 h</th><th>×</th><th>n</th></tr></thead>
-          <tbody>{k.conditional24h.map((c) => (<tr key={c.x} style={{ cursor: "default" }}><td>{c.x} h</td><td style={{ textAlign: "left" }}>{pct(c.p24GivenX)}</td><td>{c.times.toFixed(1)}×</td><td>{c.atRiskAtX}</td></tr>))}</tbody>
+          <thead><tr><th>If alive at</th><th>Alive at 24 h</th><th>n</th><th style={{ color: "var(--dim)", fontWeight: 400 }}>vs launch<Info text="Alive at 24 h if alive at X, divided by alive at 24 h from launch. Every token alive at 24 h was alive at X, so this equals 1 ÷ the share alive at X: it follows from the curve and is not a separate finding." /></th></tr></thead>
+          <tbody>{k.conditional24h.map((c) => (<tr key={c.x} style={{ cursor: "default" }}><td>{c.x} h</td><td style={{ textAlign: "left" }}><b>{pct(c.p24GivenX)}</b></td><td>{c.atRiskAtX}</td><td style={{ color: "var(--dim)" }}>{Number.isFinite(c.times) ? `${c.times.toFixed(1)}×` : "–"}</td></tr>))}</tbody>
         </table>
       </section>
       <footer className="kpi-sub">Survival is measured on our daily random sample of new pools; definitions and limits on the Method page. Data by CoinGecko API.</footer>

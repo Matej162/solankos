@@ -41,7 +41,7 @@ export default function MethodPage() {
         <p style={{ margin: 0 }}>CoinGecko keeps no history of categories or per-chain supply, so we record both daily. Older memecoin history is <b>reconstructed</b> from the largest memecoins of the reconstruction day and understates the past (coins that died are missing); it is labelled wherever it appears. Single-day jumps of more than a quarter that revert the next day are coin-level data glitches and are replaced by the neighbours&apos; mean.</p>
       </Item>
       <Item title="SOL ETF">
-        <p style={{ margin: 0 }}>Daily net flows and net assets of US spot SOL ETFs from SoSoValue. A day on which every fund shows 0, or a value copied from the previous day, is shown as <b>not published</b>, never as zero. Cumulative inflows are not shown, as the per-fund sums disagree with the total.</p>
+        <p style={{ margin: 0 }}>Daily net flows and net assets of US spot SOL ETFs from SoSoValue. A day on which every fund reports exactly 0 is shown as a gap with the words “all funds reported 0”: SoSoValue returns the row, but we cannot tell a real zero from a day it did not publish. A value copied from the previous day is shown as <b>not published</b>. Neither is ever drawn as zero. Cumulative inflows are not shown, as the per-fund sums disagree with the total.</p>
       </Item>
       <Item title="Limits">
         <p style={{ margin: 0 }}>The sample covers pools CoinGecko indexes, so the very shortest-lived launches may be undercounted. Liquidity has no history, so “liquidity after graduation” is the latest read. Traits correlate with survival, they do not cause it. The Degen Index is calibrating until there are 14 days of daily data. Honeypot checks are not available on Solana.</p>

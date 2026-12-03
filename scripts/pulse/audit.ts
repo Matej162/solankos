@@ -20,16 +20,24 @@ const RULES = { default: { v: 500, t: 10 }, strict: { v: 5_000, t: 25 } } as con
 type Def = keyof typeof RULES;
 
 const db = await openDb();
-const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; migrated_pool: string | null; observed_at: string | null; fetched_pools: string | null }>(
+const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; migrated_pool: string | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
   `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_kind, p.cohort_day, p.sample_pages_total, p.migrated_pool,
+          p.info_status, p.gt_score, p.top10_pct, p.dev_holding_pct, p.has_developer,
           f.observed_at, f.pools AS fetched_pools
      FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address`
 );
 const candles = new Map<string, Array<[number, number]>>();
-for (const r of await db.all<{ address: string; t: number; volume: number }>("SELECT address, t, volume FROM ohlcv_minutes ORDER BY address, t")) {
+/* minutes with a price: [t, volume, close] (prices recorded from 2 December 2026) */
+const priced = new Map<string, Array<[number, number, number]>>();
+for (const r of await db.all<{ address: string; t: number; volume: number; close: number | null }>("SELECT address, t, volume, close FROM ohlcv_minutes ORDER BY address, t")) {
   const list = candles.get(r.address) ?? [];
   list.push([Number(r.t), Number(r.volume)]);
   candles.set(r.address, list);
+  if (r.close !== null) {
+    const p = priced.get(r.address) ?? [];
+    p.push([Number(r.t), Number(r.volume), Number(r.close)]);
+    priced.set(r.address, p);
+  }
 }
 const cache = new Map((await db.all<{ key: string; payload: string }>("SELECT key, payload FROM workspace_cache")).map((r) => [r.key, JSON.parse(r.payload)]));
 await db.close();
@@ -109,7 +117,8 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: alive at 1 h (KM, %)`, point(1) * 100, km(items, 1) * 100, "%");
   add(`${def}: alive at 24 h (KM, %)`, point(24) * 100, km(items, 24) * 100, "%");
   const s1 = km(items, 1);
-  add(`${def}: first-hour multiplier (×)`, s?.killZone.all.conditional24h[0].times, 1 / s1, "×");
+  add(`${def}: alive at 24 h if alive at 1 h (%, Survival headline)`, s?.killZone.all.conditional24h[0].p24GivenX * 100, (km(items, 24) / s1) * 100, "%");
+  add(`${def}: (small column) vs launch (×)`, s?.killZone.all.conditional24h[0].times, 1 / s1, "×");
   const ever = items.filter((x) => x.l.ever);
   const med = kmMedian(ever);
   add(`${def}: median lifetime, ever alive (KM, h)`, s?.killZone.all.deathQuartilesAmongAlive[1], med, "h");
@@ -149,16 +158,104 @@ for (const def of ["strict", "default"] as Def[]) {
   add("launches indexed / day, mean (SOL ETF page)", etfMean, mean, "");
 }
 
-const fmt = (v: number | null, unit: string) => (v === null || !Number.isFinite(v) ? "–" : unit === "%" ? `${v.toFixed(2)}%` : unit === "×" ? `${v.toFixed(2)}×` : unit === "h" ? `${v.toFixed(2)} h` : Math.round(v).toLocaleString("en-US"));
+/* ---------- Wilson 95 % interval, written again ---------- */
+function wilsonPct(p: number, n: number) {
+  const z = 1.96, z2 = z * z;
+  const mid = (p + z2 / (2 * n)) / (1 + z2 / n);
+  const half = (z / (1 + z2 / n)) * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n));
+  return { low: Math.max(0, mid - half) * 100, high: Math.min(1, mid + half) * 100 };
+}
+/* weighted share: Σw(hit)/Σw, interval on Kish's effective n = (Σw)² / Σw² */
+function share(items: Array<{ hit: boolean; w: number }>) {
+  let sw = 0, sw2 = 0, hit = 0;
+  for (const x of items) { sw += x.w; sw2 += x.w * x.w; if (x.hit) hit += x.w; }
+  const p = hit / sw, nEff = (sw * sw) / sw2;
+  return { pct: p * 100, nEff, ...wilsonPct(p, nEff), k: items.filter((x) => x.hit).length, n: items.length };
+}
+
+/* ---------- lottery, written again (rule from docs/data-audit.md and the Method page) ----------
+ * baseline: volume-weighted close of the traded minutes 5–15 after launch (none: token left out)
+ * peak:     over the minutes from minute 15 on, for each minute with >= 50 $ volume, the lower close of it and the next
+ *           priced minute; the highest such value
+ * New launches only (no PumpSwap), weighted by launches; the main cards and the "All launches" row are this one set. */
+{
+  const items: Array<{ m: number; w: number }> = [];
+  let pricedPools = 0;
+  for (const p of measured.filter((x) => x.launchpad !== "pumpswap")) {
+    const c = priced.get(p.address);
+    if (!c?.length) continue;
+    pricedPools += 1;
+    const t0 = Date.parse(p.created_at) / 1000;
+    let vol = 0, value = 0;
+    for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
+    if (!vol) continue;
+    const later = c.filter(([t]) => t >= t0 + 900);
+    let peak = 0;
+    for (let i = 0; i + 1 < later.length; i++) if (later[i][1] >= 50) peak = Math.max(peak, Math.min(later[i][2], later[i + 1][2]));
+    items.push({ m: peak / (value / vol), w: weight(p) });
+  }
+  const page = cache.get("odds:strict")?.lottery?.[0];
+  add("lottery: with prices, new launches (pools)", page?.priced, pricedPools, "");
+  add("lottery: measured (traded in minutes 5–15)", page?.measured, items.length, "");
+  for (const x of [2, 10, 100, 1000]) {
+    const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
+    const r = page?.reached.find((y: { multiple: number }) => y.multiple === x);
+    add(`lottery ${x}×: tokens that got there`, r?.k, s.k, "");
+    add(`lottery ${x}×: 1 in N (weighted)`, r?.oneIn ?? null, s.k ? 100 / s.pct : null, "1in");
+    add(`lottery ${x}×: best case 1 in N (CI end)`, r?.oneInLow ?? null, s.high ? 100 / s.high : null, "1in");
+  }
+  add("lottery: effective n of the weights", page?.nEff, share(items.map((i) => ({ hit: false, w: i.w }))).nEff, "n");
+  /* the default page shows the same lottery (it does not depend on the definition) */
+  add("lottery: default page equals strict page (10× 1 in N)", cache.get("odds:default")?.lottery?.[0]?.reached?.[1]?.oneIn ?? null, page?.reached?.[1]?.oneIn ?? null, "1in");
+}
+
+/* ---------- launch traits, written again ----------
+ * daily capture only, Token Info read (status 200), at least 24 h old when read; outcome: ever alive by the definition.
+ * pump.fun unweighted; all launches (no PumpSwap) weighted by launches. */
+{
+  const bands: Array<[string, string, (p: (typeof pools)[number]) => boolean]> = [
+    ["top10", "Under 30%", (p) => p.top10_pct !== null && Number(p.top10_pct) < 30],
+    ["top10", "30–60%", (p) => p.top10_pct !== null && Number(p.top10_pct) >= 30 && Number(p.top10_pct) <= 60],
+    ["top10", "Over 60%", (p) => p.top10_pct !== null && Number(p.top10_pct) > 60],
+    ["dev", "0%", (p) => Number(p.has_developer) === 1 && p.dev_holding_pct !== null && Number(p.dev_holding_pct) === 0],
+    ["dev", "0–5%", (p) => p.dev_holding_pct !== null && Number(p.dev_holding_pct) > 0 && Number(p.dev_holding_pct) <= 5],
+    ["dev", "Over 5%", (p) => p.dev_holding_pct !== null && Number(p.dev_holding_pct) > 5],
+    ["gt", "Under 40", (p) => p.gt_score !== null && Number(p.gt_score) < 40],
+    ["gt", "40–70", (p) => p.gt_score !== null && Number(p.gt_score) >= 40 && Number(p.gt_score) < 70],
+    ["gt", "70 or higher", (p) => p.gt_score !== null && Number(p.gt_score) >= 70],
+  ];
+  for (const def of ["strict", "default"] as Def[]) {
+    const odds = cache.get(`odds:${def}`);
+    for (const [label, key, filter, weighted] of [["pump.fun", "traits", (lp: string) => lp === "pump-fun", false], ["all launches", "traitsLaunches", (lp: string) => lp !== "pumpswap", true]] as const) {
+      const base = measured.filter((p) => filter(p.launchpad) && p.capture_kind === "daily" && Number(p.info_status) === 200 && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 86_400_000);
+      const ever = new Map(base.map((p) => [p.address, life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever]));
+      const shareOf = (g: typeof base) => share(g.map((p) => ({ hit: !!ever.get(p.address), w: weighted ? weight(p) : 1 })));
+      const page = odds?.[key];
+      add(`${def}: traits ${label}, average ever alive (%)`, page?.overall?.pct, shareOf(base).pct, "%");
+      add(`${def}: traits ${label}, n`, page?.eligible, base.length, "");
+      for (const [trait, band, test] of bands) {
+        const g = base.filter(test);
+        const b = page?.traits?.find((t: { id: string }) => t.id === trait)?.bands?.find((x: { label: string }) => x.label === band);
+        add(`${def}: traits ${label}, ${trait} ${band} (%)`, g.length ? b?.pct : null, g.length ? shareOf(g).pct : null, "%");
+        add(`${def}: traits ${label}, ${trait} ${band} (n)`, b?.n, g.length, "");
+      }
+    }
+  }
+}
+
+const fmt = (v: number | null, unit: string) => (v === null || !Number.isFinite(v) ? "–" : unit === "%" ? `${v.toFixed(2)}%` : unit === "×" ? `${v.toFixed(2)}×` : unit === "h" ? `${v.toFixed(2)} h` : unit === "1in" ? `1 in ${v.toFixed(1)}` : unit === "n" ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 console.log("| Number | Page | Independent | Difference |\n|---|---:|---:|---:|");
 let bad = 0;
 for (const [label, page, mine, unit] of rows) {
   const diff = page === null || mine === null ? null : mine - page;
-  const off = diff !== null && Math.abs(diff) > (unit === "%" ? 0.01 : unit === "h" ? 0.01 : unit === "×" ? 0.01 : 0.5);
-  if (off) bad += 1;
-  console.log(`| ${label} | ${fmt(page, unit)} | ${fmt(mine, unit)} | ${diff === null ? "–" : `${off ? "**" : ""}${unit === "" ? Math.round(diff) : diff.toFixed(3)}${off ? "**" : ""}`} |`);
+  /* "1 in N" and effective n: relative tolerance 0.1 % (N runs into the hundreds) */
+  const off = diff !== null && Math.abs(diff) > (unit === "1in" || unit === "n" ? Math.abs(page!) * 0.001 : unit === "%" ? 0.01 : unit === "h" ? 0.01 : unit === "×" ? 0.01 : 0.5);
+  /* both empty ("–" on the page and here) is a match too */
+  const missing = diff === null && (page === null) !== (mine === null) && !label.includes("(info)");
+  if (off || missing) bad += 1;
+  console.log(`| ${label} | ${fmt(page, unit)} | ${fmt(mine, unit)} | ${missing ? "**one side empty**" : diff === null ? "–" : `${off ? "**" : ""}${unit === "" ? Math.round(diff) : diff.toFixed(3)}${off ? "**" : ""}`} |`);
 }
-console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (tolerance 0.01 for %, h and ×; 0.5 for counts)`);
+console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)`);
 
 /* ---------- check by hand: 15 tokens ---------- */
 const args = process.argv.slice(2);

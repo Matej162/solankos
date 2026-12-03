@@ -68,7 +68,7 @@ async function cachedInsights() {
     const surv = await db.get<{ payload: string }>("SELECT payload FROM workspace_cache WHERE key = ?", [`survival:${def}`]);
     if (!row || !surv) { problems.push(`workspace_cache has no overview/survival for ${def}: run scripts/pulse/cache.ts`); continue; }
     const o = JSON.parse(row.payload) as { computedAt: string; insights: Array<{ id: string; highlight: string; note: string; link: string }> };
-    const s = JSON.parse(surv.payload) as { neverAlive: Array<{ launchpad: string; pct: number; pools: number }>; killZone: { all: { conditional24h: Array<{ x: number; times: number }> } } };
+    const s = JSON.parse(surv.payload) as { neverAlive: Array<{ launchpad: string; pct: number; pools: number }>; killZone: { all: { conditional24h: Array<{ x: number; p24GivenX: number }> } } };
     for (const i of o.insights) {
       checked += 1;
       if (!/n=\d/.test(i.note) && !/of \d[\d,]* sampled/.test(i.note)) problems.push(`insight ${i.id} (${def}) has no sample size in its note`);
@@ -79,7 +79,7 @@ async function cachedInsights() {
       }
       if (i.id === "first-hour") {
         const c = s.killZone.all.conditional24h.find((x) => x.x === 1);
-        if (!c || i.highlight !== `${c.times.toFixed(1)}×`) problems.push(`insight first-hour (${def}) ${i.highlight} does not match the survival data (${c?.times})`);
+        if (!c || i.highlight !== `${(c.p24GivenX * 100).toFixed(1)}%`) problems.push(`insight first-hour (${def}) ${i.highlight} does not match the survival data (${c?.p24GivenX})`);
       }
     }
     const ageH = (Date.now() - Date.parse(o.computedAt)) / 3_600_000;

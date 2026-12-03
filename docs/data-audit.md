@@ -39,7 +39,7 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 |---|---|---|---|
 | Ever alive, Alive 1 h/24 h/7 d | Lansiranja, utežena | Ever alive 2,86 % (strict) / 10,39 % (default); KM 1 h 2,44 % / 6,78 %; 24 h 0,44 % / 1,35 %; n = 2.466 lansiranj | 7 d: premalo opazovanih (prikazano »–«) |
 | Median lifetime | KM mediana med kdaj živimi, utežena | 5,1 h (strict, 85 kdaj živih, 69 smrti) / 1,9 h (default, 352 / 312) | Stara številka (1,4 h) je bila mediana samo med umrlimi z vključenim PumpSwapom |
-| First-hour multiplier | P(živ 24 h \| živ 1 h) ÷ P(živ 24 h) | Po definiciji je to 1/S(1 h): 41,0× (strict), 14,7× (default) | Matematično sledi iz S(1 h); ni neodvisno odkritje |
+| Alive 1 h → alive 24 h (naslov) | P(živ 24 h \| živ 1 h) = S(24 h) / S(1 h), uteženo | 18,1 % (strict) / 19,9 % (default); tabela za 1, 3, 6, 12 h | Množitelj (÷ P(živ 24 h)) je po definiciji 1/S(1 h): 41,0× / 14,7×; zato je samo še siv stolpec »vs launch«, ne naslov |
 | Krivulje po launchpadih | KM na launchpad (utežen po dnevih) | – | PumpSwap: ura od diplome |
 | Kill zone | Čas smrti kdaj živih, utežen delež na koš | Koši pod mejo merjenja so šrafirani (»below floor«), delno pod mejo zbledeli | Strict: < 5 min in 5–15 min sta pod mejo |
 | Token life funnel | Na launchpad | Deleži uteženi po dnevih, n neutežen | Diploma ni stopnja |
@@ -47,16 +47,16 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 ### Odds
 | Plošča | Formula, n | Omejitve |
 |---|---|---|
-| Lottery odds (All launches) | Osnova: VWAP minut 5–15; vrh: cena, ki drži dve zaporedni minuti s trgovanjem (prva ≥ 50 $). Utežen delež, interval na efektivnem n. Merjenih 225 | Cene shranjujemo od 2. 12.; malo merjenih |
-| Ladder po launchpadih | Neuteženo znotraj launchpada; PumpSwap označen »after graduation« | – |
+| Lottery odds (kartice 2×–1000× in vrstica »All launches«, ista množica) | Lansiranja brez PumpSwapa, utežena po lansiranjih. Osnova: VWAP minut 5–15; vrh: cena, ki drži dve zaporedni minuti s trgovanjem (prva ≥ 50 $). »1 in N« = 1 / utežen delež; 95 % Wilson na Kishevem efektivnem n = (Σw)²/Σw² = 128,6 od 225 merjenih. 2×: 1 in 23 (11 tokenov, CI 11–51); 10×: 1 in 949 (1 token, CI 32–28.762); 100× in 1000×: nihče (najbolje 1 in 35) | Cene shranjujemo od 2. 12.; malo merjenih; edini 10× je letsbonk.fun token z majhno utežjo, zato je N tako velik in interval tako širok |
+| Ladder po launchpadih | Neuteženo znotraj launchpada; PumpSwap zadnji, ločen, »after graduation«, ni v »All« | – |
 | What goes with survival | **Privzeto pump.fun** (n = 241, ever alive 1,7 % strict); pod tem vsi launchpadi brez PumpSwapa, uteženo (n = 444) | Lastnosti so z dneva zajema; povezava ni vzrok |
-| Launch hour | pump.fun; vsi brez PumpSwapa (pooled) | χ² na neuteženih štetjih |
+| Launch hour | Samo pump.fun (zavihek z mešanico launchpadov odstranjen: mešanica se po urah spreminja in sama ustvari razliko) | χ² na neuteženih štetjih |
 
 ### Launchpads
 | Plošča | Formula, n | Omejitve |
 |---|---|---|
-| League table | Na launchpad: vzorec, indeksirana lansiranja na dan (povprečje dnevnih zajemov), ever alive, KM 24 h, median lifetime, diploma. Vsota indeksiranih: 42.280/dan. PumpSwap zadnji, »after graduation, not ranked« | Diploma samo pri tokenih, ki smo jih prebrali pri ≥ 24 h |
-| Graduation theater | Likvidnost novega poola ob zadnjem branju | Ni zgodovine likvidnosti |
+| League table | Na launchpad: vzorec, indeksirana lansiranja na dan (povprečje dnevnih zajemov), ever alive, KM 24 h, median lifetime, diploma. Vsota indeksiranih: 42.280/dan. PumpSwap zadnji, »after graduation, not ranked« | Stolpec »Graduated · read ≥ 24 h†«: utežen delež med tokeni, katerih status smo prebrali pri ≥ 24 h (Meteora DBC 89 %, 214/240) |
+| Graduation theater | Likvidnost novega poola ob zadnjem branju; tabela »Graduated · all sampled‡« šteje vse vzorčene ne glede na starost, neuteženo (Meteora DBC 301/340) | Ni zgodovine likvidnosti; † in ‡ merita različni skupini, opomba pod tabelo to pove |
 | pump.fun → PumpSwap | P(diploma \| pump.fun) × S po diplomi | – |
 
 ### Highlights
@@ -69,7 +69,7 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 ### SOL ETF
 | Plošča | Formula, n | Omejitve |
 |---|---|---|
-| Net flow, assets, by fund | SoSoValue `/openapi/v1/etfs/summary-history`, `/etfs/{ticker}/history` | Brezplačni načrt: 30 dni; dan, ko imajo vsi skladi 0, je »not published« |
+| Net flow, assets, by fund | SoSoValue `/openapi/v1/etfs/summary-history`, `/etfs/{ticker}/history` | Brezplačni načrt: 30 dni; dan, ko imajo vsi skladi točno 0, je vrzel z besedilom »all 9 funds reported 0 (shown as a gap)«; kopija prejšnjega dne je »not published« |
 | Daily memecoin launches | Ista okna kot Overview; povprečje dnevnih zajemov 42.280 | Obnovljeni dnevi podcenijo |
 
 **Manjkajoči dnevi** (preverjeno v surovem odgovoru `out/sosovalue/*.json` z dne 1. 12. in v bazi po zajemu 2. 12.):
@@ -85,7 +85,14 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 | 26. 11. | čet | vrstice ni: zahvalni dan, borza zaprta |
 
 Nobene vrstice ne izgubimo. Ali je 0 pri vseh skladih res nič pritoka ali neobjavljen dan, iz podatkov ni mogoče
-ugotoviti; aplikacija ga prikaže kot »not published« in ne kot 0.
+ugotoviti; aplikacija ga prikaže kot vrzel z besedilom »all 9 funds reported 0 (shown as a gap)«, nikoli kot stolpec 0
+in ne več kot »not published« (tega ne vemo).
+
+### News
+Pravilo (potrdil Matej 3. 12.): naslov ostane, če je v angleščini (brez turških in južnoslovanskih črk, brez
+predpone z velikimi črkami, kot je »VIJESTI:«; »BREAKING:« ostane), omenja Solano/SOL, spremljan memecoin (TRUMP
+samo kot ticker z velikimi črkami), pump.fun, PumpSwap, Raydium, Meteora, Jupiter ali memecoine, in ni promocija
+(presale, price prediction, »best … to buy«, »next 100x«). Koda: `keepNews` v `lib/server/market.ts`.
 
 ### Weekly report
 Okno: 7 zaprtih dni UTC pred dnem zadnjega dnevnega zajema (zdaj 25. 11.–1. 12.). Vse številke, tudi SOL in
@@ -106,14 +113,15 @@ sta okoli 55 %, ker je bila cena pred letom skoraj na vrhu. Stavek zdaj navaja t
 napisani znova s preprostimi zankami (predpone vsot, binarno iskanje) neposredno iz tabel `pools`, `lifetime_fetch`
 in `ohlcv_minutes`, nato primerjani s tem, kar kaže stran.
 
-Izpis 3. 12. 2026:
+Izpis 3. 12. 2026 (od tega krog 2: loterija, kartice in vrstica »All launches«, ter povprečja lastnosti po skupinah, pump.fun neuteženo in vsi brez PumpSwapa uteženo; obe definiciji):
 
 | Number | Page | Independent | Difference |
 |---|---:|---:|---:|
 | strict: ever alive, new launches, weighted (%) | 2.86% | 2.86% | -0.000 |
 | strict: alive at 1 h (KM, %) | 2.44% | 2.44% | -0.000 |
 | strict: alive at 24 h (KM, %) | 0.44% | 0.44% | -0.000 |
-| strict: first-hour multiplier (×) | 41.00× | 41.00× | 0.000 |
+| strict: alive at 24 h if alive at 1 h (%, Survival headline) | 18.10% | 18.10% | -0.000 |
+| strict: (small column) vs launch (×) | 41.00× | 41.00× | 0.000 |
 | strict: median lifetime, ever alive (KM, h) | 5.14 h | 5.14 h | 0.000 |
 | strict: (info) plain median among dead only (h) | – | 1.40 h | – |
 | strict: deaths observed, new launches | 69 | 69 | 0 |
@@ -125,7 +133,8 @@ Izpis 3. 12. 2026:
 | default: ever alive, new launches, weighted (%) | 10.39% | 10.39% | -0.000 |
 | default: alive at 1 h (KM, %) | 6.78% | 6.78% | 0.000 |
 | default: alive at 24 h (KM, %) | 1.35% | 1.35% | 0.000 |
-| default: first-hour multiplier (×) | 14.74× | 14.74× | -0.000 |
+| default: alive at 24 h if alive at 1 h (%, Survival headline) | 19.91% | 19.91% | 0.000 |
+| default: (small column) vs launch (×) | 14.74× | 14.74× | -0.000 |
 | default: median lifetime, ever alive (KM, h) | 1.95 h | 1.95 h | 0.000 |
 | default: (info) plain median among dead only (h) | – | 0.81 h | – |
 | default: deaths observed, new launches | 312 | 312 | 0 |
@@ -137,8 +146,104 @@ Izpis 3. 12. 2026:
 | launches indexed, latest daily capture (Overview) | 41,180 | 41,180 | 0 |
 | launches indexed / day, mean of daily captures (League sum) | 42,280 | 42,280 | 0 |
 | launches indexed / day, mean (SOL ETF page) | 42,280 | 42,280 | 0 |
+| lottery: with prices, new launches (pools) | 749 | 749 | 0 |
+| lottery: measured (traded in minutes 5–15) | 225 | 225 | 0 |
+| lottery 2×: tokens that got there | 11 | 11 | 0 |
+| lottery 2×: 1 in N (weighted) | 1 in 22.8 | 1 in 22.8 | 0.000 |
+| lottery 2×: best case 1 in N (CI end) | 1 in 10.6 | 1 in 10.6 | 0.000 |
+| lottery 10×: tokens that got there | 1 | 1 | 0 |
+| lottery 10×: 1 in N (weighted) | 1 in 949.0 | 1 in 949.0 | 0.000 |
+| lottery 10×: best case 1 in N (CI end) | 1 in 32.2 | 1 in 32.2 | 0.000 |
+| lottery 100×: tokens that got there | 0 | 0 | 0 |
+| lottery 100×: 1 in N (weighted) | – | – | – |
+| lottery 100×: best case 1 in N (CI end) | 1 in 34.5 | 1 in 34.5 | 0.000 |
+| lottery 1000×: tokens that got there | 0 | 0 | 0 |
+| lottery 1000×: 1 in N (weighted) | – | – | – |
+| lottery 1000×: best case 1 in N (CI end) | 1 in 34.5 | 1 in 34.5 | 0.000 |
+| lottery: effective n of the weights | 128.6 | 128.6 | 0.000 |
+| lottery: default page equals strict page (10× 1 in N) | 1 in 949.0 | 1 in 949.0 | 0.000 |
+| strict: traits pump.fun, average ever alive (%) | 1.66% | 1.66% | 0.000 |
+| strict: traits pump.fun, n | 241 | 241 | 0 |
+| strict: traits pump.fun, top10 Under 30% (%) | – | – | – |
+| strict: traits pump.fun, top10 Under 30% (n) | 0 | 0 | 0 |
+| strict: traits pump.fun, top10 30–60% (%) | – | – | – |
+| strict: traits pump.fun, top10 30–60% (n) | 0 | 0 | 0 |
+| strict: traits pump.fun, top10 Over 60% (%) | 1.77% | 1.77% | 0.000 |
+| strict: traits pump.fun, top10 Over 60% (n) | 226 | 226 | 0 |
+| strict: traits pump.fun, dev 0% (%) | 2.52% | 2.52% | 0.000 |
+| strict: traits pump.fun, dev 0% (n) | 159 | 159 | 0 |
+| strict: traits pump.fun, dev 0–5% (%) | 0.00% | 0.00% | 0.000 |
+| strict: traits pump.fun, dev 0–5% (n) | 44 | 44 | 0 |
+| strict: traits pump.fun, dev Over 5% (%) | 0.00% | 0.00% | 0.000 |
+| strict: traits pump.fun, dev Over 5% (n) | 6 | 6 | 0 |
+| strict: traits pump.fun, gt Under 40 (%) | 0.47% | 0.47% | 0.000 |
+| strict: traits pump.fun, gt Under 40 (n) | 214 | 214 | 0 |
+| strict: traits pump.fun, gt 40–70 (%) | 11.11% | 11.11% | 0.000 |
+| strict: traits pump.fun, gt 40–70 (n) | 27 | 27 | 0 |
+| strict: traits pump.fun, gt 70 or higher (%) | – | – | – |
+| strict: traits pump.fun, gt 70 or higher (n) | 0 | 0 | 0 |
+| strict: traits all launches, average ever alive (%) | 1.80% | 1.80% | 0.000 |
+| strict: traits all launches, n | 444 | 444 | 0 |
+| strict: traits all launches, top10 Under 30% (%) | – | – | – |
+| strict: traits all launches, top10 Under 30% (n) | 0 | 0 | 0 |
+| strict: traits all launches, top10 30–60% (%) | 0.00% | 0.00% | 0.000 |
+| strict: traits all launches, top10 30–60% (n) | 1 | 1 | 0 |
+| strict: traits all launches, top10 Over 60% (%) | 1.92% | 1.92% | 0.000 |
+| strict: traits all launches, top10 Over 60% (n) | 424 | 424 | 0 |
+| strict: traits all launches, dev 0% (%) | 2.54% | 2.54% | 0.000 |
+| strict: traits all launches, dev 0% (n) | 298 | 298 | 0 |
+| strict: traits all launches, dev 0–5% (%) | 0.00% | 0.00% | 0.000 |
+| strict: traits all launches, dev 0–5% (n) | 55 | 55 | 0 |
+| strict: traits all launches, dev Over 5% (%) | 3.14% | 3.14% | 0.000 |
+| strict: traits all launches, dev Over 5% (n) | 41 | 41 | 0 |
+| strict: traits all launches, gt Under 40 (%) | 0.53% | 0.53% | 0.000 |
+| strict: traits all launches, gt Under 40 (n) | 313 | 313 | 0 |
+| strict: traits all launches, gt 40–70 (%) | 10.65% | 10.65% | 0.000 |
+| strict: traits all launches, gt 40–70 (n) | 131 | 131 | 0 |
+| strict: traits all launches, gt 70 or higher (%) | – | – | – |
+| strict: traits all launches, gt 70 or higher (n) | 0 | 0 | 0 |
+| default: traits pump.fun, average ever alive (%) | 7.05% | 7.05% | 0.000 |
+| default: traits pump.fun, n | 241 | 241 | 0 |
+| default: traits pump.fun, top10 Under 30% (%) | – | – | – |
+| default: traits pump.fun, top10 Under 30% (n) | 0 | 0 | 0 |
+| default: traits pump.fun, top10 30–60% (%) | – | – | – |
+| default: traits pump.fun, top10 30–60% (n) | 0 | 0 | 0 |
+| default: traits pump.fun, top10 Over 60% (%) | 7.52% | 7.52% | 0.000 |
+| default: traits pump.fun, top10 Over 60% (n) | 226 | 226 | 0 |
+| default: traits pump.fun, dev 0% (%) | 8.81% | 8.81% | 0.000 |
+| default: traits pump.fun, dev 0% (n) | 159 | 159 | 0 |
+| default: traits pump.fun, dev 0–5% (%) | 4.55% | 4.55% | 0.000 |
+| default: traits pump.fun, dev 0–5% (n) | 44 | 44 | 0 |
+| default: traits pump.fun, dev Over 5% (%) | 16.67% | 16.67% | 0.000 |
+| default: traits pump.fun, dev Over 5% (n) | 6 | 6 | 0 |
+| default: traits pump.fun, gt Under 40 (%) | 4.67% | 4.67% | 0.000 |
+| default: traits pump.fun, gt Under 40 (n) | 214 | 214 | 0 |
+| default: traits pump.fun, gt 40–70 (%) | 25.93% | 25.93% | 0.000 |
+| default: traits pump.fun, gt 40–70 (n) | 27 | 27 | 0 |
+| default: traits pump.fun, gt 70 or higher (%) | – | – | – |
+| default: traits pump.fun, gt 70 or higher (n) | 0 | 0 | 0 |
+| default: traits all launches, average ever alive (%) | 7.88% | 7.88% | 0.000 |
+| default: traits all launches, n | 444 | 444 | 0 |
+| default: traits all launches, top10 Under 30% (%) | – | – | – |
+| default: traits all launches, top10 Under 30% (n) | 0 | 0 | 0 |
+| default: traits all launches, top10 30–60% (%) | 0.00% | 0.00% | 0.000 |
+| default: traits all launches, top10 30–60% (n) | 1 | 1 | 0 |
+| default: traits all launches, top10 Over 60% (%) | 8.39% | 8.39% | 0.000 |
+| default: traits all launches, top10 Over 60% (n) | 424 | 424 | 0 |
+| default: traits all launches, dev 0% (%) | 9.22% | 9.22% | 0.000 |
+| default: traits all launches, dev 0% (n) | 298 | 298 | 0 |
+| default: traits all launches, dev 0–5% (%) | 5.55% | 5.55% | -0.000 |
+| default: traits all launches, dev 0–5% (n) | 55 | 55 | 0 |
+| default: traits all launches, dev Over 5% (%) | 20.48% | 20.48% | 0.000 |
+| default: traits all launches, dev Over 5% (n) | 41 | 41 | 0 |
+| default: traits all launches, gt Under 40 (%) | 5.10% | 5.10% | 0.000 |
+| default: traits all launches, gt Under 40 (n) | 313 | 313 | 0 |
+| default: traits all launches, gt 40–70 (%) | 27.27% | 27.27% | 0.000 |
+| default: traits all launches, gt 40–70 (n) | 131 | 131 | 0 |
+| default: traits all launches, gt 70 or higher (%) | – | – | – |
+| default: traits all launches, gt 70 or higher (n) | 0 | 0 | 0 |
 
-all compared numbers match (tolerance 0.01 for %, h and ×; 0.5 for counts)
+all compared numbers match (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)
 
 ## Preveri sam (15 tokenov)
 

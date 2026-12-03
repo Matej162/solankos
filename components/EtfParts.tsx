@@ -5,7 +5,9 @@ const usd = (v: number) => `${v < 0 ? "−" : "+"}$${Math.abs(v) >= 1e6 ? `${(Ma
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Daily net flows: green in, red out; a day SoSoValue did not publish is a hatched gap, never a zero bar. */
-export function FlowBars({ days }: { days: Array<{ date: string; value: number | null; reason?: string }> }) {
+export function FlowBars({ days, funds }: { days: Array<{ date: string; value: number | null; reason?: string }>; funds: number }) {
+  /* every fund reported exactly 0: we cannot tell a real zero from an unpublished day, so it is a gap (3 December 2026) */
+  const gap = (reason?: string) => (reason === "all_zero" ? `all ${funds} funds reported 0 (shown as a gap)` : `not published${reason === "duplicate" ? " (copy of the previous day)" : ""}`);
   const max = Math.max(1, ...days.map((d) => Math.abs(d.value ?? 0)));
   const H = 90;
   return (
@@ -13,7 +15,7 @@ export function FlowBars({ days }: { days: Array<{ date: string; value: number |
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`, gap: 2, height: H * 2, position: "relative" }} role="img" aria-label="Daily net flows of US spot SOL ETFs">
         <div style={{ position: "absolute", left: 0, right: 0, top: H, borderTop: "1px solid var(--line)" }} />
         {days.map((d) => (
-          <Tooltip key={d.date} text={<>{day(d.date)}: {d.value === null ? `not published${d.reason === "all_zero" ? " (every fund reported 0)" : d.reason === "duplicate" ? " (copy of the previous day)" : ""}` : usd(d.value)}</>}>
+          <Tooltip key={d.date} text={<>{day(d.date)}: {d.value === null ? gap(d.reason) : usd(d.value)}</>}>
             <div tabIndex={0} style={{ position: "relative", width: "100%", height: H * 2 }}>
               {d.value === null ? (
                 <div style={{ position: "absolute", left: 0, right: 0, top: H - 10, height: 20, borderRadius: 3, background: "repeating-linear-gradient(45deg, var(--chip) 0 3px, transparent 3px 6px)", border: "1px dashed var(--line)" }} />
@@ -28,7 +30,7 @@ export function FlowBars({ days }: { days: Array<{ date: string; value: number |
       <div style={{ display: "flex", gap: 14, fontSize: 12, color: "var(--text2)", flexWrap: "wrap" }}>
         <span><span style={{ display: "inline-block", width: 10, height: 10, background: "var(--up)", borderRadius: 2, marginRight: 6 }} />Net inflow</span>
         <span><span style={{ display: "inline-block", width: 10, height: 10, background: "var(--down)", borderRadius: 2, marginRight: 6 }} />Net outflow</span>
-        <span><span style={{ display: "inline-block", width: 10, height: 10, background: "repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px)", borderRadius: 2, marginRight: 6 }} />Not published (a gap, never zero)</span>
+        <span><span style={{ display: "inline-block", width: 10, height: 10, background: "repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px)", borderRadius: 2, marginRight: 6 }} />Gap: all funds reported 0, or not published (never drawn as zero)</span>
       </div>
     </div>
   );

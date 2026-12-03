@@ -268,13 +268,15 @@ export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = L
   }
   /* Several launchpads: weighted by launches (weights.ts), interval on the effective sample size; one launchpad: plain. */
   const weighted = launchpads.length > 1;
+  const nEff = weightedShare(multiples.map((r) => ({ x: false, w: weighted ? r.w : 1 }))).nEff;
   return {
-    launchpads, weighted, pools: group.length, priced: priced.length, noBaseline, measured: multiples.length, baselineFromMin, baselineToMin,
+    launchpads, weighted, nEff, pools: group.length, priced: priced.length, noBaseline, measured: multiples.length, baselineFromMin, baselineToMin,
     reached: LOTTERY.multiples.map((x) => {
       const share = weightedShare(multiples.map((r) => ({ x: r.m >= x, w: weighted ? r.w : 1 })));
       const k = share.k;
       /* "1 in N": N = 1/p; the interval is the inverse of the share's interval. */
-      return { multiple: x, k, n: multiples.length, oneIn: k ? 100 / share.pct : null, oneInLow: share.high ? 100 / share.high : null, oneInHigh: share.low ? 100 / share.low : null };
+      /* a lower bound below 1e-9 % is 0 (floating point): the upper end of "1 in N" is then open (∞) */
+      return { multiple: x, k, n: multiples.length, pct: share.pct, oneIn: k ? 100 / share.pct : null, oneInLow: share.high ? 100 / share.high : null, oneInHigh: share.low > 1e-9 ? 100 / share.low : null };
     }),
   };
 }

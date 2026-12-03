@@ -33,6 +33,21 @@ type NewsItem = { title: string; url: string; source_name?: string; author?: str
 type InsightItem = { title: string; description?: string; posted_at: string; related_coin_ids?: string[] };
 const listOf = <T,>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : ((r as { data?: T[] })?.data ?? []));
 
+/**
+ * News rule (approved by Matej, 3 December 2026). A title is kept when it
+ *   1 is in English: no Turkish or South Slavic letters, no leading all-caps label such as "VIJESTI:" (common English
+ *     labels like "BREAKING:" stay);
+ *   2 is about Solana or what Pulse follows: Solana/SOL, a followed memecoin (TRUMP only as the all-caps ticker, so
+ *     political Trump stories go), pump.fun, PumpSwap, Raydium, Meteora, Jupiter or memecoins;
+ *   3 is not a promotion: presale, price prediction, "best … to buy", "next 100x".
+ */
+const FOREIGN = /[ğışçöüćčđžĞİŞÇÖÜĆČĐŽ]/;
+const FOREIGN_LABEL = /^(?!BREAKING|JUST IN|UPDATE|EXCLUSIVE|WATCH|LIVE)[A-ZČŠŽĆĐ ]{3,}:/;
+const TOPIC = /\bsolana\b|\bbonk\b|dogwifhat|\bpudgy\b|\bpengu\b|fartcoin|pump\.?fun|pumpswap|raydium|meteora|\bjupiter\b|meme ?coins?/i;
+const TOPIC_CASED = /\bSOL\b|\bWIF\b|\bTRUMP\b/;
+const PROMO = /presale|pre-sale|price prediction|\bbest\b.{0,40}\bto buy\b|next 100x/i;
+export const keepNews = (title: string) => !FOREIGN.test(title) && !FOREIGN_LABEL.test(title) && (TOPIC.test(title) || TOPIC_CASED.test(title)) && !PROMO.test(title);
+
 /** Solana news and insights, plus the few news items CoinGecko has for the largest Solana memecoins. */
 export async function solanaNews() {
   const MEMES = ["bonk", "dogwifcoin", "pudgy-penguins", "official-trump", "fartcoin"];
@@ -44,6 +59,7 @@ export async function solanaNews() {
   const seen = new Set<string>();
   const news = [...listOf<NewsItem>(sol).map((n) => ({ ...n, topic: "solana" as const })), ...memes.flatMap((m, i) => listOf<NewsItem>(m).map((n) => ({ ...n, topic: MEMES[i] })))]
     .filter((n) => (seen.has(n.url) ? false : (seen.add(n.url), true)))
+    .filter((n) => keepNews(n.title ?? ""))
     .sort((a, b) => Date.parse(b.posted_at) - Date.parse(a.posted_at));
   return { news, insights: listOf<InsightItem>(insights).sort((a, b) => Date.parse(b.posted_at) - Date.parse(a.posted_at)) };
 }

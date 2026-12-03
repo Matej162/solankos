@@ -18,7 +18,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ overflowX: "auto" }}>
         <table className="table" style={{ fontSize: 13 }}>
-          <thead><tr><th>Launchpad</th><th>Sampled</th><th>Indexed / day</th><th>Ever alive</th><th>Alive 24h</th><th>Median lifetime*</th><th>Graduated</th></tr></thead>
+          <thead><tr><th>Launchpad</th><th>Sampled</th><th>Indexed / day</th><th>Ever alive</th><th>Alive 24h</th><th>Median lifetime*</th><th>Graduated · read ≥ 24 h†</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.launchpad} onClick={() => setSel(r.launchpad)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(r.launchpad); }} style={{ background: r.launchpad === sel ? "var(--chip)" : undefined }} aria-selected={r.launchpad === sel}>
@@ -35,7 +35,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
           <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>Launches indexed / day</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>mean of the daily captures, PumpSwap not counted</td></tr></tfoot>
         </table>
       </div>
-      <span className="kpi-sub">* Median lifetime: among tokens that ever had a real market, the age by which half were dead (Kaplan–Meier, tokens still alive count as alive), the same measure as on Survival. Alive 24h: Kaplan–Meier, after the slash the tokens still observed. Shares weighted by launches per capture day. Graduated: among tokens whose status was read at 24 h or older. PumpSwap pools are graduated pump.fun tokens counted from graduation, so they are not compared with launchpads.</span>
+      <span className="kpi-sub">* Median lifetime: among tokens that ever had a real market, the age by which half were dead (Kaplan–Meier, tokens still alive count as alive), the same measure as on Survival. Alive 24h: Kaplan–Meier, after the slash the tokens still observed. Shares weighted by launches per capture day. † Graduated: weighted share among the sampled tokens whose graduation status was read at 24 h or older (k/n after it); the Graduation theater table below counts every sampled token, read at any age, unweighted, so its numbers differ. PumpSwap pools are graduated pump.fun tokens counted from graduation, so they are not compared with launchpads.</span>
       {curve && (
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
           <b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b>

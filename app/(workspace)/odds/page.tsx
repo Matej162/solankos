@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Odds" };
 export const revalidate = 600;
 
 type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
-type Lottery = { launchpads: string[]; weighted?: boolean; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
+type Lottery = { launchpads: string[]; weighted?: boolean; nEff?: number; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
 type Band = { label: string; k: number; n: number; pct: number; low: number; high: number };
 type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[] }> };
 type Odds = {
@@ -56,7 +56,9 @@ export default async function OddsPage() {
   const d = await cached<Odds>(`odds:${def}`);
   if (!d) return <div className="content"><h1 className="page-title">Odds</h1><p className="section-note">No computed data yet.</p></div>;
   const all = d.lottery[0];
-  const rows = d.lottery.filter((l) => l.launchpads.length === 1 && l.priced > 0);
+  /* launchpads first; PumpSwap (graduated pump.fun tokens) last, its own row, never part of "all" */
+  const rows = d.lottery.filter((l) => l.launchpads.length === 1 && l.priced > 0 && l.launchpads[0] !== "pumpswap");
+  const swap = d.lottery.find((l) => l.launchpads.length === 1 && l.launchpads[0] === "pumpswap" && l.priced > 0);
   const r10 = all.reached.find((r) => r.multiple === 10)!, r100 = all.reached.find((r) => r.multiple === 100)!;
   const pump = d.lottery.find((l) => l.launchpads[0] === "pump-fun" && l.launchpads.length === 1);
 
@@ -73,7 +75,7 @@ export default async function OddsPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head">
           <h2 className="section-title">Lottery odds</h2>
-          <span className="kicker">Sample · measured n={n(all.measured)} · from minutes 5–15 · 95% CI</span>
+          <span className="kicker">New launches, no PumpSwap · weighted by launches · measured n={n(all.measured)}{all.nEff ? `, effective n=${n(all.nEff)}` : ""} · 95% CI</span>
         </div>
         <div className="panel">
           <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
@@ -83,7 +85,7 @@ export default async function OddsPage() {
           </div>
           <div className="kpi-sub" style={{ padding: "8px 16px" }}>
             Measured on {n(all.measured)} sampled new tokens (every launchpad except PumpSwap, weighted by launches) that still traded 5–15 minutes after launch; {n(all.noBaseline)} of {n(all.priced)} with prices had no trade in that window
-            {pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""} and are left out. Prices recorded from 2 Dec 2026.
+            {pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""} and are left out. Each token counts for the launches indexed on its launchpad that day ÷ the tokens we sampled there. The 95% Wilson interval uses the effective sample size of the weights{all.nEff ? ` (${n(all.nEff)} of ${n(all.measured)})` : ""}, so it is wider than for an equal-weight sample. Prices recorded from 2 Dec 2026.
           </div>
         </div>
       </section>
@@ -91,16 +93,16 @@ export default async function OddsPage() {
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">Lottery ladder by launchpad</h2><span className="kicker">1 in N · 95% CI</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          {r10.k ? `1 in ${n(r10.oneIn!)} measured tokens reached 10× their price at minutes 5–15` : `None of ${n(r10.n)} measured tokens reached 10×`}
+          {r10.k ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : `None of ${n(r10.n)} measured new tokens reached 10×`}
           {r100.k ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}
         </p>
         <div style={{ overflowX: "auto" }}>
           <table className="table" style={{ fontSize: 13 }}>
             <thead><tr><th>Launchpad</th><th>Measured</th>{all.reached.map((r) => <th key={r.multiple}>{r.multiple.toLocaleString("en-US")}×</th>)}</tr></thead>
             <tbody>
-              {[all, ...rows].map((l) => (
-                <tr key={l.launchpads.join()} style={{ cursor: "default" }}>
-                  <td><b>{l.launchpads.length > 1 ? "All launches (weighted)" : l.launchpads[0] === "pumpswap" ? "PumpSwap (after graduation)" : launchpadName(l.launchpads[0])}</b></td>
+              {[all, ...rows, ...(swap ? [swap] : [])].map((l) => (
+                <tr key={l.launchpads.join()} style={{ cursor: "default", borderTop: l === swap ? "2px solid var(--line)" : undefined }}>
+                  <td><b>{l.launchpads.length > 1 ? "All launches (weighted)" : l.launchpads[0] === "pumpswap" ? "PumpSwap · after graduation" : launchpadName(l.launchpads[0])}</b>{l === swap && <div className="kpi-sub">graduated pump.fun tokens, not in “All”</div>}</td>
                   <td style={{ textAlign: "left" }}>{n(l.measured)} <span style={{ color: "var(--dim)", fontSize: 11 }}>of {n(l.priced)}</span></td>
                   {l.reached.map((r) => { const c = cell(r); return (<td key={r.multiple} style={{ textAlign: "center", background: shade(r) }}><div style={{ fontWeight: 600 }}>{c.main}</div><div className="mono" style={{ fontSize: 10.5, color: "var(--text2)" }}>{c.sub}</div></td>); })}
                 </tr>
@@ -108,7 +110,7 @@ export default async function OddsPage() {
             </tbody>
           </table>
         </div>
-        <span className="kpi-sub">Peak = the highest price that held for two consecutive traded minutes (a one-minute spike when a pool is drained does not count). “None of n” means no token in the sample got there; the true odds are at best the number shown. Fewer than 30 measured: read with care.</span>
+        <span className="kpi-sub">Peak = the highest price that held for two consecutive traded minutes (a one-minute spike when a pool is drained does not count). “None of n” means no token in the sample got there; the true odds are at best the number shown. Single-launchpad rows are unweighted. PumpSwap pools are tokens that already graduated, priced from their new pool: not launches, so not part of “All launches”. Fewer than 30 measured: read with care.</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -126,8 +128,9 @@ export default async function OddsPage() {
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="section-head"><h2 className="section-title">Launch hour</h2><span className="kicker">UTC · ever alive · {def}</span></div>
-        <LaunchHour data={d.launchHour} def={def} />
+        <div className="section-head"><h2 className="section-title">Launch hour</h2><span className="kicker">UTC · pump.fun · ever alive · {def}</span></div>
+        <LaunchHour data={d.launchHour.filter((h) => h.launchpads.length === 1)} def={def} />
+        <span className="kpi-sub">pump.fun alone: a mix of launchpads launches differently by hour, so a pooled chart would show the mix, not the hour.</span>
       </section>
       <footer className="kpi-sub">Odds come from our daily random sample of new pools and CoinGecko minute prices; see Method. Data by CoinGecko API.</footer>
     </div>

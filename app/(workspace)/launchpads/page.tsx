@@ -63,10 +63,11 @@ export default async function LaunchpadsPage() {
         <span className="kpi-sub">Liquidity of the pool each sampled graduate moved into, at its latest read (no liquidity history exists), log scale; tick = median; rows with at least one graduate. Curve liquidity before graduation is ignored.</span>
         {g && (
           <table className="table" style={{ fontSize: 12.5 }}>
-            <thead><tr><th>Launchpad</th><th>Graduated</th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({def})</th></tr></thead>
+            <thead><tr><th>Launchpad</th><th>Graduated · all sampled‡</th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({def})</th></tr></thead>
             <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td>{launchpadName(x.launchpad)}</td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
           </table>
         )}
+        {g && <span className="kpi-sub">‡ Every sampled token, whatever its age when its status was read, counted without weights. The League table&apos;s “Graduated” (†) uses only tokens read at 24 h or older and weights them by launches, so the two numbers measure different groups and are not a contradiction.</span>}
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>

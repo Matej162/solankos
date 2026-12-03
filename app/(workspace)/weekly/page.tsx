@@ -15,7 +15,7 @@ type Week = {
   from: string; to: string; sampled: number; daily: number; everAlive: Share; alive1h: Share; medianLifeHours: number | null; deaths: number;
   bestLaunchpad: (Share & { launchpad: string }) | null; lottery: { measured: number; reached: Array<{ multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null }> };
 };
-type Etf = { days: Array<{ date: string; total: { flow: { value: number | null } } }> };
+type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
 
 const d = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
@@ -51,15 +51,18 @@ export default async function WeeklyPage() {
   const etfWeek = (etf?.days ?? []).filter((x) => x.date >= c.from.slice(0, 10) && x.date < c.to.slice(0, 10));
   const etfPublished = etfWeek.filter((x) => x.total.flow.value !== null);
   const etfSum = etfPublished.reduce((s, x) => s + x.total.flow.value!, 0);
+  /* a day on which every fund reported exactly 0 is a gap; we do not know whether it was published (3 December 2026) */
+  const etfZero = etfWeek.filter((x) => x.total.flow.value === null && x.total.flow.reason === "all_zero").length;
+  const etfOther = etfWeek.filter((x) => x.total.flow.value === null).length - etfZero;
   const r10 = c.lottery.reached.find((x) => x.multiple === 10);
 
   const lines = {
     pulse: `${c.everAlive.pct.toFixed(1)}% of new Solana tokens ever had a real market (${def} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted); ${c.alive1h.pct.toFixed(1)}% were still alive 1 h after launch.${wow ? ` A week earlier: ${p.everAlive.pct.toFixed(1)}% and ${p.alive1h.pct.toFixed(1)}%.` : ""}`,
     death: c.medianLifeHours !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(c.medianLifeHours)} (median lifetime, ${c.deaths} deaths observed).` : null,
     best: c.bestLaunchpad ? `Best launchpad: ${launchpadName(c.bestLaunchpad.launchpad)}, ${c.bestLaunchpad.pct.toFixed(1)}% ever alive (n=${c.bestLaunchpad.n}).` : null,
-    odds: r10 && c.lottery.measured ? (r10.k ? `Odds: 1 in ${Math.round(r10.oneIn!)} tokens still trading 5–15 min after launch reached 10× (n=${c.lottery.measured}).` : `Odds: none of ${c.lottery.measured} tokens still trading 5–15 min after launch reached 10× (at best 1 in ${Math.round(r10.oneInLow!)}).`) : null,
+    odds: r10 && c.lottery.measured ? (r10.k ? `Odds: 1 in ${Math.round(r10.oneIn!)} new tokens still trading 5–15 min after launch reached 10× (${r10.k} of ${c.lottery.measured} measured, weighted by launches, PumpSwap not counted).` : `Odds: none of ${c.lottery.measured} new tokens still trading 5–15 min after launch reached 10× (at best 1 in ${Math.round(r10.oneInLow!)}, weighted by launches, PumpSwap not counted).`) : null,
     market: solNow && solThen ? `SOL ${signed(pctChange(solNow, solThen))} on the week to $${solNow.toFixed(2)} at the close of ${d(new Date(end - 86_400_000).toISOString())}${memeNow && memeThenPoint ? `; Solana memecoins ${signed(pctChange(memeNow, memeThenPoint.v))}${memeThenPoint.reconstructed ? " (top 50, reconstructed)" : ""}` : ""}${domNow !== null ? (domThen !== null ? `; meme dominance ${domThen.toFixed(1)}% → ${domNow.toFixed(1)}% of SOL` : `; meme dominance ${domNow.toFixed(1)}% of SOL`) : ""}.` : null,
-    etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} published days` : "no published flow day"}${etfWeek.length - etfPublished.length ? `, ${etfWeek.length - etfPublished.length} not published` : ""} (SoSoValue).` : null,
+    etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} days with flows` : "no day with flows"}${etfZero ? `; on ${etfZero} day${etfZero > 1 ? "s" : ""} all ${etf?.tickers.length ?? ""} funds reported 0 (shown as a gap)` : ""}${etfOther ? `; ${etfOther} not published` : ""} (SoSoValue).` : null,
   };
   const posts = [
     `Solana Pulse weekly, ${range}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
@@ -81,7 +84,7 @@ export default async function WeeklyPage() {
           <div className="kpi"><span className="kicker">Alive at 1 h</span><span className="kpi-value">{c.alive1h.pct.toFixed(1)}%</span><span className="kpi-sub">{wow ? `${signed(c.alive1h.pct - p.alive1h.pct)} pts w/w` : `n=${c.alive1h.n.toLocaleString("en-US")}`}</span></div>
           <div className="kpi"><span className="kicker">Median lifetime</span><span className="kpi-value">{c.medianLifeHours !== null ? hrs(c.medianLifeHours) : "–"}</span><span className="kpi-sub">ever-alive tokens, {c.deaths} deaths</span></div>
           <div className="kpi"><span className="kicker">SOL · week</span><span className={`kpi-value ${solNow && solThen && solNow >= solThen ? "up" : "down"}`}>{solNow && solThen ? signed(pctChange(solNow, solThen)) : "–"}</span><span className="kpi-sub">{solNow ? `$${solNow.toFixed(2)} at the week's end` : ""}</span></div>
-          <div className="kpi"><span className="kicker">SOL ETF · week</span><span className={`kpi-value ${etfSum >= 0 ? "up" : "down"}`}>{etfPublished.length ? usd(etfSum) : "–"}</span><span className="kpi-sub">{etfPublished.length} published of {etfWeek.length} days</span></div>
+          <div className="kpi"><span className="kicker">SOL ETF · week</span><span className={`kpi-value ${etfSum >= 0 ? "up" : "down"}`}>{etfPublished.length ? usd(etfSum) : "–"}</span><span className="kpi-sub">{etfPublished.length} of {etfWeek.length} days with flows{etfZero ? `, ${etfZero} all 0` : ""}</span></div>
         </div>
       </section>
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

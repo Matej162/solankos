@@ -11,16 +11,18 @@ export function LaunchHour({ data, def }: { data: HourData[]; def: string }) {
   const d = data[i];
   const total = d.hours.reduce((s, h) => s + h.k, 0) / Math.max(1, d.hours.reduce((s, h) => s + h.n, 0));
   const max = Math.max(...d.hours.map((h) => (h.n ? h.k / h.n : 0)), total, 0.01);
-  const who = d.launchpads.length > 1 ? "all launchpads except PumpSwap, pooled as sampled" : launchpadName(d.launchpads[0]);
+  const who = launchpadName(d.launchpads[0]);
   const significant = d.byHour.pValue < 0.05;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div className="seg range-seg" style={{ alignSelf: "flex-start" }}>
-        {data.map((x, j) => (<button key={j} data-on={j === i} onClick={() => setI(j)}>{x.launchpads.length > 1 ? "All launches (pooled)" : launchpadName(x.launchpads[0])}</button>))}
-      </div>
+      {data.length > 1 && (
+        <div className="seg range-seg" style={{ alignSelf: "flex-start" }}>
+          {data.map((x, j) => (<button key={j} data-on={j === i} onClick={() => setI(j)}>{launchpadName(x.launchpads[0])}</button>))}
+        </div>
+      )}
       <p className="section-note" style={{ margin: 0 }}>
         {significant
-          ? `For ${who}, the share ever alive differs by launch hour (χ² p=${d.byHour.pValue.toFixed(3)}, n=${d.pools.toLocaleString("en-US")})${d.launchpads.length > 1 ? ", but the pooled sample mixes launchpads differently by hour, which can create the difference by itself" : ""}.`
+          ? `For ${who}, the share ever alive differs by launch hour (χ² p=${d.byHour.pValue.toFixed(3)}, n=${d.pools.toLocaleString("en-US")}).`
           : `For ${who}, launch hour makes no significant difference to the chance of ever being alive (χ² p=${d.byHour.pValue.toFixed(2)}, n=${d.pools.toLocaleString("en-US")}, ${def}). The bars differ, but not more than chance would.`}
         {d.byHour.minExpected < 5 ? " Some hours have few tokens, so the test is approximate." : ""}
       </p>
