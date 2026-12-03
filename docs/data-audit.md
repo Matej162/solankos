@@ -47,7 +47,7 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 ### Odds
 | Plošča | Formula, n | Omejitve |
 |---|---|---|
-| Lottery odds (kartice 2×–1000× in vrstica »All launches«, ista množica) | Lansiranja brez PumpSwapa, utežena po lansiranjih. Osnova: VWAP minut 5–15; vrh: cena, ki drži dve zaporedni minuti s trgovanjem (prva ≥ 50 $). »1 in N« = 1 / utežen delež; 95 % Wilson na Kishevem efektivnem n = (Σw)²/Σw² = 128,6 od 225 merjenih. 2×: 1 in 23 (11 tokenov, CI 11–51); 10×: 1 in 949 (1 token, CI 32–28.762); 100× in 1000×: nihče (najbolje 1 in 35) | Cene shranjujemo od 2. 12.; malo merjenih; edini 10× je letsbonk.fun token z majhno utežjo, zato je N tako velik in interval tako širok |
+| Lottery odds (kartice 2×–1000× in vrstica »All launches«, ista množica) | Lansiranja brez PumpSwapa, utežena po lansiranjih. Osnova: VWAP minut 5–15; vrh: cena, ki drži dve zaporedni minuti s trgovanjem (prva ≥ 50 $). »1 in N« = 1 / utežen delež; 95 % Wilson na Kishevem efektivnem n = (Σw)²/Σw² = 128,6 od 225 merjenih. Točkovna ocena »1 in N« samo od 5 tokenov naprej; pri 1–4 tokenih »k token(s) of n measured« in »rarer than about 1 in {konec CI}«; pri 0 »none of n · at best 1 in X« (velja tudi za Weekly). Zdaj: 2×: 1 in 23 (11 tokenov, CI 11–51); 10×: »1 token of 225 measured«, »rarer than about 1 in 32«; 100× in 1000×: »none of 225«, »at best 1 in 34« | Cene shranjujemo od 2. 12.; malo merjenih; utežena ocena iz enega tokena (bila je 1 in 949) bi bila lažna natančnost |
 | Ladder po launchpadih | Neuteženo znotraj launchpada; PumpSwap zadnji, ločen, »after graduation«, ni v »All« | – |
 | What goes with survival | **Privzeto pump.fun** (n = 241, ever alive 1,7 % strict); pod tem vsi launchpadi brez PumpSwapa, uteženo (n = 444) | Lastnosti so z dneva zajema; povezava ni vzrok |
 | Launch hour | Samo pump.fun (zavihek z mešanico launchpadov odstranjen: mešanica se po urah spreminja in sama ustvari razliko) | χ² na neuteženih štetjih |
@@ -113,7 +113,7 @@ sta okoli 55 %, ker je bila cena pred letom skoraj na vrhu. Stavek zdaj navaja t
 napisani znova s preprostimi zankami (predpone vsot, binarno iskanje) neposredno iz tabel `pools`, `lifetime_fetch`
 in `ohlcv_minutes`, nato primerjani s tem, kar kaže stran.
 
-Izpis 3. 12. 2026 (od tega krog 2: loterija, kartice in vrstica »All launches«, ter povprečja lastnosti po skupinah, pump.fun neuteženo in vsi brez PumpSwapa uteženo; obe definiciji):
+Izpis 3. 12. 2026 (`npx tsx scripts/pulse/audit.ts --page http://localhost:3001`; krog 2: loterija, kartice, vrstica »All launches« in Weekly, povprečja lastnosti po skupinah; krog 3: besedilo loterije na živih straneh Odds in Weekly):
 
 | Number | Page | Independent | Difference |
 |---|---:|---:|---:|
@@ -160,6 +160,8 @@ Izpis 3. 12. 2026 (od tega krog 2: loterija, kartice in vrstica »All launches«
 | lottery 1000×: tokens that got there | 0 | 0 | 0 |
 | lottery 1000×: 1 in N (weighted) | – | – | – |
 | lottery 1000×: best case 1 in N (CI end) | 1 in 34.5 | 1 in 34.5 | 0.000 |
+| weekly lottery: measured | 74 | 74 | 0 |
+| weekly lottery 10×: tokens that got there | 1 | 1 | 0 |
 | lottery: effective n of the weights | 128.6 | 128.6 | 0.000 |
 | lottery: default page equals strict page (10× 1 in N) | 1 in 949.0 | 1 in 949.0 | 0.000 |
 | strict: traits pump.fun, average ever alive (%) | 1.66% | 1.66% | 0.000 |
@@ -244,6 +246,16 @@ Izpis 3. 12. 2026 (od tega krog 2: loterija, kartice in vrstica »All launches«
 | default: traits all launches, gt 70 or higher (n) | 0 | 0 | 0 |
 
 all compared numbers match (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)
+
+```
+Lottery wording (fewer than 5 tokens: no "1 in N"):
+  /odds 2×: point estimate: expect "1 in 23" → on the page
+  /odds 10×: 1 token(s), no point estimate: expect "1 token of 225 measured" + "rarer than about 1 in 32" → on the page
+  /odds 100×: none: expect "none of 225" + "at best 1 in 34" → on the page
+  /odds 1000×: none: expect "none of 225" + "at best 1 in 34" → on the page
+  /weekly weekly 10×: 1 token(s), no point estimate: expect "Odds: 1 token of 74 measured new tokens reached 10×" + "rarer than about 1 in 10" → on the page
+  the pages say exactly this
+```
 
 ## Preveri sam (15 tokenov)
 

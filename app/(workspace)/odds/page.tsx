@@ -6,6 +6,7 @@ import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
+import { LOTTERY_RULE, lotteryText } from "@/lib/core/odds";
 
 export const metadata: Metadata = { title: "Odds" };
 export const revalidate = 600;
@@ -21,7 +22,9 @@ type Odds = {
 };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
-const cell = (r: Reach) => (r.n === 0 ? { main: "–", sub: "no data" } : r.k ? { main: `1 in ${n(r.oneIn!)}`, sub: `${n(r.oneInLow!)}–${r.oneInHigh ? n(r.oneInHigh) : "∞"}` } : { main: `none of ${n(r.n)}`, sub: r.oneInLow ? `at best 1 in ${n(r.oneInLow)}` : "" });
+/* Weighted (All launches): lotteryText decides (no point estimate below minHitsForPoint tokens). One launchpad,
+ * unweighted: "1 in N" from any count, as before. */
+const cell = (r: Reach, weighted = false) => (weighted ? lotteryText(r) : r.n === 0 ? { kind: "empty", main: "–", sub: "no data" } : r.k ? { kind: "point", main: `1 in ${n(r.oneIn!)}`, sub: `${n(r.oneInLow!)}–${r.oneInHigh ? n(r.oneInHigh) : "∞"}` } : { kind: "none", main: `none of ${n(r.n)}`, sub: r.oneInLow ? `at best 1 in ${n(r.oneInLow)}` : "" });
 function TraitGrid({ t }: { t: Traits }) {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
@@ -79,13 +82,13 @@ export default async function OddsPage() {
         </div>
         <div className="panel">
           <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-            {all.reached.map((r) => { const c = cell(r); return (
-              <div className="kpi" key={r.multiple}><span className="kicker">Chance of {r.multiple.toLocaleString("en-US")}×</span><span className="kpi-value">{c.main}</span><span className="kpi-sub">{r.k ? `${r.k} tokens · 95% CI ${c.sub}` : c.sub}</span></div>
+            {all.reached.map((r) => { const c = cell(r, true); return (
+              <div className="kpi" key={r.multiple}><span className="kicker">Chance of {r.multiple.toLocaleString("en-US")}×</span><span className="kpi-value" style={c.kind === "few" ? { fontSize: "1.15em" } : undefined}>{c.main}</span><span className="kpi-sub">{c.kind === "point" ? `${r.k} tokens · 95% CI ${c.sub}` : c.sub}</span></div>
             ); })}
           </div>
           <div className="kpi-sub" style={{ padding: "8px 16px" }}>
             Measured on {n(all.measured)} sampled new tokens (every launchpad except PumpSwap, weighted by launches) that still traded 5–15 minutes after launch; {n(all.noBaseline)} of {n(all.priced)} with prices had no trade in that window
-            {pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""} and are left out. Each token counts for the launches indexed on its launchpad that day ÷ the tokens we sampled there. The 95% Wilson interval uses the effective sample size of the weights{all.nEff ? ` (${n(all.nEff)} of ${n(all.measured)})` : ""}, so it is wider than for an equal-weight sample. Prices recorded from 2 Dec 2026.
+            {pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""} and are left out. Each token counts for the launches indexed on its launchpad that day ÷ the tokens we sampled there. The 95% Wilson interval uses the effective sample size of the weights{all.nEff ? ` (${n(all.nEff)} of ${n(all.measured)})` : ""}, so it is wider than for an equal-weight sample. With fewer than {LOTTERY_RULE.minHitsForPoint} tokens at a level, no “1 in N” is shown (one token&apos;s weight would decide it), only the count and the end of the interval. Prices recorded from 2 Dec 2026.
           </div>
         </div>
       </section>
@@ -93,8 +96,8 @@ export default async function OddsPage() {
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">Lottery ladder by launchpad</h2><span className="kicker">1 in N · 95% CI</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          {r10.k ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : `None of ${n(r10.n)} measured new tokens reached 10×`}
-          {r100.k ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}
+          {r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : r10.k ? `${r10.k} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: rarer than about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}
+          {r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (rarer than about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}
         </p>
         <div style={{ overflowX: "auto" }}>
           <table className="table" style={{ fontSize: 13 }}>
@@ -104,7 +107,7 @@ export default async function OddsPage() {
                 <tr key={l.launchpads.join()} style={{ cursor: "default", borderTop: l === swap ? "2px solid var(--line)" : undefined }}>
                   <td><b>{l.launchpads.length > 1 ? "All launches (weighted)" : l.launchpads[0] === "pumpswap" ? "PumpSwap · after graduation" : launchpadName(l.launchpads[0])}</b>{l === swap && <div className="kpi-sub">graduated pump.fun tokens, not in “All”</div>}</td>
                   <td style={{ textAlign: "left" }}>{n(l.measured)} <span style={{ color: "var(--dim)", fontSize: 11 }}>of {n(l.priced)}</span></td>
-                  {l.reached.map((r) => { const c = cell(r); return (<td key={r.multiple} style={{ textAlign: "center", background: shade(r) }}><div style={{ fontWeight: 600 }}>{c.main}</div><div className="mono" style={{ fontSize: 10.5, color: "var(--text2)" }}>{c.sub}</div></td>); })}
+                  {l.reached.map((r) => { const c = cell(r, l === all); return (<td key={r.multiple} style={{ textAlign: "center", background: shade(r) }}><div style={{ fontWeight: 600 }}>{c.main}</div><div className="mono" style={{ fontSize: 10.5, color: "var(--text2)" }}>{c.sub}</div></td>); })}
                 </tr>
               ))}
             </tbody>

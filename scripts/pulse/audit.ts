@@ -178,6 +178,30 @@ function share(items: Array<{ hit: boolean; w: number }>) {
  * peak:     over the minutes from minute 15 on, for each minute with >= 50 $ volume, the lower close of it and the next
  *           priced minute; the highest such value
  * New launches only (no PumpSwap), weighted by launches; the main cards and the "All launches" row are this one set. */
+/* What the pages must show for a weighted level (rule of 3 December 2026, written again): from 5 tokens "1 in N";
+ * 1–4 tokens "k token(s) of n measured" and "rarer than about 1 in {CI end}", never the point estimate; 0 tokens
+ * "none of n" and "at best 1 in {CI end}". Checked on the live pages with --page <url>. */
+const MIN_POINT = 5;
+const expect: Array<{ path: string; must: string[]; mustNot: string[]; what: string }> = [];
+const big = (v: number) => Math.round(v).toLocaleString("en-US");
+function lotterySet(from: number, to: number) {
+  const items: Array<{ m: number; w: number }> = [];
+  for (const p of measured.filter((x) => x.launchpad !== "pumpswap")) {
+    const t0 = Date.parse(p.created_at) / 1000;
+    if (t0 < from || t0 >= to) continue;
+    const c = priced.get(p.address);
+    if (!c?.length) continue;
+    let vol = 0, value = 0;
+    for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
+    if (!vol) continue;
+    const later = c.filter(([t]) => t >= t0 + 900);
+    let peak = 0;
+    for (let i = 0; i + 1 < later.length; i++) if (later[i][1] >= 50) peak = Math.max(peak, Math.min(later[i][2], later[i + 1][2]));
+    items.push({ m: peak / (value / vol), w: weight(p) });
+  }
+  return items;
+}
+
 {
   const items: Array<{ m: number; w: number }> = [];
   let pricedPools = 0;
@@ -203,6 +227,31 @@ function share(items: Array<{ hit: boolean; w: number }>) {
     add(`lottery ${x}×: tokens that got there`, r?.k, s.k, "");
     add(`lottery ${x}×: 1 in N (weighted)`, r?.oneIn ?? null, s.k ? 100 / s.pct : null, "1in");
     add(`lottery ${x}×: best case 1 in N (CI end)`, r?.oneInLow ?? null, s.high ? 100 / s.high : null, "1in");
+  }
+  /* Odds page (main cards and the "All launches" row), independent of the cache */
+  for (const x of [2, 10, 100, 1000]) {
+    const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
+    const end = big(100 / s.high);
+    if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `${x}×: point estimate`, must: [`1 in ${big(100 / s.pct)}`], mustNot: [] });
+    else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} token${s.k > 1 ? "s" : ""} of ${big(items.length)} measured`, `rarer than about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
+    else expect.push({ path: "/odds", what: `${x}×: none`, must: [`none of ${big(items.length)}`, `at best 1 in ${end}`], mustNot: [] });
+  }
+  /* Weekly: the 7 closed UTC days before the day of the latest daily capture (as the Weekly page) */
+  {
+    const daily = measured.filter((p) => p.capture_kind === "daily" && p.launchpad !== "pumpswap");
+    const lastDay = [...new Set(daily.map((p) => p.captured_at.slice(0, 10)))].sort().at(-1);
+    if (lastDay) {
+      const end = Date.parse(`${lastDay}T00:00:00Z`) / 1000;
+      const week = lotterySet(end - 7 * 86_400, end);
+      const s = share(week.map((i) => ({ hit: i.m >= 10, w: i.w })));
+      add("weekly lottery: measured", cache.get("weekly:strict")?.current?.lottery?.measured, week.length, "");
+      add("weekly lottery 10×: tokens that got there", cache.get("weekly:strict")?.current?.lottery?.reached?.[1]?.k, s.k, "");
+      if (week.length) {
+        if (s.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 10×: point estimate", must: [`Odds: 1 in ${big(100 / s.pct)} new tokens`], mustNot: [] });
+        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`Odds: ${s.k} token${s.k > 1 ? "s" : ""} of ${week.length} measured new tokens reached 10×`, `rarer than about 1 in ${big(100 / s.high)}`], mustNot: [`Odds: 1 in `] });
+        else expect.push({ path: "/weekly", what: "weekly 10×: none", must: [`Odds: none of ${week.length}`, `at best 1 in ${big(100 / s.high)}`], mustNot: [] });
+      }
+    }
   }
   add("lottery: effective n of the weights", page?.nEff, share(items.map((i) => ({ hit: false, w: i.w }))).nEff, "n");
   /* the default page shows the same lottery (it does not depend on the definition) */
@@ -256,6 +305,24 @@ for (const [label, page, mine, unit] of rows) {
   console.log(`| ${label} | ${fmt(page, unit)} | ${fmt(mine, unit)} | ${missing ? "**one side empty**" : diff === null ? "–" : `${off ? "**" : ""}${unit === "" ? Math.round(diff) : diff.toFixed(3)}${off ? "**" : ""}`} |`);
 }
 console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)`);
+
+/* ---------- lottery wording on the live pages (strict), with --page http://localhost:3001 ---------- */
+{
+  const argv = process.argv.slice(2);
+  const base = argv.includes("--page") ? argv[argv.indexOf("--page") + 1] : null;
+  console.log(`\nLottery wording (fewer than ${MIN_POINT} tokens: no "1 in N"):`);
+  const html = new Map<string, string>();
+  let wrong = 0;
+  for (const e of expect) {
+    if (base && !html.has(e.path)) html.set(e.path, await (await fetch(base + e.path, { headers: { cookie: "pulse_def=strict" } })).text());
+    const page = html.get(e.path);
+    const missing = page ? e.must.filter((s) => !page.includes(s)) : [];
+    const found = page ? e.mustNot.filter((s) => page.includes(s)) : [];
+    if (missing.length || found.length) wrong += 1;
+    console.log(`  ${e.path} ${e.what}: expect ${e.must.map((s) => `"${s}"`).join(" + ")}${page ? (missing.length || found.length ? ` → WRONG${missing.length ? ` missing ${missing.join(", ")}` : ""}${found.length ? ` shows ${found.join(", ")}` : ""}` : " → on the page") : " (page not read: pass --page <url>)"}`);
+  }
+  if (base) console.log(`  ${wrong ? `${wrong} wording problems` : "the pages say exactly this"}`);
+}
 
 /* ---------- check by hand: 15 tokens ---------- */
 const args = process.argv.slice(2);
