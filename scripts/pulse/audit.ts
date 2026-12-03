@@ -184,9 +184,9 @@ function share(items: Array<{ hit: boolean; w: number }>) {
 const MIN_POINT = 5;
 const expect: Array<{ path: string; must: string[]; mustNot: string[]; what: string }> = [];
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
-function lotterySet(from: number, to: number) {
+function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pumpswap") {
   const items: Array<{ m: number; w: number }> = [];
-  for (const p of measured.filter((x) => x.launchpad !== "pumpswap")) {
+  for (const p of measured.filter((x) => keep(x.launchpad))) {
     const t0 = Date.parse(p.created_at) / 1000;
     if (t0 < from || t0 >= to) continue;
     const c = priced.get(p.address);
@@ -236,6 +236,18 @@ function lotterySet(from: number, to: number) {
     else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} token${s.k > 1 ? "s" : ""} of ${big(items.length)} measured`, `rarer than about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
     else expect.push({ path: "/odds", what: `${x}×: none`, must: [`none of ${big(items.length)}`, `at best 1 in ${end}`], mustNot: [] });
   }
+  /* Ladder rows, one launchpad each (unweighted; PumpSwap is its own row): the same wording rule, short form */
+  for (const lp of [...new Set(measured.map((p) => p.launchpad))].sort()) {
+    const set = lotterySet(-Infinity, Infinity, (x) => x === lp);
+    if (!set.length) continue;
+    for (const x of [2, 10, 100, 1000]) {
+      const s = share(set.map((i) => ({ hit: i.m >= x, w: 1 })));
+      const end = big(100 / s.high);
+      if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: point estimate`, must: [`1 in ${big(100 / s.pct)}`], mustNot: [] });
+      else if (s.k) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: ${s.k} of ${set.length}, no point estimate`, must: [`${s.k} of ${big(set.length)} measured`, `rarer than about 1 in ${end}`], mustNot: [`>1 in ${big(100 / s.pct)}<`, `"1 in ${big(100 / s.pct)}"`] });
+      else expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: none`, must: [`none of ${big(set.length)}`, `at best 1 in ${end}`], mustNot: [] });
+    }
+  }
   /* Weekly: the 7 closed UTC days before the day of the latest daily capture (as the Weekly page) */
   {
     const daily = measured.filter((p) => p.capture_kind === "daily" && p.launchpad !== "pumpswap");
@@ -282,6 +294,22 @@ function lotterySet(from: number, to: number) {
       const page = odds?.[key];
       add(`${def}: traits ${label}, average ever alive (%)`, page?.overall?.pct, shareOf(base).pct, "%");
       add(`${def}: traits ${label}, n`, page?.eligible, base.length, "");
+      /* wording on /odds (strict): a trait where one band holds >= 90 % of the tokens with it read and the others fewer
+       * than 30 together is one sentence; GT Score: the two bands with tokens, as counts; never a "× gap" ratio */
+      if (def === "strict") {
+        const phrase: Record<string, string> = { "Under 30%": "its top 10 holders below 30%", "30–60%": "its top 10 holders at 30–60%", "Over 60%": "its top 10 holders above 60%", "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%", "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" };
+        for (const trait of ["top10", "dev", "gt"]) {
+          const counts = bands.filter(([t]) => t === trait).map(([, b, test]) => ({ b, g: base.filter(test) }));
+          const known = counts.reduce((s, c) => s + c.g.length, 0);
+          const top = counts.reduce((a, c) => (c.g.length > a.g.length ? c : a));
+          if (known && top.g.length / known >= 0.9 && known - top.g.length < 30) expect.push({ path: "/odds", what: `traits ${label} ${trait}: one band, one sentence`, must: [`At launch almost every ${label === "pump.fun" ? "pump.fun" : "new"} token has ${phrase[top.b]}, so this trait cannot separate survivors (n=${top.g.length})`], mustNot: [] });
+          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: compared by band`, must: [], mustNot: [`token has ${phrase[top.b]}, so this trait cannot`] });
+        }
+        if (label === "pump.fun") {
+          const gt = bands.filter(([t]) => t === "gt").map(([, b, test]) => { const g = base.filter(test); return { b, n: g.length, k: g.filter((p) => ever.get(p.address)).length }; }).filter((x) => x.n).sort((x, y) => y.k / y.n - x.k / x.n);
+          if (gt.length >= 2 && gt[0].k) expect.push({ path: "/odds", what: "traits pump.fun: GT Score insight", must: [`${gt[0].k} of ${gt[0].n} pump.fun tokens with ${phrase[gt[0].b]} were ever alive (strict), against ${gt[1].k} of ${gt[1].n} with ${phrase[gt[1].b]}`, "A correlation, not a cause"], mustNot: ["× gap"] });
+        }
+      }
       for (const [trait, band, test] of bands) {
         const g = base.filter(test);
         const b = page?.traits?.find((t: { id: string }) => t.id === trait)?.bands?.find((x: { label: string }) => x.label === band);
