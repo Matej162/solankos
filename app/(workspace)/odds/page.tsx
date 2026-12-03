@@ -11,16 +11,44 @@ export const metadata: Metadata = { title: "Odds" };
 export const revalidate = 600;
 
 type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
-type Lottery = { launchpads: string[]; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
+type Lottery = { launchpads: string[]; weighted?: boolean; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
 type Band = { label: string; k: number; n: number; pct: number; low: number; high: number };
+type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[] }> };
 type Odds = {
   lottery: Lottery[];
-  traits: { eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[] }> };
+  traits: Traits; traitsLaunches?: Traits;
   launchHour: Array<{ launchpads: string[]; pools: number; hours: Array<{ hour: number; n: number; k: number }>; byHour: { pValue: number; minExpected: number } }>;
 };
 
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const cell = (r: Reach) => (r.n === 0 ? { main: "–", sub: "no data" } : r.k ? { main: `1 in ${n(r.oneIn!)}`, sub: `${n(r.oneInLow!)}–${r.oneInHigh ? n(r.oneInHigh) : "∞"}` } : { main: `none of ${n(r.n)}`, sub: r.oneInLow ? `at best 1 in ${n(r.oneInLow)}` : "" });
+function TraitGrid({ t }: { t: Traits }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
+      {t.traits.map((tr) => {
+        const usable = tr.bands.filter((b) => b.n >= 30);
+        const best = usable.length > 1 ? usable.reduce((a, b) => (b.pct > a.pct ? b : a)) : null;
+        const worst = usable.length > 1 ? usable.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
+        return (
+          <div key={tr.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <b style={{ fontSize: 13.5 }}>{tr.label}{tr.id === "top10" && <Info text="The top 10 includes the launch curve or pool itself, which holds most of the supply while a token is on its curve. “Over 60%” therefore mostly means “still on the curve”." />}</b>
+              {best && worst && worst.pct > 0 && <span className="kicker">{(best.pct / worst.pct).toFixed(1)}× gap</span>}
+            </div>
+            {tr.bands.map((b) => (
+              <div key={b.label} style={{ display: "grid", gridTemplateColumns: "1fr 110px 60px", gap: 8, fontSize: 13, alignItems: "center", opacity: b.n >= 30 ? 1 : 0.55 }}>
+                <span>{b.label}</span>
+                <span>{b.n ? <><b>{b.pct.toFixed(1)}%</b> <span className="mono" style={{ fontSize: 10.5, color: "var(--dim)" }}>{b.low.toFixed(0)}–{b.high.toFixed(0)}</span></> : "–"}</span>
+                <span className="mono" style={{ fontSize: 11, color: "var(--dim)", textAlign: "right" }}>n={b.n}{b.n < 30 ? " · few" : ""}</span>
+              </div>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const shade = (r: Reach) => (r.k && r.n ? `color-mix(in oklch, var(--spark) ${Math.round(14 + 50 * Math.min(1, Math.log10(1 + (r.k / r.n) * 100) / 2))}%, transparent)` : "var(--chip)");
 
 export default async function OddsPage() {
@@ -54,7 +82,7 @@ export default async function OddsPage() {
             ); })}
           </div>
           <div className="kpi-sub" style={{ padding: "8px 16px" }}>
-            Measured on {n(all.measured)} sampled tokens that still traded 5–15 minutes after launch; {n(all.noBaseline)} of {n(all.priced)} with prices had no trade in that window
+            Measured on {n(all.measured)} sampled new tokens (every launchpad except PumpSwap, weighted by launches) that still traded 5–15 minutes after launch; {n(all.noBaseline)} of {n(all.priced)} with prices had no trade in that window
             {pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""} and are left out. Prices recorded from 2 Dec 2026.
           </div>
         </div>
@@ -72,7 +100,7 @@ export default async function OddsPage() {
             <tbody>
               {[all, ...rows].map((l) => (
                 <tr key={l.launchpads.join()} style={{ cursor: "default" }}>
-                  <td><b>{l.launchpads.length > 1 ? "All launchpads" : launchpadName(l.launchpads[0])}</b></td>
+                  <td><b>{l.launchpads.length > 1 ? "All launches (weighted)" : l.launchpads[0] === "pumpswap" ? "PumpSwap (after graduation)" : launchpadName(l.launchpads[0])}</b></td>
                   <td style={{ textAlign: "left" }}>{n(l.measured)} <span style={{ color: "var(--dim)", fontSize: 11 }}>of {n(l.priced)}</span></td>
                   {l.reached.map((r) => { const c = cell(r); return (<td key={r.multiple} style={{ textAlign: "center", background: shade(r) }}><div style={{ fontWeight: 600 }}>{c.main}</div><div className="mono" style={{ fontSize: 10.5, color: "var(--text2)" }}>{c.sub}</div></td>); })}
                 </tr>
@@ -84,31 +112,17 @@ export default async function OddsPage() {
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div className="section-head"><h2 className="section-title">What goes with survival</h2><span className="kicker">Launch traits · daily sample n={n(d.traits.eligible)} · ever alive · {def}</span></div>
-        <p className="section-note" style={{ margin: 0 }}>Traits read from CoinGecko Token Info at launch. Average: {d.traits.overall.pct.toFixed(1)}% of these tokens were ever alive. Traits correlate with survival, they do not cause it.</p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 18 }}>
-          {d.traits.traits.map((t) => {
-            const usable = t.bands.filter((b) => b.n >= 30);
-            const best = usable.length > 1 ? usable.reduce((a, b) => (b.pct > a.pct ? b : a)) : null;
-            const worst = usable.length > 1 ? usable.reduce((a, b) => (b.pct < a.pct ? b : a)) : null;
-            return (
-              <div key={t.id} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", justifyContent: "space-between" }}>
-                  <b style={{ fontSize: 13.5 }}>{t.label}{t.id === "top10" && <Info text="The top 10 includes the launch curve or pool itself, which holds most of the supply while a token is on its curve. “Over 60%” therefore mostly means “still on the curve”." />}</b>
-                  {best && worst && worst.pct > 0 && <span className="kicker">{(best.pct / worst.pct).toFixed(1)}× gap</span>}
-                </div>
-                {t.bands.map((b) => (
-                  <div key={b.label} style={{ display: "grid", gridTemplateColumns: "1fr 110px 60px", gap: 8, fontSize: 13, alignItems: "center", opacity: b.n >= 30 ? 1 : 0.55 }}>
-                    <span>{b.label}</span>
-                    <span>{b.n ? <><b>{b.pct.toFixed(1)}%</b> <span className="mono" style={{ fontSize: 10.5, color: "var(--dim)" }}>{b.low.toFixed(0)}–{b.high.toFixed(0)}</span></> : "–"}</span>
-                    <span className="mono" style={{ fontSize: 11, color: "var(--dim)", textAlign: "right" }}>n={b.n}{b.n < 30 ? " · few" : ""}</span>
-                  </div>
-                ))}
-              </div>
-            );
-          })}
-        </div>
-        <span className="kpi-sub">Only the daily capture, where traits were read near birth (a later read would see survivors&apos; later state). Faded rows: fewer than 30 tokens, no conclusion drawn. The sample mixes launchpads, and launchpads differ in these traits.</span>
+        <div className="section-head"><h2 className="section-title">What goes with survival</h2><span className="kicker">Launch traits · pump.fun · daily sample n={n(d.traits.eligible)} · ever alive · {def}</span></div>
+        <p className="section-note" style={{ margin: 0 }}>Traits read from CoinGecko Token Info at launch, shown for pump.fun alone: one launchpad, so the holders and curve work the same way for every token. Average: {d.traits.overall.pct.toFixed(1)}% of these tokens were ever alive. Traits correlate with survival, they do not cause it.</p>
+        <TraitGrid t={d.traits} />
+        {d.traitsLaunches && (
+          <details>
+            <summary className="kicker" style={{ cursor: "pointer" }}>All launchpads except PumpSwap · weighted by launches · n={n(d.traitsLaunches.eligible)} · average {d.traitsLaunches.overall.pct.toFixed(1)}%</summary>
+            <div style={{ paddingTop: 10 }}><TraitGrid t={d.traitsLaunches} /></div>
+            <span className="kpi-sub">Launchpads differ in these traits (and in how their curves hold supply), so this mix is harder to read than pump.fun alone.</span>
+          </details>
+        )}
+        <span className="kpi-sub">Only the daily capture, where traits were read near birth (a later read would see survivors&apos; later state). Faded rows: fewer than 30 tokens, no conclusion drawn.</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>

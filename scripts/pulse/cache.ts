@@ -3,8 +3,8 @@ import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
 import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights.ts";
 import { lifetime } from "./lifetimes.ts";
-import { curveOf, curvesByLaunchpad } from "./survival.ts";
-import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCHPADS, load, lottery, themes, type Pool } from "./workspace.ts";
+import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
+import { isLaunch, launchWindows, weightedShare } from "./weights.ts";
 
 /**
  * The app's data: everything the pages show that comes from our own database, computed once a day after the curves
@@ -25,17 +25,22 @@ async function write(db: Store, key: string, payload: unknown) {
   );
 }
 
-/** The newest daily capture: pools created in the 24 h before it started. */
-async function latestCohort(db: Store, pools: Pool[], definition: Definition) {
-  const run = await db.get<{ started_at: string }>("SELECT started_at FROM runs WHERE job = 'capture' AND finished_at IS NOT NULL AND (note IS NULL OR note NOT LIKE 'dry%') ORDER BY started_at DESC LIMIT 1");
-  if (!run) return null;
-  const end = Date.parse(run.started_at) / 1000;
-  const cohort = pools.filter((p) => p.capture_kind === "daily" && p.createdAt <= end && p.createdAt > end - 86_400);
-  const eligible = cohort.filter((p) => p.observedAt - p.createdAt >= 3_600);
-  const alive1h = eligible.filter((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition).hours > 1).length;
-  const launchpads = [...new Set(cohort.map((p) => p.launchpad))];
-  const launchesPerDay = launchpads.reduce((s, l) => s + Math.max(...cohort.filter((p) => p.launchpad === l).map((p) => (p.sample_pages_total ?? 0) * 20), cohort.filter((p) => p.launchpad === l).length), 0);
-  return { windowEnd: run.started_at, sampled: cohort.length, eligible1h: eligible.length, alive1h, launchesPerDay };
+/** The newest daily capture window (weights.ts), launches only: the one "today's sample" every page shows. */
+function latestWindow(pools: Pool[]) {
+  const w = launchWindows(pools).filter((x) => x.kind === "daily").at(-1);
+  return w ? { window: w, cohort: pools.filter((p) => p.window_key === w.key && isLaunch(p.launchpad)) } : null;
+}
+
+function latestCohort(pools: Pool[], definition: Definition) {
+  const latest = latestWindow(pools);
+  if (!latest) return null;
+  const eligible = latest.cohort.filter((p) => p.observedAt - p.createdAt >= 3_600);
+  const alive = weightedShare(eligible.map((p) => ({ x: lifetime(p.minutes, p.createdAt, p.observedAt, definition).hours > 1, w: p.w })));
+  return {
+    window: latest.window.key, windowEnd: latest.window.capturedFrom, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
+    /* weighted by launches per launchpad */
+    alive1hPct: alive.pct, launchesPerDay: latest.window.launches,
+  };
 }
 
 /** Insight candidates, each a sentence made of computed numbers; the app shows one a day (rotation by date). */
@@ -43,11 +48,12 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   const out: Array<{ id: string; highlight: string; text: string; note: string; link: string }> = [];
   const pump = neverAlive(pools, definition).find((r) => r.launchpad === "pump-fun");
   if (pump) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never trade a real day", note: `${definition.name} definition, sample n=${pump.pools}`, link: "/survival" });
-  const kz = killZone(pools, definition, LAUNCHPADS);
+  /* New launches only (no PumpSwap), weighted by launches */
+  const kz = killZone(pools, definition, LAUNCH_PADS);
   const c1 = kz.conditional24h.find((c) => c.x === 1);
-  if (c1 && Number.isFinite(c1.times)) out.push({ id: "first-hour", highlight: `${c1.times.toFixed(1)}×`, text: "likelier to survive the day for a token that survives its first hour", note: `${(c1.p24GivenX * 100).toFixed(1)}% vs ${(kz.p24 * 100).toFixed(1)}%, ${definition.name}, sample n=${kz.pools}`, link: "/survival" });
+  if (c1 && Number.isFinite(c1.times)) out.push({ id: "first-hour", highlight: `${c1.times.toFixed(1)}×`, text: "likelier to survive the day for a new token that survives its first hour", note: `${(c1.p24GivenX * 100).toFixed(1)}% vs ${(kz.p24 * 100).toFixed(1)}%, ${definition.name}, weighted by launches, sample n=${kz.pools}`, link: "/survival" });
   const median = kz.deathQuartilesAmongAlive[1];
-  if (median !== null) out.push({ id: "median-death", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", note: `${definition.name} definition, ${kz.everAlive} ever alive of ${kz.pools} sampled`, link: "/survival" });
+  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market (Kaplan–Meier: tokens still alive count as alive)", note: `${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
   if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch, and the new pool is left almost empty", note: `median liquidity after ${Math.round(dbc.newPoolLiquidity.median ?? 0)} $, sample n=${dbc.graduated}`, link: "/launchpads" });
   return out;
@@ -58,17 +64,19 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
  * would see survivors' later state). Outcome: ever alive by the definition. Bands are fixed in advance; the page shows
  * the best and worst band with the gap, and says that traits correlate, not cause.
  */
-function traits(pools: Pool[], definition: Definition) {
-  const base = pools.filter((p) => p.capture_kind === "daily" && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
+function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
+  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.capture_kind === "daily" && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
   const alive = new Map(base.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition).everAlive]));
+  /* several launchpads: weighted by launches (weights.ts); k and n stay pool counts */
+  const weighted = launchpads.length > 1;
   const band = (label: string, test: (p: Pool) => boolean) => {
-    const group = base.filter(test);
-    const k = group.filter((p) => alive.get(p.address)).length;
-    return { label, k, n: group.length, ...wilson(k, group.length) };
+    const share = weightedShare(base.filter(test).map((p) => ({ x: !!alive.get(p.address), w: weighted ? p.w : 1 })));
+    return { label, k: share.k, n: share.n, pct: share.pct, low: share.low, high: share.high };
   };
   const num = (v: number | null) => (v === null || v === undefined ? null : Number(v));
   const inRange = (v: number | null, lo: number, hi: number) => v !== null && v >= lo && v < hi;
   return {
+    launchpads, weighted,
     eligible: base.length,
     overall: band("all", () => true),
     traits: [
@@ -90,14 +98,15 @@ function launchHour(pools: Pool[], definition: Definition, launchpads: string[])
 /** Highlights from our own sample (no claims we do not measure): the longest-living sampled token still alive, the
  * launchpad with the best 1 h survival in the latest daily sample (n >= 20), and the fastest death among tokens of
  * that sample that ever had a real market. */
-async function highlights(db: Store, pools: Pool[], definition: Definition) {
-  const run = await db.get<{ started_at: string }>("SELECT started_at FROM runs WHERE job = 'capture' AND finished_at IS NOT NULL AND (note IS NULL OR note NOT LIKE 'dry%') ORDER BY started_at DESC LIMIT 1");
+async function highlights(db: Store, all: Pool[], definition: Definition) {
+  /* New launches only: a PumpSwap pool's clock starts at graduation, so it is not a launch story */
+  const pools = all.filter((p) => isLaunch(p.launchpad));
+  const latest = latestWindow(all);
   const tokens = new Map((await db.all<{ address: string; token_address: string }>("SELECT address, token_address FROM pools")).map((r) => [r.address, r.token_address]));
   const life = new Map(pools.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
   const describe = (p: Pool) => ({ address: tokens.get(p.address) ?? null, symbol: (p.name ?? "").split(" / ")[0], launchpad: p.launchpad, createdAt: p.created_at, hours: life.get(p.address)!.hours, alive: life.get(p.address)!.censored });
   const alive = pools.filter((p) => life.get(p.address)!.censored).sort((a, b) => life.get(b.address)!.hours - life.get(a.address)!.hours);
-  const end = run ? Date.parse(run.started_at) / 1000 : Date.now() / 1000;
-  const cohort = pools.filter((p) => p.capture_kind === "daily" && p.createdAt <= end && p.createdAt > end - 86_400 && p.observedAt - p.createdAt >= 3_600);
+  const cohort = (latest?.cohort ?? []).filter((p) => p.observedAt - p.createdAt >= 3_600);
   const byLp = [...new Set(cohort.map((p) => p.launchpad))].map((launchpad) => {
     const g = cohort.filter((p) => p.launchpad === launchpad);
     const k = g.filter((p) => life.get(p.address)!.hours > 1).length;
@@ -111,7 +120,7 @@ async function highlights(db: Store, pools: Pool[], definition: Definition) {
   const deathsAtFloor = deaths.filter((p) => life.get(p.address)!.hours * 60 < floorMinutes + 5).length;
   return {
     floorMinutes, deathsAtFloor,
-    cohortSize: cohort.length, windowEnd: run?.started_at ?? null,
+    cohortSize: cohort.length, windowEnd: latest?.window.capturedFrom ?? null,
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
     launchpadOfDay: byLp[0] ?? null, launchpadRanking: byLp,
     fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,
@@ -121,7 +130,7 @@ async function highlights(db: Store, pools: Pool[], definition: Definition) {
 /** League table by launchpad and the liquidity of each graduate's new pool (latest snapshot, else read at lookup). */
 async function league(db: Store, pools: Pool[], definition: Definition) {
   const f = funnel(pools, definition);
-  const curves = curvesByLaunchpad(pools, definition);
+  const curves = weightedCurves(pools, definition);
   const rows = f.map((r) => {
     const c = curves.find((x) => x.launchpad === r.launchpad);
     return { ...r, medianAliveHours: c?.medianAliveHours ?? null, everAlivePct: c?.everAlivePct ?? 0 };
@@ -138,24 +147,27 @@ async function league(db: Store, pools: Pool[], definition: Definition) {
 /** One week of the sample (tokens launched in [from, to)), for the Weekly report. Week-over-week only makes sense
  * when both weeks come from the daily capture: `daily` says which share of the week's tokens did. */
 function week(pools: Pool[], definition: Definition, from: number, to: number) {
-  const g = pools.filter((p) => p.createdAt >= from && p.createdAt < to);
+  /* New launches only, weighted by launches; the same rules as Survival */
+  const g = pools.filter((p) => isLaunch(p.launchpad) && p.createdAt >= from && p.createdAt < to);
   const lives = new Map(g.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
+  const curve = launchCurve(g, definition);
+  const kz = killZone(g, definition, LAUNCH_PADS);
+  const ever = weightedShare(g.map((p) => ({ x: lives.get(p.address)!.everAlive, w: p.w })));
   const e1 = g.filter((p) => p.observedAt - p.createdAt >= 3_600);
-  const alive1h = e1.filter((p) => lives.get(p.address)!.hours > 1).length;
-  const ever = g.filter((p) => lives.get(p.address)!.everAlive).length;
-  const deadAlive = g.map((p) => lives.get(p.address)!).filter((l) => l.everAlive && !l.censored).map((l) => l.hours).sort((a, b) => a - b);
+  const alive1h = weightedShare(e1.map((p) => ({ x: lives.get(p.address)!.hours > 1, w: p.w })));
   const byLp = [...new Set(g.map((p) => p.launchpad))].map((launchpad) => {
     const x = g.filter((p) => p.launchpad === launchpad);
     const k = x.filter((p) => lives.get(p.address)!.everAlive).length;
     return { launchpad, n: x.length, k, ...wilson(k, x.length) };
   }).filter((x) => x.n >= 30).sort((a, b) => b.pct - a.pct);
-  const lot = lottery(g, LAUNCHPADS);
+  const lot = lottery(g, LAUNCH_PADS);
   return {
     from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
     sampled: g.length, daily: g.length ? g.filter((p) => p.capture_kind === "daily").length / g.length : 0,
-    everAlive: { k: ever, n: g.length, ...wilson(ever, g.length) },
-    alive1h: { k: alive1h, n: e1.length, ...wilson(alive1h, e1.length) },
-    medianDeathHours: deadAlive.length ? deadAlive[Math.floor(deadAlive.length / 2)] : null, deaths: deadAlive.length,
+    everAlive: { k: ever.k, n: ever.n, pct: ever.pct, low: ever.low, high: ever.high },
+    alive1h: { k: alive1h.k, n: alive1h.n, pct: alive1h.pct, low: alive1h.low, high: alive1h.high },
+    /* median lifetime among ever alive (weighted Kaplan–Meier), as on Survival */
+    medianLifeHours: curve.medianAliveHours, deaths: kz.deathsObserved,
     bestLaunchpad: byLp[0] ?? null, launchpads: byLp,
     lottery: { measured: lot.measured, reached: lot.reached },
   };
@@ -172,25 +184,26 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     const def = definition.name;
     await write(db, `overview:${def}`, {
       computedAt, definition: def,
-      cohort: await latestCohort(db, pools, definition),
+      cohort: latestCohort(pools, definition),
       insights: insights(pools, definition, grad),
     });
     await write(db, `survival:${def}`, {
       computedAt, definition: def, pools: pools.length,
-      curves: curvesByLaunchpad(pools, definition),
-      /* All launchpads pooled as sampled (not weighted by launches): the page says so. */
-      all: curveOf("all", definition, pools.map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition))),
+      curves: weightedCurves(pools, definition),
+      /* All launchpads except PumpSwap (graduated tokens), weighted by launches indexed per launchpad and window */
+      all: launchCurve(pools, definition), launches: pools.filter((p) => isLaunch(p.launchpad)).length,
       days: { first: pools.reduce((m, p) => (p.created_at < m ? p.created_at : m), "9999"), last: pools.reduce((m, p) => (p.created_at > m ? p.created_at : m), "") },
       funnel: funnel(pools, definition),
-      killZone: { all: killZone(pools, definition, LAUNCHPADS), pumpFun: killZone(pools, definition, ["pump-fun"]), pumpSwap: killZone(pools, definition, ["pumpswap"]) },
+      killZone: { all: killZone(pools, definition, LAUNCH_PADS), pumpFun: killZone(pools, definition, ["pump-fun"]), pumpSwap: killZone(pools, definition, ["pumpswap"]) },
       neverAlive: neverAlive(pools, definition),
       pump: pumpConditional(pools, definition),
     });
     await write(db, `odds:${def}`, {
       computedAt, definition: def,
-      lottery: [LAUNCHPADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l)),
-      traits: traits(pools, definition),
-      launchHour: [launchHour(pools, definition, ["pump-fun"]), launchHour(pools, definition, ["pumpswap"]), launchHour(pools, definition, LAUNCHPADS)],
+      lottery: [LAUNCH_PADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l)),
+      /* pump.fun alone first (largest n, one launchpad's holders); all launches weighted second */
+      traits: traits(pools, definition, ["pump-fun"]), traitsLaunches: traits(pools, definition, LAUNCH_PADS),
+      launchHour: [launchHour(pools, definition, ["pump-fun"]), launchHour(pools, definition, LAUNCH_PADS)],
     });
     await write(db, `degen:${def}`, {
       computedAt, definition: def, dailyDays, minDays: DEGEN_MIN_DAYS,
@@ -202,16 +215,18 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     await write(db, `highlights:${definition.name}`, { computedAt, definition: definition.name, ...(await highlights(db, pools, definition)) });
     await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition)), pump: pumpConditional(pools, definition) });
   }
-  /* Weekly report: the 7 days before the latest daily capture started, and the 7 days before those */
+  /* Weekly report: the 7 closed UTC days before the day of the latest daily capture, and the 7 before those. The page
+   * reads the market at the same end (00:00 UTC of that day), so every number in the report ends on the same day. */
   {
-    const run = await db.get<{ started_at: string }>("SELECT started_at FROM runs WHERE job = 'capture' AND finished_at IS NOT NULL ORDER BY started_at DESC LIMIT 1");
-    const end = run ? Math.floor(Date.parse(run.started_at) / 1000) : Math.floor(Date.now() / 1000);
+    const w = latestWindow(pools)?.window;
+    const ref = w?.capturedFrom ? Date.parse(w.capturedFrom) : Date.now();
+    const end = Math.floor(ref / 86_400_000) * 86_400;
     for (const definition of Object.values(DEFINITIONS)) {
       await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400) });
     }
   }
-  /* Launches indexed per UTC cohort day (daily capture and backfill windows), for the SOL ETF page */
-  await write(db, "launches", { computedAt, windows: degenComponents(pools, DEFINITIONS.default).map((w) => ({ window: w.window, launches: w.launches, sampled: w.sampled })) });
+  /* Launches indexed per capture window (launchpads only, no PumpSwap): Overview, League table and SOL ETF read these */
+  await write(db, "launches", { computedAt, windows: launchWindows(pools).map((w) => ({ window: w.key, kind: w.kind, day: w.day, capturedFrom: w.capturedFrom, launches: w.launches, sampled: w.sampled, byLaunchpad: w.byLaunchpad })) });
   await write(db, "themes", { computedAt, ...themes(pools, DEFINITIONS.default) });
   await write(db, "etf", { computedAt, ...(await etfPanel(db)) });
   const keys = await db.all<{ key: string; computed_at: string }>("SELECT key, computed_at FROM workspace_cache ORDER BY key");

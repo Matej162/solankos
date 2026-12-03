@@ -2,7 +2,7 @@ import { cached, query } from "./db";
 import { cg, solChart, SOLANA_STABLE_MINTS, type Category, type MarketCoin } from "./coingecko";
 
 export type Def = "strict" | "default";
-type Cohort = { windowEnd: string; sampled: number; eligible1h: number; alive1h: number; launchesPerDay: number } | null;
+type Cohort = { window: string; windowEnd: string | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number; launchesPerDay: number } | null;
 type Insight = { id: string; highlight: string; text: string; note: string; link: string };
 type EtfDay = { date: string; total: { flow: { value: number | null; reason?: string }; assets: { value: number | null } } };
 type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null };
@@ -84,7 +84,7 @@ export function solSentence(points: Array<{ t: number; v: number }>) {
   const first = points[0];
   const monthAgo = points.find((p) => p.t >= last.t - 30 * 86_400_000) ?? first;
   const date = new Date(high.t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  return `SOL is ${((1 - last.v / high.v) * 100).toFixed(0)}% below its 1-year high of $${high.v.toFixed(0)} (${date}), ${word(last.v - first.v, "up", "down")} ${Math.abs(pctChange(last.v, first.v)!).toFixed(0)}% on the year and ${word(last.v - monthAgo.v, "up", "down")} ${Math.abs(pctChange(last.v, monthAgo.v)!).toFixed(0)}% over 30 days.`;
+  return `SOL is ${((1 - last.v / high.v) * 100).toFixed(0)}% below its 1-year high of $${high.v.toFixed(0)} (${date}), ${word(last.v - first.v, "up", "down")} ${Math.abs(pctChange(last.v, first.v)!).toFixed(0)}% on the year (from $${first.v.toFixed(0)} a year ago) and ${word(last.v - monthAgo.v, "up", "down")} ${Math.abs(pctChange(last.v, monthAgo.v)!).toFixed(0)}% over 30 days.`;
 }
 
 export function memeSentence(series: Array<{ t: number; v: number; reconstructed?: boolean }>) {
@@ -95,14 +95,25 @@ export function memeSentence(series: Array<{ t: number; v: number; reconstructed
   return `Solana memecoins are worth ${Math.round((last.v / peak.v) * 100)}% of their peak in this window (${date}${peak.reconstructed ? ", reconstructed" : ""}). History before the daily record is rebuilt from today's top 50 memecoins and understates the past.`;
 }
 
+/** One snapshot of the movers for every page: Overview and Highlights call this with the same URL and cache time, so
+ * they read the same cached response; each shows its time ("as of", newest last_updated). */
+export const MOVERS_REVALIDATE = 300;
+
 /** Top memecoin movers (live): the app filters by volume on the client. */
 export async function memeMovers() {
-  const list = await cg<MarketCoin[]>("/coins/markets", { vs_currency: "usd", category: "solana-meme-coins", order: "volume_desc", per_page: 150, page: 1, sparkline: true, price_change_percentage: "1h,24h,7d" }, 600);
+  const list = await cg<MarketCoin[]>("/coins/markets", { vs_currency: "usd", category: "solana-meme-coins", order: "volume_desc", per_page: 150, page: 1, sparkline: true, price_change_percentage: "1h,24h,7d" }, MOVERS_REVALIDATE);
   return (list ?? []).map((c) => ({
     id: c.id, symbol: c.symbol.toUpperCase(), name: c.name, image: c.image, price: c.current_price, marketCap: c.market_cap, volume: c.total_volume,
     h1: c.price_change_percentage_1h_in_currency ?? null, h24: c.price_change_percentage_24h_in_currency ?? null, d7: c.price_change_percentage_7d_in_currency ?? null,
     spark: (c.sparkline_in_7d?.price ?? []).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 40)) === 0),
+    updated: c.last_updated ?? null,
   }));
+}
+
+/** "as of" for a movers snapshot: the newest last_updated in it, as HH:MM UTC. */
+export function asOf(movers: Array<{ updated: string | null }>) {
+  const t = movers.reduce((m, x) => (x.updated && x.updated > m ? x.updated : m), "");
+  return t ? `${new Date(t).toISOString().slice(11, 16)} UTC` : null;
 }
 export type Mover = Awaited<ReturnType<typeof memeMovers>>[number];
 

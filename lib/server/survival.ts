@@ -3,14 +3,15 @@ import { launchpadName } from "../launchpads";
 import type { Def } from "./overview";
 
 type Point = { hours: number; survival: number; atRisk: number };
-type Curve = { launchpad: string; pools: number; everAlivePct: number; medianHours: number | null; medianAliveHours: number | null; points: Point[] };
+type Curve = { launchpad: string; pools: number; everAlivePct: number; medianHours: number | null; medianAliveHours: number | null; points: Point[]; afterGraduation?: boolean };
+export type Bin = { label: string; k: number; share?: number; belowFloor?: boolean; partlyBelowFloor?: boolean };
 type KillZone = {
-  pools: number; everAlive: number; deathsObserved: number; censoredAlive: number;
-  deathQuartilesAmongAlive: Array<number | null>; histogram: Array<{ label: string; k: number }>;
+  pools: number; everAlive: number; deathsObserved: number; censoredAlive: number; floorMinutes?: number;
+  deathQuartilesAmongAlive: Array<number | null>; histogram: Bin[];
   conditional24h: Array<{ x: number; survivalAtX: number; atRiskAtX: number; p24GivenX: number; times: number }>; p24: number; atRisk24: number;
 };
 export type SurvivalData = {
-  pools: number; curves: Curve[]; all: Curve; days: { first: string; last: string };
+  pools: number; launches?: number; curves: Curve[]; all: Curve; days: { first: string; last: string };
   funnel: Array<Record<string, any>>; killZone: { all: KillZone; pumpFun: KillZone; pumpSwap: KillZone };
   pump: { pGraduate: { pct: number; low: number; high: number; graduated: number; eligible: number } };
 };
@@ -28,8 +29,9 @@ export function curvesSentence(d: SurvivalData) {
   const at = (id: string, h: number) => { const c = d.curves.find((x) => x.launchpad === id); const p = c && atHours(c, h); return p && (p.atRisk > 0 || p.survival === 0) ? p : null; };
   const swap = at("pumpswap", 24), pump = at("pump-fun", 24);
   const parts: string[] = [];
-  if (swap && pump && pump.survival > 0) parts.push(`Graduated pump.fun tokens (PumpSwap) are ${(swap.survival / pump.survival).toFixed(1)}× likelier than fresh pump.fun launches to be alive at 24 h (${pct(swap.survival)} vs ${pct(pump.survival)})`);
-  const d3 = d.curves.map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p && (x.p.atRisk > 0 || x.p.survival === 0));
+  if (swap && pump && pump.survival > 0) parts.push(`Graduated pump.fun tokens (PumpSwap, clock from graduation) are ${(swap.survival / pump.survival).toFixed(1)}× likelier than fresh pump.fun launches to be alive at 24 h (${pct(swap.survival)} vs ${pct(pump.survival)})`);
+  /* launchpads only: PumpSwap's clock starts at graduation */
+  const d3 = d.curves.filter((c) => c.launchpad !== "pumpswap").map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p && (x.p.atRisk > 0 || x.p.survival === 0));
   if (d3.length) {
     const best = d3.reduce((a, b) => (b.p!.survival > a.p!.survival ? b : a));
     parts.push(best.p!.survival > 0 ? `after 3 days the best launchpad, ${launchpadName(best.c.launchpad)}, keeps ${pct(best.p!.survival)} alive (1 in ${Math.round(1 / best.p!.survival)})` : "after 3 days no sampled token is alive on any launchpad");
@@ -40,9 +42,9 @@ export function curvesSentence(d: SurvivalData) {
 export function killZoneSentence(k: KillZone, def: Def) {
   const median = k.deathQuartilesAmongAlive[1];
   if (median === null || !k.deathsObserved) return null;
-  const within1h = k.histogram.slice(0, 3).reduce((s, b) => s + b.k, 0) / k.deathsObserved;
-  return `Of tokens that ever had a real market and then died, half were dead within ${fmtHours(median)} and ${pct(within1h)} within the first hour (${k.deathsObserved} observed deaths).` +
-    (def === "strict" ? " Under the strict definition a token needs at least 25 traded minutes to count as alive, so no death can be timed before about 25 minutes." : "");
+  const within1h = k.histogram.slice(0, 3).reduce((s, b) => s + (b.share ?? b.k / k.deathsObserved), 0);
+  return `Half of the new tokens that ever had a real market were dead within ${fmtHours(median)} (median lifetime, Kaplan–Meier: tokens still alive count as alive); ${pct(within1h)} of the deaths came in the first hour (${k.deathsObserved} observed deaths, weighted by launches).` +
+    (k.floorMinutes ? ` The ${def} rule needs ${k.floorMinutes} traded minutes before a token counts as alive, so no death before about ${k.floorMinutes} minutes can be seen.` : "");
 }
 
 export { pct };

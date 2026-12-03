@@ -5,11 +5,11 @@ import { DefinitionToggle } from "@/components/DefinitionToggle";
 import { GainersLosers } from "@/components/Movers";
 import { cached } from "@/lib/server/db";
 import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
-import { defFrom, memeMovers } from "@/lib/server/overview";
+import { asOf, defFrom, memeMovers } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
 
 export const metadata: Metadata = { title: "Highlights" };
-export const revalidate = 600;
+export const revalidate = 300;
 
 type Pick = { address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; alive: boolean };
 type Highlights = {
@@ -48,6 +48,9 @@ export default async function HighlightsPage() {
   const [h, movers, trending, volume] = await Promise.all([cached<Highlights>(`highlights:${def}`), memeMovers(), trendingPools(), topVolumePools()]);
   const top10 = volume.slice(0, 10);
   const stocks = top10.filter((p) => p.stock).length;
+  /* What the top 10 by volume are: their combined volume and the DEX that runs most of them (from the live list) */
+  const top10Volume = top10.reduce((s, p) => s + p.volume24, 0);
+  const dexCount = [...top10.reduce((m, p) => m.set(p.dex, (m.get(p.dex) ?? 0) + 1), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])[0];
   const trendAges = trending.map((p) => p.ageHours).filter((x): x is number => x !== null).map((h) => h / 24).sort((a, b) => a - b);
   const medianAge = trendAges.length ? trendAges[Math.floor(trendAges.length / 2)] : null;
 
@@ -60,7 +63,7 @@ export default async function HighlightsPage() {
 
       {h && (
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><span className="kicker">From our sample · {def} · latest daily sample n={h.cohortSize.toLocaleString("en-US")}</span></div>
+          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><span className="kicker">From our sample · {def} · new launches (no PumpSwap) · latest daily sample n={h.cohortSize.toLocaleString("en-US")}</span></div>
           <div className="panel split">
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
@@ -90,12 +93,12 @@ export default async function HighlightsPage() {
         </section>
       )}
 
-      <GainersLosers movers={movers} />
+      <GainersLosers movers={movers} asOf={asOf(movers)} />
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">Pools</h2><span className="kicker">Solana DEXes · 24h · live</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          {stocks ? `${stocks} of the 10 highest-volume Solana pools trade a tokenized stock (xStock). ` : "No tokenized stock is among the 10 highest-volume Solana pools right now. "}
+          {top10.length ? `The ${top10.length} highest-volume Solana pools traded ${usd(top10Volume)} in 24 h${dexCount ? `; ${dexCount[1]} of them are on ${dexCount[0]}` : ""}${stocks ? `, ${stocks} trade a tokenized stock (xStock)` : ""}. ` : ""}
           {medianAge !== null ? `Half of today's ${trending.length} trending pools are under ${medianAge < 2 ? `${(medianAge * 24).toFixed(0)} hours` : `${medianAge.toFixed(0)} days`} old.` : ""}
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(460px, 1fr))", gap: 16 }}>

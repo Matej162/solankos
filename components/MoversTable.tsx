@@ -16,7 +16,7 @@ function Spark({ values }: { values: number[] }) {
 }
 
 /** Today's top memecoin movers by 24 h change, filtered by 24 h volume; a click opens the Token report. */
-export function MoversTable({ movers }: { movers: Mover[] }) {
+export function MoversTable({ movers, asOf }: { movers: Mover[]; asOf?: string | null }) {
   const router = useRouter();
   const [min, setMin] = useState(1e5);
   const rows = useMemo(() => movers.filter((m) => (m.volume ?? 0) >= min && m.h24 !== null).sort((a, b) => Math.abs(b.h24!) - Math.abs(a.h24!)).slice(0, 10), [movers, min]);
@@ -25,7 +25,7 @@ export function MoversTable({ movers }: { movers: Mover[] }) {
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div className="section-head"><h2 className="section-title">Today on Solana</h2><span className="kicker">Top movers · memecoins</span></div>
+        <div className="section-head"><h2 className="section-title">Today on Solana</h2><span className="kicker">Top movers · memecoins{asOf ? ` · as of ${asOf}` : ""}</span></div>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <span className="kicker">24h volume</span>
           <div className="seg range-seg">{THRESHOLDS.map(([v, l]) => (<button key={v} data-on={v === min} onClick={() => setMin(v)}>{l}</button>))}</div>
@@ -55,7 +55,7 @@ export function MoversTable({ movers }: { movers: Mover[] }) {
           </tbody>
         </table>
       </div>
-      <div className="kicker" style={{ textTransform: "none", letterSpacing: 0 }}>Data by CoinGecko API · CoinGecko category “Solana Meme” · updated every 10 minutes</div>
+      <div className="kicker" style={{ textTransform: "none", letterSpacing: 0 }}>Data by CoinGecko API · CoinGecko category “Solana Meme” · updated every 5 minutes</div>
     </section>
   );
 }

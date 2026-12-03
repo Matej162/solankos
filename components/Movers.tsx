@@ -7,7 +7,7 @@ const THRESHOLDS: Array<[number, string]> = [[1e5, "≥$100k"], [1e6, "≥$1M"],
 const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(0)}k` : `$${v.toFixed(0)}`);
 
 /** Memecoin gainers and losers over 24 h, side by side, filtered by 24 h volume; a click opens the Token report. */
-export function GainersLosers({ movers }: { movers: Mover[] }) {
+export function GainersLosers({ movers, asOf }: { movers: Mover[]; asOf?: string | null }) {
   const router = useRouter();
   const [min, setMin] = useState(1e5);
   const pool = useMemo(() => movers.filter((m) => (m.volume ?? 0) >= min && m.h24 !== null), [movers, min]);
@@ -35,7 +35,7 @@ export function GainersLosers({ movers }: { movers: Mover[] }) {
   return (
     <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <div className="section-head"><h2 className="section-title">Top movers</h2><span className="kicker">Memecoins only · 24h</span></div>
+        <div className="section-head"><h2 className="section-title">Top movers</h2><span className="kicker">Memecoins only · 24h{asOf ? ` · as of ${asOf}` : ""}</span></div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}><span className="kicker">Min volume</span><div className="seg range-seg">{THRESHOLDS.map(([v, l]) => (<button key={v} data-on={v === min} onClick={() => setMin(v)}>{l}</button>))}</div></div>
       </div>
       {gainers[0] && losers[0] && (

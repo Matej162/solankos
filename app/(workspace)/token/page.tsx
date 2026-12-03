@@ -19,7 +19,8 @@ const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100)
 const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : v >= 1 ? `$${v.toFixed(2)}` : `$${v.toPrecision(3)}`);
 
 type Band = { label: string; k: number; n: number; pct: number };
-type Traits = { traits: { traits: Array<{ id: string; label: string; bands: Band[] }> } };
+type TraitSet = { traits: Array<{ id: string; label: string; bands: Band[] }> };
+type Traits = { traits: TraitSet; traitsLaunches?: TraitSet };
 
 /** Which band of a trait a value falls in (same cut points as the Odds page). */
 function bandOf(id: string, v: number | null): string | null {
@@ -31,10 +32,17 @@ function bandOf(id: string, v: number | null): string | null {
 }
 
 async function Search({ message }: { message?: string }) {
-  /* Real tokens from today's sample, as starting points */
-  const recent = await query<{ token_address: string; name: string; launchpad: string }>(
-    "SELECT token_address, name, launchpad FROM pools WHERE capture_kind = 'daily' ORDER BY created_at DESC LIMIT 8"
+  /* Real tokens from today's sample, as starting points: new launches only (no PumpSwap), each token and each name once */
+  const rows = await query<{ token_address: string; name: string; launchpad: string }>(
+    "SELECT token_address, name, launchpad FROM pools WHERE capture_kind = 'daily' AND launchpad != 'pumpswap' ORDER BY created_at DESC LIMIT 60"
   ).catch(() => []);
+  const seen = new Set<string>();
+  const recent = rows.filter((r) => {
+    const symbol = r.name.split(" / ")[0].trim().toUpperCase();
+    if (seen.has(r.token_address) || seen.has(symbol)) return false;
+    seen.add(r.token_address); seen.add(symbol);
+    return true;
+  }).slice(0, 8);
   return (
     <div className="content">
       <header className="page-head"><div><h1 className="page-title">Token report</h1><p className="page-sub">Paste any Solana token address: we measure it live by the same rules as the survival curves and place it on its launchpad&apos;s curve.</p></div></header>
@@ -69,7 +77,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
 
   const traits = await cached<Traits>(`odds:${def}`);
   const lp = r.launch.launchpadId ? launchpadName(r.launch.launchpadId) : null;
-  const cohortName = lp ? `${lp} tokens` : "sampled tokens on all launchpads";
+  const cohortName = lp ? (r.launch.launchpadId === "pumpswap" ? "PumpSwap pools (graduated pump.fun tokens)" : `${lp} tokens`) : "new tokens on all launchpads (weighted by launches)";
+  /* Trait bands: pump.fun's own for a pump.fun token, else all launchpads except PumpSwap (weighted) */
+  const traitSet = r.launch.launchpadId === "pump-fun" ? traits?.traits : traits?.traitsLaunches ?? traits?.traits;
   const s = r.status;
   const headline = !s.everAlive
     ? { big: "Never alive", text: `This token never had a real market by the ${def} definition, like ${r.cohort ? (100 - r.cohort.everAlivePct).toFixed(0) : "–"}% of sampled ${cohortName}.` }
@@ -120,11 +130,11 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(380px, 1fr))", gap: 22 }}>
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title">Traits vs survival</h2><span className="kicker">Token Info now · bands from the daily sample</span></div>
+          <div className="section-head"><h2 className="section-title">Traits vs survival</h2><span className="kicker">Token Info now · bands from the daily sample ({r.launch.launchpadId === "pump-fun" ? "pump.fun" : "all launches, weighted"})</span></div>
           <table className="table" style={{ fontSize: 13 }}>
             <thead><tr><th>Trait</th><th>This token</th><th>Band ever alive</th><th>n</th></tr></thead>
             <tbody>
-              {(traits?.traits.traits ?? []).map((t) => {
+              {(traitSet?.traits ?? []).map((t) => {
                 const v = t.id === "top10" ? r.traits.top10 : t.id === "dev" ? r.traits.devShare : r.traits.gtScore;
                 const b = t.bands.find((x) => x.label === bandOf(t.id, v));
                 return (<tr key={t.id} style={{ cursor: "default" }}><td>{t.label}</td><td style={{ textAlign: "left" }}>{v === null ? "–" : t.id === "gt" ? v.toFixed(0) : `${v.toFixed(1)}%`}</td><td>{b ? `${b.pct.toFixed(1)}% (${b.label})` : "–"}</td><td>{b ? b.n : "–"}</td></tr>);

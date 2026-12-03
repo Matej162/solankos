@@ -5,6 +5,7 @@ import { openDb } from "../pulse/db.ts";
 import { etfPanel } from "../pulse/etf-panel.ts";
 import { wilson } from "../pulse/insights.ts";
 import { kaplanMeier, medianHours } from "../pulse/survival.ts";
+import { launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare } from "../pulse/weights.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
 let passed = 0;
@@ -74,6 +75,24 @@ await test("ETF panel: all-zero day and copied day are 'not published', never 0"
   assert.equal(p.days[0].total.flow.reason, "all_zero"); assert.equal(p.days[0].total.assets.value, 150);
   assert.equal(p.days[1].funds.BBB.flow.value, 0, "a fund's 0 on a day another fund reported is a real 0");
   assert.equal(p.days[2].funds.AAA.flow.reason, "duplicate"); assert.equal(p.days[2].total.flow.reason, "duplicate");
+});
+
+await test("weights: equal weights give the plain Kaplan–Meier, median and share", () => {
+  const lives = [0.5, 1.5, 2, 3, 5, 8].map((hours, i) => ({ hours, censored: i % 3 === 2, everAlive: true }));
+  const at = [0, 1, 2, 4, 6, 10];
+  const plain = kaplanMeier(lives, at), weighted = weightedKM(lives.map((l) => ({ ...l, w: 7 })), at);
+  plain.forEach((p, i) => { assert.ok(Math.abs(p.survival - weighted[i].survival) < 1e-12); assert.equal(p.atRisk, weighted[i].atRisk); });
+  assert.equal(weightedQuantile(lives.map((l) => ({ ...l, w: 3 })), 0.5), medianHours(lives));
+  const share = weightedShare([true, false, false, true].map((x) => ({ x, w: 2 })));
+  assert.equal(share.pct, 50); assert.equal(share.nEff, 4); assert.ok(Math.abs(share.low - wilson(2, 4).low) < 1e-9);
+});
+await test("weights: a pool counts launches / sampled of its launchpad and capture window; PumpSwap is no launch", () => {
+  const p = (address: string, launchpad: string, pages: number, day = "2026-12-02") => ({ address, launchpad, capture_kind: "daily", cohort_day: "2026-12-01", captured_at: `${day}T18:00:00Z`, sample_pages_total: pages });
+  const pools = [p("a", "pump-fun", 100), p("b", "pump-fun", 100), p("c", "bags-fm", 2), p("d", "pumpswap", 10), p("e", "pump-fun", 50, "2026-12-03")];
+  const w = launchWeights(pools);
+  assert.equal(w.get("a"), 1000); assert.equal(w.get("c"), 40); assert.equal(w.get("e"), 1000);
+  const windows = launchWindows(pools);
+  assert.deepEqual(windows.map((x) => [x.key, x.launches, x.sampled]), [["daily|2026-12-02", 2040, 3], ["daily|2026-12-03", 1000, 1]]);
 });
 
 console.log(`compute tests: ${passed} passed`);

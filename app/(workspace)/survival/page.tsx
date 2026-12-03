@@ -35,18 +35,18 @@ export default async function SurvivalPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head">
           <h2 className="section-title">Survival overview</h2>
-          <span className="kicker">Sample n={d.pools.toLocaleString("en-US")} · {def} · launched {date(d.days.first)}–{date(d.days.last)}</span>
+          <span className="kicker">Sample n={(d.launches ?? d.pools).toLocaleString("en-US")} launches · {def} · launched {date(d.days.first)}–{date(d.days.last)}</span>
         </div>
         <div className="panel">
           <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
-            <div className="kpi"><span className="kicker">Ever alive<Info text="Share of sampled tokens that met the definition in at least one 24 h window." /></span><span className="kpi-value">{d.all.everAlivePct.toFixed(1)}%</span><span className="kpi-sub">sample n={d.pools.toLocaleString("en-US")}</span></div>
+            <div className="kpi"><span className="kicker">Ever alive<Info text="Share of new tokens that met the definition in at least one 24 h window, weighted by launches." /></span><span className="kpi-value">{d.all.everAlivePct.toFixed(1)}%</span><span className="kpi-sub">sample n={(d.launches ?? d.pools).toLocaleString("en-US")}</span></div>
             <div className="kpi"><span className="kicker">Alive at 1 h</span><span className="kpi-value">{pct(a1.survival)}</span><span className="kpi-sub">{a1.atRisk} still observed and alive</span></div>
             <div className="kpi"><span className="kicker">Alive at 24 h</span><span className="kpi-value">{pct(a24.survival)}</span><span className="kpi-sub">{a24.atRisk} still observed and alive</span></div>
             <div className="kpi"><span className="kicker">Alive at 7 d</span><span className="kpi-value">{a7.atRisk > 0 || a7.survival === 0 ? pct(a7.survival) : "–"}</span><span className="kpi-sub">{a7.atRisk < 20 ? `only ${a7.atRisk} observed this long: unreliable` : `${a7.atRisk} observed`}</span></div>
-            <div className="kpi"><span className="kicker">Median time of death<Info text="Among tokens that ever had a real market (Kaplan–Meier median of their lifetime)." /></span><span className="kpi-value">{fmtHours(k.deathQuartilesAmongAlive[1])}</span><span className="kpi-sub">{k.deathsObserved} deaths observed</span></div>
+            <div className="kpi"><span className="kicker">Median lifetime<Info text="Among new tokens that ever had a real market: the age by which half of them were dead (Kaplan–Meier, tokens still alive count as alive; weighted by launches)." /></span><span className="kpi-value">{fmtHours(k.deathQuartilesAmongAlive[1])}</span><span className="kpi-sub">{k.deathsObserved} deaths observed</span></div>
             <div className="kpi"><span className="kicker">First-hour multiplier<Info text="Chance to be alive at 24 h if alive at 1 h, divided by the chance from launch." /></span><span className="kpi-value">{Number.isFinite(c1.times) ? `${c1.times.toFixed(1)}×` : "–"}</span><span className="kpi-sub">odds of surviving the day</span></div>
           </div>
-          <div className="kpi-sub" style={{ padding: "8px 16px" }}>All launchpads pooled as sampled (pump.fun and PumpSwap are the largest samples), not weighted by launches.</div>
+          <div className="kpi-sub" style={{ padding: "8px 16px" }}>New launches on every launchpad except PumpSwap (its pools are graduated pump.fun tokens), weighted by launches indexed per launchpad and capture day, so pump.fun counts as much as it launches.</div>
         </div>
       </section>
 
@@ -64,7 +64,7 @@ export default async function SurvivalPage() {
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">Kill zone · time of death</h2><span className="kicker">{k.deathsObserved} deaths · {def}</span></div>
           {kz && <p className="section-note" style={{ margin: 0 }}>{kz}</p>}
-          <KillZoneChart bins={k.histogram} deaths={k.deathsObserved} />
+          <KillZoneChart bins={k.histogram} deaths={k.deathsObserved} floorMinutes={k.floorMinutes} />
         </section>
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">Token life funnel</h2><span className="kicker">Sample · {def}</span></div>
@@ -76,7 +76,7 @@ export default async function SurvivalPage() {
         <span style={{ fontSize: 44, fontWeight: 700, background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{c1.times.toFixed(1)}×</span>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: 1, minWidth: 260 }}>
           <b>Survive the first hour → {c1.times.toFixed(1)}× likelier to survive the day</b>
-          <span className="section-note">Alive at 1 h: {pct(c1.p24GivenX)} are alive at 24 h ({c1.atRiskAtX} tokens observed), against {pct(k.p24)} of all sampled tokens.</span>
+          <span className="section-note">Alive at 1 h: {pct(c1.p24GivenX)} are alive at 24 h ({c1.atRiskAtX} tokens observed), against {pct(k.p24)} of all new tokens from launch (weighted by launches). Since every token alive at 24 h was alive at 1 h, this multiplier is 1 ÷ the share alive at 1 h.</span>
         </div>
         <table className="table" style={{ width: "auto", fontSize: 12.5 }}>
           <thead><tr><th>If alive at</th><th>Alive at 24 h</th><th>×</th><th>n</th></tr></thead>

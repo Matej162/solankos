@@ -11,12 +11,12 @@ export function LaunchHour({ data, def }: { data: HourData[]; def: string }) {
   const d = data[i];
   const total = d.hours.reduce((s, h) => s + h.k, 0) / Math.max(1, d.hours.reduce((s, h) => s + h.n, 0));
   const max = Math.max(...d.hours.map((h) => (h.n ? h.k / h.n : 0)), total, 0.01);
-  const who = d.launchpads.length > 1 ? "all launchpads pooled" : launchpadName(d.launchpads[0]);
+  const who = d.launchpads.length > 1 ? "all launchpads except PumpSwap, pooled as sampled" : launchpadName(d.launchpads[0]);
   const significant = d.byHour.pValue < 0.05;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="seg range-seg" style={{ alignSelf: "flex-start" }}>
-        {data.map((x, j) => (<button key={j} data-on={j === i} onClick={() => setI(j)}>{x.launchpads.length > 1 ? "All (pooled)" : launchpadName(x.launchpads[0])}</button>))}
+        {data.map((x, j) => (<button key={j} data-on={j === i} onClick={() => setI(j)}>{x.launchpads.length > 1 ? "All launches (pooled)" : launchpadName(x.launchpads[0])}</button>))}
       </div>
       <p className="section-note" style={{ margin: 0 }}>
         {significant

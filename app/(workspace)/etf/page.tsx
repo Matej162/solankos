@@ -83,10 +83,10 @@ export default async function EtfPage() {
           <span className="kpi-sub">A 0 is real when another fund reported that day. Cumulative inflows are not shown: SoSoValue&apos;s per-fund sums disagree with its total.</span>
         </section>
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title">Daily memecoin launches</h2><span className="kicker">Indexed · all launchpads · CoinGecko</span></div>
-          <p className="section-note" style={{ margin: 0 }}>Launches never take a weekend off: about {launchDays.filter((d) => d.kind === "daily").length ? Math.round(launchDays.filter((d) => d.kind === "daily").reduce((s, d) => s + d.launches, 0) / launchDays.filter((d) => d.kind === "daily").length).toLocaleString("en-US") : "–"} a day indexed in our daily capture, while ETF desks published nothing on {etf.days.length - published.length} of {etf.days.length} trading days.</p>
+          <div className="section-head"><h2 className="section-title">Daily memecoin launches</h2><span className="kicker">Indexed · launchpads, no PumpSwap · CoinGecko</span></div>
+          <p className="section-note" style={{ margin: 0 }}>Launches never take a weekend off: about {launchDays.filter((d) => d.kind === "daily").length ? Math.round(launchDays.filter((d) => d.kind === "daily").reduce((s, d) => s + d.launches, 0) / launchDays.filter((d) => d.kind === "daily").length).toLocaleString("en-US") : "–"} a day indexed (mean of the 24 h windows before our {launchDays.filter((d) => d.kind === "daily").length} daily captures, PumpSwap not counted), while ETF desks published nothing on {etf.days.length - published.length} of {etf.days.length} trading days.</p>
           <LaunchBars days={launchDays} />
-          <span className="kpi-sub">Estimate from CoinGecko&apos;s pool index (pages × 20). Faded: days rebuilt later, which undercount (the index empties after about a week).</span>
+          <span className="kpi-sub">Estimate from CoinGecko&apos;s pool index (pages × 20). A daily bar is the 24 h before that day&apos;s capture (18:00 UTC); the same numbers are on Overview and in the League table. Faded: days rebuilt later, which undercount (the index empties after about a week).</span>
         </section>
       </div>
       <footer className="kpi-sub">ETF data by SoSoValue; launches by CoinGecko API.</footer>

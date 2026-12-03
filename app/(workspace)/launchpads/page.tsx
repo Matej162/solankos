@@ -25,9 +25,12 @@ export default async function LaunchpadsPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [l, s, g] = await Promise.all([cached<LeagueData>(`league:${def}`), survival(def), cached<{ graduation: GradFacts }>("launchpads")]);
   if (!l || !s) return <div className="content"><h1 className="page-title">Launchpads</h1><p className="section-note">No computed data yet.</p></div>;
-  const rows = [...l.rows].sort((a, b) => b.sampled - a.sampled);
-  const best = rows.filter((r) => r.sampled >= 50).reduce((a, b) => (b.everAlivePct > a.everAlivePct ? b : a));
-  const none = rows.filter((r) => r.everAlivePct === 0);
+  /* PumpSwap (graduated pump.fun tokens, clock from graduation) is listed last and never ranked against launchpads */
+  const rows = [...l.rows].sort((a, b) => (a.launchpad === "pumpswap" ? 1 : b.launchpad === "pumpswap" ? -1 : b.sampled - a.sampled));
+  const launchRows = rows.filter((r) => r.launchpad !== "pumpswap");
+  const best = launchRows.filter((r) => r.sampled >= 50).reduce((a, b) => (b.everAlivePct > a.everAlivePct ? b : a));
+  const none = launchRows.filter((r) => r.everAlivePct === 0);
+  const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
   const hi = medians[0], lo = medians.at(-1);
   const p = l.pump;
@@ -41,12 +44,12 @@ export default async function LaunchpadsPage() {
       </header>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">League table</h2><span className="kicker">Sample n={s.pools.toLocaleString("en-US")} · {def} · click a row</span></div>
+        <div className="section-head"><h2 className="section-title">League table</h2><span className="kicker">Sample n={s.pools.toLocaleString("en-US")} pools · {def} · click a row</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          Under the {def} definition, {launchpadName(best.launchpad)} has the most sampled tokens that ever had a real market ({best.everAlivePct.toFixed(1)}%, n={best.sampled.toLocaleString("en-US")}).
+          Under the {def} definition, {launchpadName(best.launchpad)} has the most new tokens that ever had a real market ({best.everAlivePct.toFixed(1)}%, n={best.sampled.toLocaleString("en-US")}; launchpads with at least 50 sampled).
           {none.length ? ` None of ${none.map((r) => `${launchpadName(r.launchpad)}'s ${r.sampled}`).join(", ")} sampled tokens did.` : ""}
         </p>
-        <League rows={rows} curves={s.curves} all={s.all} />
+        <League rows={rows} curves={s.curves} all={s.all} indexed={indexed} />
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

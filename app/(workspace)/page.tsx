@@ -6,7 +6,7 @@ import { EmbedButton } from "@/components/EmbedButton";
 import { MoversTable } from "@/components/MoversTable";
 import { SolPriceChart } from "@/components/SolPriceChart";
 import { Info } from "@/components/Tooltip";
-import { defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
+import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
 
 export const revalidate = 300;
 
@@ -74,10 +74,10 @@ export default async function OverviewPage() {
               <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"} · SoSoValue</span>
             </div>
             <div className="kpi">
-              <span className="kicker">Sampled today / alive 1h<Info text="Our daily random sample of new pools (all launchpads), not every launch: how many sampled tokens were still alive one hour after launch, by the chosen definition." /></span>
+              <span className="kicker">Sampled today / alive 1h<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
               <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
-              <span className="kpi-sub">{cohort && cohort.eligible1h ? `${((cohort.alive1h / cohort.eligible1h) * 100).toFixed(1)}% alive at 1h · sample n=${cohort.eligible1h}` : "no daily sample yet"}</span>
-              {cohort && <span className="kpi-sub">of ~{Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed that day</span>}
+              <span className="kpi-sub">{cohort && cohort.eligible1h ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h, weighted by launches · sample n=${cohort.eligible1h}` : "no daily sample yet"}</span>
+              {cohort && <span className="kpi-sub">of ~{Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed in the 24 h before the capture of {cohort.window.split("|")[1]}</span>}
             </div>
             <div className="kpi" style={{ background: "var(--acc-tint)" }}>
               <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>Degen index <span className="badge badge-warn">Calibrating</span></span>
@@ -114,7 +114,7 @@ export default async function OverviewPage() {
                   <span style={{ color: "var(--text2)" }}>Launches indexed per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
                   <span style={{ color: "var(--text2)" }}>Alive at 24 h ({def}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
                   <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
-                  <span className="kpi-sub" style={{ gridColumn: "1 / -1" }}>Latest daily sample {latestWindow.window.split("|")[1]} · sample n={latestWindow.sampled}, weighted by launches per launchpad</span>
+                  <span className="kpi-sub" style={{ gridColumn: "1 / -1" }}>Daily capture of {latestWindow.window.split("|")[1]} (24 h before it) · sample n={latestWindow.sampled} launches, PumpSwap left out, weighted by launches per launchpad</span>
                 </div>
               )}
             </div>
@@ -160,7 +160,7 @@ export default async function OverviewPage() {
         </div>
       </section>
 
-      <MoversTable movers={movers} />
+      <MoversTable movers={movers} asOf={asOf(movers)} />
       <footer className="kpi-sub">Data by CoinGecko API (market, on-chain), SoSoValue (SOL ETF). Pulse figures from our daily sample; see Method.</footer>
     </div>
   );

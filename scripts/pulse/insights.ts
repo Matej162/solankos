@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { openDb, type Store } from "./db.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { lifetime, poolsWithMinutes, type Lifetime, type Minute } from "./lifetimes.ts";
-import { curveOf, kaplanMeier } from "./survival.ts";
+import { weightedKM, weightedShare } from "./weights.ts";
 
 /**
  * The app's headline insights, each with its sample size and for both definitions (definitions.ts):
@@ -118,19 +118,22 @@ export async function graduationFacts(db: Store, pools: PoolData[]) {
 
 /* ---------- C: pump.fun vs PumpSwap, conditional ---------- */
 export function pumpConditional(pools: PoolData[], definition: Definition) {
-  const lives = (launchpad: string) => pools.filter((p) => p.launchpad === launchpad).map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition));
+  /* weighted by launches per capture window when the pools carry weights (workspace.load), as every launch number */
+  const lives = (launchpad: string) => pools.filter((p) => p.launchpad === launchpad).map((p) => ({ ...lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: (p as { w?: number }).w ?? 1 }));
   const pumpFun = pools.filter((p) => p.launchpad === "pump-fun");
   /* Graduation share among pump.fun pools whose graduation status was read when they were at least 24 h old (Token
    * Info at a backfill capture, or a refresh): a status read at birth misses the later graduations. */
   const eligible = pumpFun.filter((p) => Number(p.status_age_hours ?? 0) >= 24);
-  const graduated = eligible.filter((p) => p.curve_completed === 1 || (p.migrated_pool && p.migrated_pool !== p.address));
-  const pGraduate = wilson(graduated.length, eligible.length);
+  const isGrad = (p: PoolData) => p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address);
+  const graduated = eligible.filter(isGrad);
+  const share = weightedShare(eligible.map((p) => ({ x: isGrad(p), w: (p as { w?: number }).w ?? 1 })));
+  const pGraduate = { pct: share.pct, low: share.low, high: share.high };
   const pumpLives = lives("pump-fun");
   const swapLives = lives("pumpswap");
   const at = [...new Set([1, ...CHECKPOINTS])];
-  const pump = kaplanMeier(pumpLives, at);
-  const swap = kaplanMeier(swapLives, at);
-  const conditional = (points: ReturnType<typeof kaplanMeier>) => {
+  const pump = weightedKM(pumpLives, at);
+  const swap = weightedKM(swapLives, at);
+  const conditional = (points: ReturnType<typeof weightedKM>) => {
     const base = points.find((p) => p.hours === 1)!.survival;
     return points.map((p) => ({ hours: p.hours, survival: base > 0 ? Math.min(1, p.survival / base) : NaN, atRisk: p.atRisk }));
   };
@@ -139,8 +142,8 @@ export function pumpConditional(pools: PoolData[], definition: Definition) {
     pumpFunPools: pumpLives.length,
     pumpSwapPools: swapLives.length,
     pGraduate: { ...pGraduate, graduated: graduated.length, eligible: eligible.length },
-    pumpFun: curveOf("pump-fun", definition, pumpLives, CHECKPOINTS).points,
-    afterGraduation: curveOf("pumpswap", definition, swapLives, CHECKPOINTS).points,
+    pumpFun: weightedKM(pumpLives, CHECKPOINTS),
+    afterGraduation: weightedKM(swapLives, CHECKPOINTS),
     perLaunchAfterGraduation: swap.filter((p) => CHECKPOINTS.includes(p.hours)).map((p) => ({ hours: p.hours, survival: (pGraduate.pct / 100) * p.survival })),
     givenAlive1h: { pumpFun: conditional(pump), pumpSwap: conditional(swap) },
   };

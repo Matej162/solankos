@@ -5,39 +5,40 @@ import { SurvivalChart, type Curve } from "./SurvivalChart";
 
 type Row = {
   launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null;
-  alive24h: { survival: number; atRisk: number }; graduated: { k: number; n: number } | null;
+  alive24h: { survival: number; atRisk: number }; graduated: { k: number; n: number; share?: number } | null;
 };
 const hrs = (h: number | null) => (h === null ? "–" : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 
-/** League table; a click on a row shows that launchpad's survival curve against all launchpads pooled. */
-export function League({ rows, curves, all }: { rows: Row[]; curves: Curve[]; all: Curve }) {
+/** League table; a click on a row shows that launchpad's survival curve against all launches (weighted, no PumpSwap). */
+export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Curve[]; all: Curve; indexed: number }) {
   const [sel, setSel] = useState(rows[0]?.launchpad ?? "pump-fun");
   const curve = curves.find((c) => c.launchpad === sel);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ overflowX: "auto" }}>
         <table className="table" style={{ fontSize: 13 }}>
-          <thead><tr><th>Launchpad</th><th>Sampled</th><th>Indexed / day</th><th>Ever alive</th><th>Alive 24h</th><th>Median life*</th><th>Graduated</th></tr></thead>
+          <thead><tr><th>Launchpad</th><th>Sampled</th><th>Indexed / day</th><th>Ever alive</th><th>Alive 24h</th><th>Median lifetime*</th><th>Graduated</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.launchpad} onClick={() => setSel(r.launchpad)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(r.launchpad); }} style={{ background: r.launchpad === sel ? "var(--chip)" : undefined }} aria-selected={r.launchpad === sel}>
-                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: launchpadColor(r.launchpad) }} /><b>{launchpadName(r.launchpad)}</b>{r.launchpad === "pumpswap" && <span style={{ color: "var(--dim)", fontSize: 11.5 }}>graduated pump.fun</span>}</span></td>
+                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: launchpadColor(r.launchpad) }} /><b>{launchpadName(r.launchpad)}</b>{r.launchpad === "pumpswap" && <span style={{ color: "var(--dim)", fontSize: 11.5 }}>after graduation, not ranked</span>}</span></td>
                 <td style={{ textAlign: "right" }}>{r.sampled.toLocaleString("en-US")}</td>
                 <td>{r.launchesPerDay ? `~${Math.round(r.launchesPerDay).toLocaleString("en-US")}` : "–"}</td>
                 <td>{r.everAlivePct.toFixed(1)}%</td>
                 <td>{r.alive24h.atRisk > 0 || r.alive24h.survival === 0 ? pct(r.alive24h.survival) : "–"} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{r.alive24h.atRisk}</span></td>
                 <td>{hrs(r.medianAliveHours)}</td>
-                <td>{r.graduated ? `${pct(r.graduated.k / Math.max(1, r.graduated.n))} (${r.graduated.k}/${r.graduated.n})` : "–"}</td>
+                <td>{r.graduated ? `${pct(r.graduated.share ?? r.graduated.k / Math.max(1, r.graduated.n))} (${r.graduated.k}/${r.graduated.n})` : "–"}</td>
               </tr>
             ))}
           </tbody>
+          <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>Launches indexed / day</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>mean of the daily captures, PumpSwap not counted</td></tr></tfoot>
         </table>
       </div>
-      <span className="kpi-sub">* Median lifetime among tokens that ever had a real market. Alive 24h: Kaplan–Meier, after the slash the tokens still observed. Graduated: among tokens whose status was read at 24 h or older; PumpSwap pools are graduated tokens.</span>
+      <span className="kpi-sub">* Median lifetime: among tokens that ever had a real market, the age by which half were dead (Kaplan–Meier, tokens still alive count as alive), the same measure as on Survival. Alive 24h: Kaplan–Meier, after the slash the tokens still observed. Shares weighted by launches per capture day. Graduated: among tokens whose status was read at 24 h or older. PumpSwap pools are graduated pump.fun tokens counted from graduation, so they are not compared with launchpads.</span>
       {curve && (
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
-          <b>{launchpadName(sel)} vs all launchpads</b>
+          <b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b>
           <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} />
         </div>
       )}

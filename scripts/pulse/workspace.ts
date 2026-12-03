@@ -5,7 +5,8 @@ import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { wilson } from "./insights.ts";
 import { LOTTERY_RULE, lotteryMultiple } from "../../lib/core/odds.ts";
 import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
-import { kaplanMeier } from "./survival.ts";
+import { HOURS, type Curve } from "./survival.ts";
+import { isLaunch, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare, windowKey, type WLife } from "./weights.ts";
 
 /**
  * Solana Pulse workspace: the numbers behind the planned pages, on the data stored so far, for both definitions and
@@ -23,11 +24,16 @@ import { kaplanMeier } from "./survival.ts";
  */
 
 export type Pool = Awaited<ReturnType<typeof poolsWithMinutes>>[number] & {
-  name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; window_key: string;
+  name: string; cohort_day: string; capture_kind: string; captured_at: string; sample_pages_total: number | null; window_key: string;
+  /** launches this pool stands for in its capture window (weights.ts) */
+  w: number;
   info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null;
 };
 
 export const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "raydium-launchlab", "letsbonk-fun", "moonit"];
+/** Launchpads whose pools are new launches: every launch number uses these (PumpSwap = graduated pump.fun tokens). */
+export const LAUNCH_PADS = LAUNCHPADS.filter(isLaunch);
+const wlife = (p: Pool, definition: Definition): WLife => ({ ...lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: p.w });
 
 export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
@@ -36,18 +42,15 @@ export async function load(db: Store): Promise<Pool[]> {
       "SELECT address, name, cohort_day, capture_kind, sample_pages_total, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools"
     )).map((row) => [row.address, row])
   );
-  return base.map((pool) => {
-    const e = extra.get(pool.address)!;
-    /* The 24 h window a pool was sampled from: same capture run (captured within an hour) and same page total. */
-    return { ...pool, ...e, window_key: `${e.capture_kind}|${e.cohort_day}|${e.sample_pages_total}` };
-  });
+  const rows = base.map((pool) => ({ ...pool, ...extra.get(pool.address)! }));
+  const weights = launchWeights(rows);
+  return rows.map((pool) => ({ ...pool, window_key: windowKey(pool), w: weights.get(pool.address)! }));
 }
 
-/** Pools launched per day on a launchpad, from the sampled windows' page counts (20 pools a page), daily captures only. */
+/** Launches indexed per day on a launchpad: the mean over daily capture windows (launchWindows, the same numbers the
+ * Overview and SOL ETF pages show). Null for PumpSwap (graduations, not launches). */
 export function launchesPerDay(pools: Pool[], launchpad: string) {
-  const windows = new Map<string, number>();
-  for (const pool of pools) if (pool.launchpad === launchpad && pool.capture_kind === "daily" && pool.sample_pages_total) windows.set(pool.window_key, pool.sample_pages_total * 20);
-  const values = [...windows.values()];
+  const values = launchWindows(pools).filter((w) => w.kind === "daily" && w.byLaunchpad[launchpad]).map((w) => w.byLaunchpad[launchpad].launches);
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
 }
 
@@ -57,21 +60,48 @@ const ci = (k: number, n: number) => {
   return n ? `${w.pct.toFixed(1)}% [${w.low.toFixed(1)}–${w.high.toFixed(1)}] n=${n}` : "-";
 };
 
+/* ---------- survival curves, weighted ---------- */
+/** One curve, weighted by launches (weights.ts): ever alive share, KM points, median lifetime among ever alive. */
+export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean } {
+  const lives = group.map((p) => wlife(p, definition));
+  const ever = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
+  return {
+    launchpad, definition: definition.name, pools: lives.length, weighted: true, afterGraduation: launchpad === "pumpswap",
+    everAlivePct: lives.length ? ever.pct : 0,
+    medianHours: weightedQuantile(lives, 0.5),
+    medianAliveHours: weightedQuantile(lives.filter((l) => l.everAlive), 0.5),
+    points: weightedKM(lives, at),
+  };
+}
+
+/** A curve per launchpad (PumpSwap: after graduation), largest sample first. */
+export function weightedCurves(pools: Pool[], definition: Definition) {
+  return LAUNCHPADS.map((lp) => weightedCurve(lp, definition, pools.filter((p) => p.launchpad === lp))).filter((c) => c.pools > 0).sort((a, b) => b.pools - a.pools);
+}
+
+/** All launches pooled: every launchpad except PumpSwap, weighted by launches. */
+export const launchCurve = (pools: Pool[], definition: Definition) => weightedCurve("all", definition, pools.filter((p) => isLaunch(p.launchpad)));
+
 /* ---------- 1 funnel ---------- */
 export function funnel(pools: Pool[], definition: Definition) {
   return LAUNCHPADS.map((launchpad) => {
     const group = pools.filter((p) => p.launchpad === launchpad);
-    const lives = group.map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition));
-    const [s1, s24, s168] = kaplanMeier(lives, [1, 24, 168]);
-    const traded = group.filter((p) => p.minutes.length > 0).length;
+    const lives = group.map((p) => wlife(p, definition));
+    const [s1, s24, s168] = weightedKM(lives, [1, 24, 168]);
     const statusKnown = group.filter((p) => Number(p.status_age_hours ?? 0) >= 24);
-    const graduated = statusKnown.filter((p) => p.curve_completed === 1 || (p.migrated_pool && p.migrated_pool !== p.address)).length;
+    const isGrad = (p: Pool) => p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address);
+    /* k and n are pool counts; share is weighted by launches (weights.ts) */
+    const everTraded = weightedShare(group.map((p) => ({ x: p.minutes.length > 0, w: p.w })));
+    const everAlive = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
+    const graduated = weightedShare(statusKnown.map((p) => ({ x: isGrad(p), w: p.w })));
     return {
-      launchpad, definition: definition.name, sampled: group.length, launchesPerDay: launchesPerDay(pools, launchpad),
-      everTraded: { k: traded, n: group.length },
-      everAlive: { k: lives.filter((l) => l.everAlive).length, n: group.length },
+      launchpad, definition: definition.name, sampled: group.length, launchesPerDay: isLaunch(launchpad) ? launchesPerDay(pools, launchpad) : null,
+      afterGraduation: !isLaunch(launchpad),
+      everTraded: { k: everTraded.k, n: everTraded.n, share: everTraded.pct / 100 },
+      everAlive: { k: everAlive.k, n: everAlive.n, share: everAlive.pct / 100 },
       alive1h: s1, alive24h: s24, alive7d: s168,
-      graduated: launchpad === "pumpswap" ? null : { k: graduated, n: statusKnown.length },
+      medianLifeHours: weightedQuantile(lives.filter((l) => l.everAlive), 0.5),
+      graduated: isLaunch(launchpad) ? { k: graduated.k, n: graduated.n, share: graduated.pct / 100 } : null,
     };
   });
 }
@@ -79,32 +109,36 @@ export function funnel(pools: Pool[], definition: Definition) {
 /* ---------- 2 kill zone ---------- */
 const BINS: Array<[number, number, string]> = [[0, 5 / 60, "< 5 min"], [5 / 60, 0.25, "5–15 min"], [0.25, 1, "15–60 min"], [1, 3, "1–3 h"], [3, 6, "3–6 h"], [6, 12, "6–12 h"], [12, 24, "12–24 h"], [24, 72, "1–3 d"], [72, 168, "3–7 d"], [168, Infinity, "> 7 d"]];
 
-function quantileKM(lives: Lifetime[], q: number) {
-  const deaths = [...new Set(lives.filter((l) => !l.censored).map((l) => l.hours))].sort((a, b) => a - b);
-  for (const point of kaplanMeier(lives, deaths)) if (point.survival <= 1 - q) return point.hours;
-  return null;
-}
 
 export function killZone(pools: Pool[], definition: Definition, launchpads: string[]) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
-  const lives = group.map((p) => lifetime(p.minutes, p.createdAt, p.observedAt, definition));
+  const lives = group.map((p) => wlife(p, definition));
   const alive = lives.filter((l) => l.everAlive);
   const deaths = alive.filter((l) => !l.censored);
+  const deathWeight = deaths.reduce((s, l) => s + l.w, 0);
   /* Last trade of any size (raw activity end), censored if the pool traded in the 24 h before it was read. */
-  const lastTrade: Lifetime[] = group.map((p) => {
+  const lastTrade: WLife[] = group.map((p) => {
     const last = p.minutes.reduce((m, x) => Math.max(m, x.t), -Infinity);
-    if (!Number.isFinite(last)) return { hours: 0, censored: false, everAlive: false };
+    if (!Number.isFinite(last)) return { hours: 0, censored: false, everAlive: false, w: p.w };
     const censored = last > p.observedAt - 86_400;
-    return { hours: censored ? (p.observedAt - p.createdAt) / 3600 : Math.max(0, (last + 60 - p.createdAt) / 3600), censored, everAlive: true };
+    return { hours: censored ? (p.observedAt - p.createdAt) / 3600 : Math.max(0, (last + 60 - p.createdAt) / 3600), censored, everAlive: true, w: p.w };
   });
   const at = [1, 3, 6, 12, 24];
-  const km = kaplanMeier(lives, at);
+  const km = weightedKM(lives, at);
   const s = (h: number) => km.find((p) => p.hours === h)!;
+  /* Measurement floor: a token needs minTrades traded minutes to count as alive, so no death before about minTrades
+   * minutes after launch can be seen. Bins wholly below it are "below floor", not empty. */
+  const floorHours = definition.minTrades / 60;
   return {
     definition: definition.name, launchpads, pools: group.length, everAlive: alive.length, deathsObserved: deaths.length, censoredAlive: alive.length - deaths.length,
-    deathQuartilesAmongAlive: [0.25, 0.5, 0.75].map((q) => quantileKM(alive, q)),
-    lastAnyTradeQuartiles: [0.25, 0.5, 0.75].map((q) => quantileKM(lastTrade, q)),
-    histogram: BINS.map(([lo, hi, label]) => ({ label, k: deaths.filter((l) => l.hours >= lo && l.hours < hi).length })),
+    weighted: true, floorMinutes: definition.minTrades,
+    /* Median lifetime = weighted Kaplan–Meier median among tokens that ever had a real market (still-alive ones censored) */
+    deathQuartilesAmongAlive: [0.25, 0.5, 0.75].map((q) => weightedQuantile(alive, q)),
+    lastAnyTradeQuartiles: [0.25, 0.5, 0.75].map((q) => weightedQuantile(lastTrade, q)),
+    histogram: BINS.map(([lo, hi, label]) => {
+      const inBin = deaths.filter((l) => l.hours >= lo && l.hours < hi);
+      return { label, k: inBin.length, share: deathWeight ? inBin.reduce((a, l) => a + l.w, 0) / deathWeight : 0, belowFloor: hi <= floorHours, partlyBelowFloor: lo < floorHours && hi > floorHours };
+    }),
     /* P(alive at 24 h | alive at X) against P(alive at 24 h) from launch: "Y times the odds". */
     conditional24h: [1, 3, 6, 12].map((x) => ({
       x, survivalAtX: s(x).survival, atRiskAtX: s(x).atRisk,
@@ -180,7 +214,8 @@ export function degenComponents(pools: Pool[], definition: Definition) {
    * launches/sampled pools of its launchpad that window. */
   const windows = new Map<string, Pool[]>();
   for (const p of pools) {
-    const key = `${p.capture_kind}|${p.cohort_day}`;
+    if (!isLaunch(p.launchpad)) continue;
+    const key = p.window_key;
     if (!windows.has(key)) windows.set(key, []);
     windows.get(key)!.push(p);
   }
@@ -203,7 +238,7 @@ export function degenComponents(pools: Pool[], definition: Definition) {
           eligible24w += w;
           if (life.hours > 24) alive24w += w;
         }
-        if (launchpad !== "pumpswap" && Number(p.status_age_hours ?? 0) >= 24) {
+        if (Number(p.status_age_hours ?? 0) >= 24) {
           gradEligibleW += w;
           if (p.curve_completed === 1 || (p.migrated_pool && p.migrated_pool !== p.address)) gradW += w;
         }
@@ -224,20 +259,22 @@ export const LOTTERY = LOTTERY_RULE;
 export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = LOTTERY.baselineFromMin, baselineToMin = LOTTERY.baselineToMin) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
   const priced = group.filter((p) => p.minutes.some((m) => m.close != null));
-  const multiples: number[] = [];
+  const multiples: Array<{ m: number; w: number }> = [];
   let noBaseline = 0;
   for (const p of priced) {
     const m = lotteryMultiple(p.minutes, p.createdAt, baselineFromMin, baselineToMin);
     if (m === null) noBaseline += 1;
-    else multiples.push(m);
+    else multiples.push({ m, w: p.w });
   }
+  /* Several launchpads: weighted by launches (weights.ts), interval on the effective sample size; one launchpad: plain. */
+  const weighted = launchpads.length > 1;
   return {
-    launchpads, pools: group.length, priced: priced.length, noBaseline, measured: multiples.length, baselineFromMin, baselineToMin,
+    launchpads, weighted, pools: group.length, priced: priced.length, noBaseline, measured: multiples.length, baselineFromMin, baselineToMin,
     reached: LOTTERY.multiples.map((x) => {
-      const k = multiples.filter((m) => m >= x).length;
-      const w = wilson(k, multiples.length);
+      const share = weightedShare(multiples.map((r) => ({ x: r.m >= x, w: weighted ? r.w : 1 })));
+      const k = share.k;
       /* "1 in N": N = 1/p; the interval is the inverse of the share's interval. */
-      return { multiple: x, k, n: multiples.length, oneIn: k ? multiples.length / k : null, oneInLow: w.high ? 100 / w.high : null, oneInHigh: w.low ? 100 / w.low : null };
+      return { multiple: x, k, n: multiples.length, oneIn: k ? 100 / share.pct : null, oneInLow: share.high ? 100 / share.high : null, oneInHigh: share.low ? 100 / share.low : null };
     }),
   };
 }
@@ -284,11 +321,11 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/workspace.ts"))
     computedAt: new Date().toISOString(),
     pools: pools.length,
     funnel: defs.flatMap((d) => funnel(pools, d)),
-    killZone: defs.flatMap((d) => [killZone(pools, d, LAUNCHPADS), killZone(pools, d, ["pump-fun"]), killZone(pools, d, ["pumpswap"])]),
-    heatmap: defs.flatMap((d) => [heatmap(pools, d, LAUNCHPADS), heatmap(pools, d, ["pump-fun"])]),
+    killZone: defs.flatMap((d) => [killZone(pools, d, LAUNCH_PADS), killZone(pools, d, ["pump-fun"]), killZone(pools, d, ["pumpswap"])]),
+    heatmap: defs.flatMap((d) => [heatmap(pools, d, LAUNCH_PADS), heatmap(pools, d, ["pump-fun"])]),
     degen: defs.map((d) => ({ definition: d.name, windows: degenComponents(pools, d) })),
     themes: themes(pools, DEFINITIONS.default),
-    lottery: [LAUNCHPADS, ["pump-fun"], ["pumpswap"]].map((l) => lottery(pools, l)),
+    lottery: [LAUNCH_PADS, ["pump-fun"], ["pumpswap"]].map((l) => lottery(pools, l)),
   };
   const out = resolve(import.meta.dirname, "../../out");
   mkdirSync(out, { recursive: true });
