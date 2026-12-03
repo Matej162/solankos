@@ -13,7 +13,7 @@ export const revalidate = 600;
 
 type Pick = { address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; alive: boolean };
 type Highlights = {
-  cohortSize: number; windowEnd: string | null; sampled: number; stillAlive: number; deathsInCohort: number;
+  cohortSize: number; windowEnd: string | null; sampled: number; stillAlive: number; deathsInCohort: number; floorMinutes?: number; deathsAtFloor?: number;
   longest: Pick | null; fastestDeath: Pick | null; launchpadOfDay: { launchpad: string; n: number; k: number; pct: number; low: number; high: number } | null;
 };
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
@@ -81,6 +81,9 @@ export default async function HighlightsPage() {
               {h.fastestDeath ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700 }}>{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
                 <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: had a real market, then its last real trade came {hrs(h.fastestDeath.hours)} after launch ({h.deathsInCohort} such deaths in the latest sample).</span>
+                {h.floorMinutes !== undefined && h.fastestDeath.hours * 60 < h.floorMinutes + 5 && (
+                  <span className="section-note"><span className="badge" style={{ marginRight: 6 }}>measurement floor</span>The {def} rule needs {h.floorMinutes} traded minutes, so no death before about {h.floorMinutes} min can be seen; faster ones count as never alive. {h.deathsAtFloor} of {h.deathsInCohort} deaths came within {h.floorMinutes + 5} min.</span>
+                )}
               </>) : <span className="section-note">No death among tokens that had a market in the latest sample.</span>}
             </div>
           </div>

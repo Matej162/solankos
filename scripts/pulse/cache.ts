@@ -104,7 +104,13 @@ async function highlights(db: Store, pools: Pool[], definition: Definition) {
     return { launchpad, n: g.length, k, ...wilson(k, g.length) };
   }).filter((x) => x.n >= 20).sort((a, b) => b.pct - a.pct);
   const deaths = cohort.filter((p) => life.get(p.address)!.everAlive && !life.get(p.address)!.censored).sort((a, b) => life.get(a.address)!.hours - life.get(b.address)!.hours);
+  /* Measurement floor (3 December 2026): trades are counted as traded minutes, so a token needs minTrades traded
+   * minutes before it can count as alive, and no death before about minTrades minutes after launch is visible (faster
+   * deaths count as never alive). The page shows the floor and how many deaths sit within 5 min of it. */
+  const floorMinutes = definition.minTrades;
+  const deathsAtFloor = deaths.filter((p) => life.get(p.address)!.hours * 60 < floorMinutes + 5).length;
   return {
+    floorMinutes, deathsAtFloor,
     cohortSize: cohort.length, windowEnd: run?.started_at ?? null,
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
     launchpadOfDay: byLp[0] ?? null, launchpadRanking: byLp,
