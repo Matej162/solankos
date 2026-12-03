@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-import { openDb } from "./db.ts";
+import { finishRun, openDb, startRun } from "./db.ts";
 import { limitFromQuota } from "./budget.ts";
 
 /**
@@ -30,6 +30,25 @@ const logs = resolve(root, "data/logs");
 mkdirSync(logs, { recursive: true });
 const log = resolve(logs, `${new Date().toISOString().slice(0, 10)}.log`);
 const tsx = resolve(root, "node_modules/tsx/dist/cli.mjs");
+const HOUR = 3_600_000;
+const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
+
+/* A second run the same evening (the fallback cron, 3 December 2026) does nothing when a whole daily run without failed
+ * steps finished less than 20 hours ago, or one started less than 6 hours ago and is still going (the job's limit is
+ * 5 hours): no second refresh, no calls spent. A run with failed steps does not count, so the fallback retries them. */
+const db = await openDb();
+const recent = await db.get<{ done: string | null; going: string | null }>(
+  "SELECT MAX(CASE WHEN finished_at IS NOT NULL AND note IS NULL AND started_at >= ? THEN started_at END) AS done, MAX(CASE WHEN finished_at IS NULL AND started_at >= ? THEN started_at END) AS going FROM runs WHERE job = 'daily'",
+  [ago(20), ago(6)],
+);
+if (recent?.done || recent?.going) {
+  const why = recent.going ? `a daily run started at ${recent.going} is still going` : `a daily run started at ${recent.done} finished without failed steps`;
+  appendFileSync(log, `\n=== daily skipped ${new Date().toISOString()}: ${why}\n`);
+  console.log(`daily skipped: ${why}`);
+  await db.close();
+  process.exit(0);
+}
+const dailyRun = await startRun(db, "daily");
 
 /* Today's call limit for every step, from the month's remaining quota (budget.ts). PULSE_DAILY_CALL_LIMIT set by hand
  * (environment) wins. */
@@ -56,11 +75,14 @@ function step(script: string, args: string[] = []) {
 
 /* Hours since the last daily capture (or catch-up) started; more than 30 means at least one day was missed. A capture
  * that started less than 20 hours ago (a second run the same day, by hand, or the computer and the cloud on the same
- * database) is not repeated: the day's sample would be doubled. */
-const db = await openDb();
-const last = await db.get<{ at: string | null }>("SELECT MAX(started_at) AS at FROM runs WHERE job IN ('capture', 'capture-catchup') AND (note IS NULL OR note LIKE 'window%') AND finished_at IS NOT NULL");
-await db.close();
-const gapHours = last?.at ? (Date.now() - Date.parse(last.at)) / 3_600_000 : 0;
+ * database) is not repeated: the day's sample would be doubled. A capture still going counts too when it started less
+ * than 6 hours ago (another writer on the same database); an older unfinished one was cut off and does not count. */
+const last = await db.get<{ at: string | null }>(
+  "SELECT MAX(started_at) AS at FROM runs WHERE job IN ('capture', 'capture-catchup') AND (note IS NULL OR note LIKE 'window%') AND (finished_at IS NOT NULL OR started_at >= ?)",
+  [ago(6)],
+);
+await db.close(); // not held open for hours of steps (a remote database drops idle connections)
+const gapHours = last?.at ? (Date.now() - Date.parse(last.at)) / HOUR : 0;
 const captureDue = !last?.at || gapHours >= 20;
 
 step("scripts/pulse/refresh.ts");
@@ -87,6 +109,12 @@ step("scripts/pulse/market.ts");
 }
 step("scripts/pulse/cache.ts");
 step("scripts/pulse/status.ts");
+/* The run's own row: note null = every step passed (a fallback run the same evening then skips) */
+{
+  const end = await openDb();
+  await finishRun(end, dailyRun, null, failed.length ? `failed: ${failed.join(", ")}`.slice(0, 500) : null);
+  await end.close();
+}
 if (failed.length) {
   console.log(`failed steps: ${failed.join(", ")}`);
   process.exitCode = 1;

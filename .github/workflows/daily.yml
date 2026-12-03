@@ -8,7 +8,8 @@ on:
   schedule:
     - cron: "17 18 * * *" # 18:17 UTC = 19:17 in Ljubljana (winter time); not on the full hour, when GitHub drops runs most
     # Fallback: GitHub sometimes drops a scheduled run (it dropped 18:00 UTC on 2 December 2026). A second run the same
-    # evening is cheap: daily.ts does not repeat a capture that started less than 20 hours ago, and etf.ts fetches once a day.
+    # evening is cheap: daily.ts stops at once when a daily run without failed steps finished in the last 20 hours or one
+    # is still going (started in the last 6 hours); the concurrency group below makes it wait for a running one.
     - cron: "13 21 * * *"
   workflow_dispatch: {}
 
