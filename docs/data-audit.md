@@ -137,16 +137,20 @@ mode = cache-only, ali `gh workflow run daily.yml -f mode=cache-only`. Preverjen
 
 ### Token report
 Status živo po istem pravilu kot krivulje (`lib/core/survival-rules.ts`). Od 4. 12. glavna številka za živ token:
-»Of [launchpad] tokens still alive at A, X% were still alive [B − A] later (n=…)« = S(B) / S(A) na KM krivulji
-launchpada (`lib/core/outlook.ts`). A = največja ura mreže (0–24 h, nato 2–7 d), ki ni po starosti tokena (stran
-izpiše obe); B = zadnja ura z ≥ 5 živimi; n = živi pri A. Pod tem deleži pri A+1, A+3, A+6, A+12 h, 24 h, 2, 3, 7 d
-(kjer je ≥ 5 živih), »half of the cohort gone after« (prva ura z deležem ≤ 50 %, sicer »–«) in krivulja od A naprej.
-Ob vsakem takem deležu (glavni, horizonti, kartica pump.fun na Overviewu) stoji »k of n · 95% CI a–b%«: k = živi pri B,
-n = živi pri A, katerih stanje pri B je znano (umrli prej ali opazovani do B; `pairN` v predpomnilniku krivulj), interval
-po Wilsonu na štetju; delež sam je utežen KM, zato se lahko razlikuje od k/n (npr. strict pump.fun 1 → 6 h: 54,8 %,
-5 of 10, CI 24–76 %). Brez 5 živih pri A ali pozneje: »too few tokens observed this long yet (k alive at … so far)«. Diplomiran pump.fun token
-(PumpSwap pool in pump.fun pool ali naslov na »pump«): skupina PumpSwap, starost od diplome (nastanek PumpSwap poola),
-na strani napisano. Brez pasov lastnosti (ni napovedi po lastnostih), brez značk buyers/dev sold, brez Blinka.
+»Of [launchpad] tokens still alive at A, X% were still alive [B − A] later (k of n · 95% CI a–b%)«. En launchpad, zato
+navadna štetja brez uteži (`lib/core/outlook.ts`, štetja `pairs` in `plain` v predpomnilniku krivulj): n = žetoni, živi
+pri A, katerih zadnja meritev je bila vsaj B ur po nastanku (imeli so čas doseči B), ne glede na izid; k = od teh živi pri
+B; X = k / n; Wilsonov interval na istih k in n. Izbira po času opazovanja, ne po izidu: »stanje znano« (umrli prej ali
+opazovani do B) bi štel mlade mrtve in izpustil mlade žive in delež znižal (PumpSwap strict 5 → 24 h: 35,7 % namesto
+45,5 %). A = največja ura mreže (0–24 h, nato 2–7 d), ki ni po starosti tokena (stran izpiše obe), z vsaj 5 živimi; B se
+pokaže samo s k ≥ 5. Pod tem deleži pri A+1, A+3, A+6, A+12 h, 24 h, 2, 3, 7 d, »half of the cohort gone after« (prva
+ura s k / n ≤ 50 %) in krivulja od A naprej, vse k / n. Kartica pump.fun na Overviewu po istem pravilu (strict 1 → 6 h:
+5 of 10 = 50 %, CI 24–76 %; default 1 → 12 h: 9 of 23 = 39,1 %), njena krivulja = od žetonov, prebranih vsaj t ur po
+nastanku, živi pri t. Uteži samo, kjer se mešajo launchpadi (all launches, Today's sample, Odds All, Weekly); žeton z
+nevzorčenega launchpada nima obeta. Brez 5 živih pri A ali pozneje: »too few tokens observed this long yet (k alive at …
+so far)«. Diplomiran pump.fun token (PumpSwap pool in pump.fun pool ali naslov na »pump«): skupina PumpSwap, starost od
+diplome (nastanek PumpSwap poola), na strani napisano. Brez pasov lastnosti (ni napovedi po lastnostih), brez značk
+buyers/dev sold, brez Blinka.
 Predlogi tokenov: samo lansiranja, vsak token in vsako ime enkrat.
 
 ### SOL: »below its 1-year high« in »down on the year«

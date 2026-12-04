@@ -4,7 +4,7 @@ import { CheckToken } from "@/components/CheckToken";
 import { MiniBars, MiniCurve } from "@/components/MiniCurve";
 import { BEST_RULE_TEXT, MIN_ALIVE, observedFor, pickBest, tooFew } from "@/lib/core/best";
 import { lotteryText } from "@/lib/core/odds";
-import { countsFor, countsText, gridLabel } from "@/lib/core/outlook";
+import { CURVE_HOURS, countsText, gridLabel, pairShare, shareOf } from "@/lib/core/outlook";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { cached } from "@/lib/server/db";
 import { asOf, defFrom, memeMovers, overview } from "@/lib/server/overview";
@@ -51,17 +51,19 @@ export default async function OverviewPage() {
   ]);
   const defName = def === "strict" ? "Strict" : "Default";
 
-  /* ---- hero card: the pump.fun curve, A → B between horizons with MIN_ALIVE alive; the axis ends at B ---- */
+  /* ---- hero card: pump.fun alone, plain counts (lib/core/outlook.ts): A → B between horizons with MIN_ALIVE alive;
+   * k of n = alive at B of the tokens alive at A that had time to reach B; the axis ends at B ---- */
   const pf = surv?.curves.find((c) => c.launchpad === "pump-fun") ?? null;
-  const shownH = HORIZONS.filter((h) => pf?.points.some((p) => p.hours === h));
+  const shownH = HORIZONS.filter((h) => (pf?.plain?.[h]?.[0] ?? 0) >= MIN_ALIVE);
   const B = shownH.at(-1) ?? null;
   const A = B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
-  const pa = pf?.points.find((p) => p.hours === A), pb = pf?.points.find((p) => p.hours === B);
-  const cond = A !== null && B !== null && B > A && pa && pb && pa.survival > 0 ? { A, B, share: (pb.survival / pa.survival) * 100, n: pa.backing?.alive ?? 0, counts: countsFor(A, B, pf?.aliveByHour, pf?.pairN) } : null;
-  const heroPoints = (pf?.points ?? []).filter((p) => B !== null && p.hours <= B).map((p) => ({
-    x: p.hours, y: p.survival,
-    tip: `${p.hours ? `${gridLabel(p.hours)} after launch` : "At launch (ever had a real market)"}: ${pct(p.survival * 100)} of sampled pump.fun tokens alive · ${p.backing?.alive ?? "–"} tokens alive`,
-  }));
+  const pair = A !== null && B !== null && B > A ? pairShare(pf?.pairs, A, B) : null;
+  const cond = pair && pair.k >= MIN_ALIVE ? { A: A!, B: B!, ...pair } : null;
+  /* the curve: of the tokens read at least t hours after creation, the share alive at t (never alive count as dead) */
+  const heroPoints = CURVE_HOURS.filter((t) => B !== null && t <= B && (pf?.plain?.[t]?.[0] ?? 0) >= MIN_ALIVE).map((t) => {
+    const s = shareOf(pf!.plain![t][0], pf!.plain![t][1]);
+    return { x: t, y: s.share, tip: `${t ? `${gridLabel(t)} after launch` : "At launch (ever had a real market)"}: ${pct(s.share * 100)} of sampled pump.fun tokens alive · ${countsText(s)}` };
+  });
 
   /* ---- today's sample: the latest daily capture, three parts ---- */
   const cohort = o.pulse?.cohort ?? null;
@@ -138,7 +140,7 @@ export default async function OverviewPage() {
             {cond ? (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 <p style={{ margin: 0, color: "var(--text2)", fontSize: 14, lineHeight: 1.45 }}>Of pump.fun tokens still alive at <b style={{ color: "var(--text)" }}>{gridLabel(cond.A)}</b>, this many were still alive at <b style={{ color: "var(--text)" }}>{gridLabel(cond.B)}</b>:</p>
-                <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}><span className="ov-big">{pct(cond.share)}</span><span className="mono" style={{ fontSize: 12, color: "var(--dim)" }}>{cond.counts ? countsText(cond.counts) : `n=${cond.n} alive at ${gridLabel(cond.A)}`}</span></div>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}><span className="ov-big">{pct(cond.share * 100)}</span><span className="mono" style={{ fontSize: 12, color: "var(--dim)" }}>{countsText(cond)}</span></div>
               </div>
             ) : (
               <p style={{ margin: 0, color: "var(--text2)", fontSize: 14 }}>Of pump.fun tokens alive at 1 h: {tooFew(pf?.aliveSoFar?.[1] ?? 0)}.</p>
@@ -150,7 +152,7 @@ export default async function OverviewPage() {
             )}
             <div className="ov-curve-foot mono">
               <span>{pf?.observedHours !== undefined ? `${observedFor(pf.observedHours)}; the axis ends at the last horizon with ${MIN_ALIVE}+ tokens alive` : ""}</span>
-              <span>alive = real volume and trades over the past 24 h{cond?.counts ? ` · k of n: alive at ${gridLabel(cond.B)} of those alive at ${gridLabel(cond.A)} with a known fate; share weighted, 95% Wilson CI on the counts` : ""}</span>
+              <span>alive = real volume and trades over the past 24 h · n: tokens alive at {cond ? gridLabel(cond.A) : "A"} that had time to reach {cond ? gridLabel(cond.B) : "B"}</span>
             </div>
           </div>
         </div>

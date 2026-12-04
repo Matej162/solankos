@@ -81,7 +81,7 @@ export const observedHours = (group: Pool[]) => group.reduce((m, p) => Math.max(
 /* ---------- survival curves, weighted ---------- */
 /** One curve, weighted by launches (weights.ts): ever alive share, KM points, median lifetime among ever alive. The
  * points end at the last hour with at least MIN_ALIVE tokens alive (lib/core/best.ts); medians likewise. */
-export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number>; aliveByHour: Record<number, number>; pairN: Record<number, Record<number, number>> } {
+export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number>; aliveByHour: Record<number, number>; pairs: Record<number, Record<number, [number, number]>>; plain: Record<number, [number, number]> } {
   const lives = group.map((p) => wlife(p, definition));
   const ever = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
   /* what stands behind each point (lib/core/best.ts): tokens alive at t, tokens whose state at t is known, and the
@@ -98,11 +98,15 @@ export function weightedCurve(launchpad: string, definition: Definition, group: 
     aliveSoFar: Object.fromEntries([1, 24, 72, 168].map((h) => [h, aliveAt(lives, h)])) as Record<number, number>,
     /* tokens alive at every grid hour, also past the last shown point: "k so far" on the Token report */
     aliveByHour: Object.fromEntries(at.map((h) => [h, aliveAt(lives, h)])) as Record<number, number>,
-    /* "k of n" behind S(b) / S(a) (Token report, Overview, 4 December 2026): n = tokens alive at a whose state at b is
-     * known (died before b, or observed at least until b); k = tokens alive at b (aliveByHour). Only pairs where both
-     * hours have MIN_ALIVE alive, i.e. both points are shown. */
-    pairN: Object.fromEntries(at.filter((a) => enoughAlive(aliveAt(lives, a))).map((a) => [a, Object.fromEntries(at.filter((b) => b > a && enoughAlive(aliveAt(lives, b)))
-      .map((b) => [b, lives.filter((l) => l.everAlive && (l.hours > a || (l.censored && l.hours >= a)) && (!l.censored || l.hours >= b)).length]))])) as Record<number, Record<number, number>>,
+    /* One launchpad, plain counts (Token report, Overview pump.fun card; 4 December 2026): of the tokens alive at a
+     * whose last read came at least b hours after creation (time to reach b, whatever happened), k were alive at b.
+     * Selected by observation time, not by outcome, so no bias from tokens not yet old enough; share = k / n, Wilson
+     * interval on the same k and n. plain[t]: of all tokens read at least t hours after creation, k alive at t. */
+    pairs: Object.fromEntries(at.filter((a) => enoughAlive(aliveAt(lives, a))).map((a) => {
+      const fromA = lives.map((l, i) => ({ l, span: (group[i].observedAt - group[i].createdAt) / 3600 })).filter((x) => aliveAt([x.l], a) > 0);
+      return [a, Object.fromEntries(at.filter((b) => b > a).map((b) => { const n = fromA.filter((x) => x.span >= b); return [b, [n.filter((x) => aliveAt([x.l], b) > 0).length, n.length]]; }).filter(([, kn]) => (kn as number[])[1] > 0))];
+    })) as Record<number, Record<number, [number, number]>>,
+    plain: Object.fromEntries(at.map((t) => { const n = lives.filter((_, i) => (group[i].observedAt - group[i].createdAt) / 3600 >= t); return [t, [n.filter((l) => aliveAt([l], t) > 0).length, n.length]]; })) as Record<number, [number, number]>,
     medianHours: gatedQuantile(lives, 0.5),
     medianAliveHours: gatedQuantile(lives.filter((l) => l.everAlive), 0.5),
     /* alive at t only falls with t, so the kept points are the curve up to its last shown hour */

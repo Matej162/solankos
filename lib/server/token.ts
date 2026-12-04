@@ -1,5 +1,5 @@
 import { lotteryMultiple } from "../core/odds";
-import { outlook } from "../core/outlook";
+import { gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
 import { DEFINITIONS, lifetime, type Minute } from "../core/survival-rules";
 import { cached } from "./db";
 import { cg } from "./coingecko";
@@ -91,8 +91,15 @@ export async function tokenReport(address: string, def: Def) {
   /* none beyond the curve's last shown hour (fewer than 5 sampled tokens alive that long, lib/core/best.ts) */
   const lastShown = curve?.points.at(-1)?.hours ?? -1;
   const pointAt = (h: number) => (h > lastShown ? null : curve?.points.filter((p) => p.hours <= h).at(-1) ?? null);
-  const cohortAtAge = pointAt(Math.min(ageHours, 168));
-  const cohortAtDeath = !life.censored ? pointAt(Math.max(1, life.hours)) : null;
+  /* One launchpad: plain k of n (tokens read at least that long after creation, alive then; lib/core/outlook.ts), shown
+   * with at least 5 alive. Not a sampled launchpad: the all-launches curve, weighted (launchpads mixed). */
+  const at = (h: number): (Partial<Share> & { share: number }) | null => {
+    if (!launchpadId) { const p = pointAt(h); return p ? { share: p.survival } : null; }
+    const kn = curve?.plain?.[gridHourAt(Math.min(h, 168))];
+    return kn && kn[0] >= 5 ? shareOf(kn[0], kn[1]) : null;
+  };
+  const cohortAtAge = at(ageHours);
+  const cohortAtDeath = !life.censored ? at(Math.max(1, life.hours)) : null;
 
   return {
     address, def,
@@ -116,7 +123,8 @@ export async function tokenReport(address: string, def: Def) {
     },
     cohort: curve ? { launchpad: launchpadId, pools: curve.pools, everAlivePct: curve.everAlivePct, atAge: cohortAtAge, atDeath: cohortAtDeath, points: curve.points, observedHours: curve.observedHours ?? null } : null,
     /* S(age + h) / S(age) on the cohort's curve, only where 5+ tokens are alive (lib/core/outlook.ts) */
-    outlook: curve && life.censored ? outlook(curve.points, ageHours, curve.aliveByHour, curve.pairN) : null,
+    /* one launchpad only: plain counts (lib/core/outlook.ts); a token of an unsampled launchpad gets no outlook */
+    outlook: curve && launchpadId && life.censored ? outlook(ageHours, curve.pairs, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
   };
 }
