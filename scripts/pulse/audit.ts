@@ -141,7 +141,7 @@ const rows: Array<[string, number | null, number | null, string]> = [];
 const rule: string[] = [];
 const leaks: string[] = [];
 /* wording the strict pages must show (checked with --page) */
-const expect: Array<{ path: string; must: string[]; mustNot: string[]; what: string }> = [];
+const expect: Array<{ path: string; must: string[]; mustNot: string[]; what: string; def?: Def }> = [];
 const add = (label: string, page: number | null | undefined, mine: number | null, unit = "") => rows.push([label, page ?? null, mine, unit]);
 
 for (const def of ["strict", "default"] as Def[]) {
@@ -521,9 +521,10 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: Overview hero, k (alive at B)`, pageKN?.[0] ?? null, mine?.k ?? null, "");
   add(`${def}: Overview hero, n (alive at A, read >= B h after creation)`, pageKN?.[1] ?? null, mine?.n ?? null, "");
   add(`${def}: Overview hero, share = k / n (%)`, pageKN ? (pageKN[0] / pageKN[1]) * 100 : null, mine ? (mine.k / mine.n) * 100 : null, "%");
-  if (def === "strict" && mine) {
-    const ci = wilsonPct(mine.k / mine.n, mine.n);
-    expect.push({ path: "/", what: "hero: share, k of n and Wilson CI", must: [`${mine.k} of ${mine.n} · 95% CI ${Math.round(ci.low)}–${Math.round(ci.high)}%`], mustNot: ["share weighted"] });
+  /* both definitions: whenever the share is shown, k of n and the interval stand beside it */
+  if (mine) {
+    const ci = wilsonPct(mine.k / mine.n, mine.n), pctText = (v: number) => (v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
+    expect.push({ path: "/", def, what: `hero (${def}): share, k of n and Wilson CI`, must: [pctText((mine.k / mine.n) * 100), `${mine.k} of ${mine.n} · 95% CI ${Math.round(ci.low)}–${Math.round(ci.high)}%`], mustNot: ["share weighted"] });
   }
   /* the hero curve: of the tokens read >= t h after creation, alive at t (points shown with >= MIN_ALIVE alive) */
   for (const t of HOURS.filter((x) => B !== null && x <= B)) {
@@ -633,6 +634,8 @@ const { outlook } = await import("../../lib/core/outlook.ts");
           add(`${label} ${a}→${x} h: share = k / n (%)`, h ? h.share * 100 : null, (c.k / c.n) * 100, "%");
           if (h && (h.k !== c.k || h.n !== c.n)) rule.push(`${label}: horizon ${x} h shows ${h.k} of ${h.n}, independent ${c.k} of ${c.n}`);
           if (c.k < MIN_ALIVE) rule.push(`${label}: horizon ${x} h shown with k=${c.k}`);
+          /* an interval beside every share shown */
+          if (h && !(Number.isFinite(h.low) && Number.isFinite(h.high))) rule.push(`${label}: horizon ${x} h without an interval`);
         }
         /* the curve from this age on: every point */
         if (page?.kind === "ok") for (const pt of page.forward) { const c = kn(pt.hours); if (pt.k !== c.k || pt.n !== c.n) rule.push(`${label}: curve at ${pt.hours} h shows ${pt.k} of ${pt.n}, independent ${c.k} of ${c.n}`); }
@@ -697,8 +700,9 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
   const html = new Map<string, string>();
   let wrong = 0;
   for (const e of expect) {
-    if (base && !html.has(e.path)) html.set(e.path, await (await fetch(base + e.path, { headers: { cookie: "pulse_def=strict" } })).text());
-    const page = html.get(e.path);
+    const key = `${e.def ?? "strict"}|${e.path}`;
+    if (base && !html.has(key)) html.set(key, await (await fetch(base + e.path, { headers: { cookie: `pulse_def=${e.def ?? "strict"}` } })).text());
+    const page = html.get(key);
     const missing = page ? e.must.filter((s) => !page.includes(s)) : [];
     const found = page ? e.mustNot.filter((s) => page.includes(s)) : [];
     if (missing.length || found.length) wrong += 1;
