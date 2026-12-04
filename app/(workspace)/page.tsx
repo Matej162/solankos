@@ -6,6 +6,7 @@ import { EmbedButton } from "@/components/EmbedButton";
 import { MoversTable } from "@/components/MoversTable";
 import { SolPriceChart } from "@/components/SolPriceChart";
 import { Info } from "@/components/Tooltip";
+import { tooFew } from "@/lib/core/best";
 import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
 
 export const revalidate = 300;
@@ -76,7 +77,7 @@ export default async function OverviewPage() {
             <div className="kpi">
               <span className="kicker">Sampled today / alive 1h<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
               <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
-              <span className="kpi-sub">{cohort && cohort.eligible1h ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h, weighted by launches · sample n=${cohort.eligible1h}` : "no daily sample yet"}</span>
+              <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h, weighted by launches · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
               {cohort && <span className="kpi-sub">of ~{Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed in the 24 h before the capture of {cohort.window.split("|")[1]}</span>}
             </div>
             <div className="kpi" style={{ background: "var(--acc-tint)" }}>

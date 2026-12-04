@@ -88,6 +88,10 @@ export function launchWeights(pools: WindowPool[], measured: (address: string) =
 
 export type WLife = Lifetime & { w: number };
 
+/** Sampled tokens alive and still observed at t hours: the tokens behind a Kaplan–Meier point at t (the minimum-alive
+ * rule, lib/core/best.ts). */
+export const aliveAt = (lives: Lifetime[], t: number) => lives.filter((l) => l.everAlive && (l.hours > t || (l.censored && l.hours >= t))).length;
+
 /** Weighted Kaplan–Meier S(t) at each t: deaths and pools at risk counted by weight. atRisk stays a count of pools. */
 export function weightedKM(lives: WLife[], at: number[]) {
   const deaths = [...new Set(lives.filter((l) => !l.censored).map((l) => l.hours))].sort((a, b) => a - b);

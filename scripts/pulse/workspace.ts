@@ -6,8 +6,8 @@ import { wilson } from "./insights.ts";
 import { LOTTERY_RULE, lotteryMultiple } from "../../lib/core/odds.ts";
 import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
 import { HOURS, type Curve } from "./survival.ts";
-import { backing } from "../../lib/core/best.ts";
-import { isLaunch, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare, windowKey, type WLife } from "./weights.ts";
+import { backing, enoughAlive } from "../../lib/core/best.ts";
+import { aliveAt, isLaunch, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare, windowKey, type WLife } from "./weights.ts";
 
 /**
  * Solana Pulse workspace: the numbers behind the planned pages, on the data stored so far, for both definitions and
@@ -36,13 +36,21 @@ export const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "ra
 export const LAUNCH_PADS = LAUNCHPADS.filter(isLaunch);
 const wlife = (p: Pool, definition: Definition): WLife => ({ ...lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: p.w });
 
+/**
+ * Which captures the numbers use (Matej, 4 December 2026): the daily capture and its catch-ups only. The one-off
+ * rebuild of 23–30 November (capture_kind 'backfill') stays stored but enters no number: it read pools 1–7 days old,
+ * when CoinGecko's index lists a different mix of them than at birth, and every weighting error so far came from it.
+ */
+export const HEADLINE_KINDS = ["daily", "catchup"];
+export const isHeadline = (kind: string) => HEADLINE_KINDS.includes(kind);
+
 export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
   const stored = await db.all<{ address: string; launchpad: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; sample_page: number | null; captured_at: string; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
-    "SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools"
+    `SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools WHERE capture_kind IN (${HEADLINE_KINDS.map((k) => `'${k}'`).join(", ")})`
   );
   const extra = new Map(stored.map((row) => [row.address, row]));
-  const rows = base.map((pool) => ({ ...pool, ...extra.get(pool.address)! }));
+  const rows = base.filter((pool) => extra.has(pool.address)).map((pool) => ({ ...pool, ...extra.get(pool.address)! }));
   /* sampled pages are counted from every stored pool; only measured pools (with candles) get a weight */
   const isMeasured = new Set(base.map((p) => p.address));
   const weights = launchWeights(stored, (address) => isMeasured.has(address));
@@ -62,9 +70,18 @@ const ci = (k: number, n: number) => {
   return n ? `${w.pct.toFixed(1)}% [${w.low.toFixed(1)}–${w.high.toFixed(1)}] n=${n}` : "-";
 };
 
+/* ---------- the minimum-alive rule (lib/core/best.ts) ---------- */
+/** A KM point, or null when fewer than MIN_ALIVE tokens stand behind it; `alive` is that count. */
+export const gatePoint = <P extends { hours: number }>(p: P, lives: Lifetime[]) => { const alive = aliveAt(lives, p.hours); return enoughAlive(alive) ? { ...p, alive } : null; };
+/** A weighted KM quantile, or null when the curve does not reach it with MIN_ALIVE tokens still alive at that age. */
+export const gatedQuantile = (lives: WLife[], q: number) => { const t = weightedQuantile(lives, q); return t !== null && enoughAlive(aliveAt(lives, t)) ? t : null; };
+/** Age of the oldest sampled pool at its last read, in hours: how far the sample can see so far. */
+export const observedHours = (group: Pool[]) => group.reduce((m, p) => Math.max(m, (p.observedAt - p.createdAt) / 3600), 0);
+
 /* ---------- survival curves, weighted ---------- */
-/** One curve, weighted by launches (weights.ts): ever alive share, KM points, median lifetime among ever alive. */
-export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean } {
+/** One curve, weighted by launches (weights.ts): ever alive share, KM points, median lifetime among ever alive. The
+ * points end at the last hour with at least MIN_ALIVE tokens alive (lib/core/best.ts); medians likewise. */
+export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number> } {
   const lives = group.map((p) => wlife(p, definition));
   const ever = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
   /* what stands behind each point (lib/core/best.ts): tokens alive at t, tokens whose state at t is known, and the
@@ -76,10 +93,13 @@ export function weightedCurve(launchpad: string, definition: Definition, group: 
   })));
   return {
     launchpad, definition: definition.name, pools: lives.length, weighted: true, afterGraduation: launchpad === "pumpswap",
-    everAlivePct: lives.length ? ever.pct : 0,
-    medianHours: weightedQuantile(lives, 0.5),
-    medianAliveHours: weightedQuantile(lives.filter((l) => l.everAlive), 0.5),
-    points: weightedKM(lives, at).map((p) => ({ ...p, backing: backingAt(p.hours) })),
+    everAlivePct: lives.length ? ever.pct : 0, observedHours: observedHours(group),
+    /* tokens alive at 1 h, 24 h and 7 d, for "too few tokens observed this long yet (k so far)" */
+    aliveSoFar: Object.fromEntries([1, 24, 72, 168].map((h) => [h, aliveAt(lives, h)])) as Record<number, number>,
+    medianHours: gatedQuantile(lives, 0.5),
+    medianAliveHours: gatedQuantile(lives.filter((l) => l.everAlive), 0.5),
+    /* alive at t only falls with t, so the kept points are the curve up to its last shown hour */
+    points: weightedKM(lives, at).map((p) => ({ ...p, backing: backingAt(p.hours) })).filter((p) => enoughAlive(p.backing.alive)),
   };
 }
 
@@ -110,8 +130,10 @@ export function funnel(pools: Pool[], definition: Definition) {
       afterGraduation: !isLaunch(launchpad),
       everTraded: { k: everTraded.k, n: everTraded.n, share: everTraded.pct / 100 },
       everAlive: { k: everAlive.k, n: everAlive.n, share: everAlive.pct / 100 }, everBacking,
-      alive1h: s1, alive24h: s24, alive7d: s168,
-      medianLifeHours: weightedQuantile(lives.filter((l) => l.everAlive), 0.5),
+      /* null: fewer than MIN_ALIVE tokens alive at that age (aliveSoFar says how many) */
+      alive1h: gatePoint(s1, lives), alive24h: gatePoint(s24, lives), alive7d: gatePoint(s168, lives),
+      aliveSoFar: { 1: aliveAt(lives, 1), 24: aliveAt(lives, 24), 168: aliveAt(lives, 168) }, observedHours: observedHours(group),
+      medianLifeHours: gatedQuantile(lives.filter((l) => l.everAlive), 0.5),
       graduated: isLaunch(launchpad) ? { k: graduated.k, n: graduated.n, share: graduated.pct / 100 } : null,
     };
   });
@@ -137,6 +159,7 @@ export function killZone(pools: Pool[], definition: Definition, launchpads: stri
   const at = [1, 3, 6, 12, 24];
   const km = weightedKM(lives, at);
   const s = (h: number) => km.find((p) => p.hours === h)!;
+  const ok24 = enoughAlive(aliveAt(lives, 24));
   /* Measurement floor: a token needs minTrades traded minutes to count as alive, so no death before about minTrades
    * minutes after launch can be seen. Bins wholly below it are "below floor", not empty. */
   const floorHours = definition.minTrades / 60;
@@ -144,19 +167,23 @@ export function killZone(pools: Pool[], definition: Definition, launchpads: stri
     definition: definition.name, launchpads, pools: group.length, everAlive: alive.length, deathsObserved: deaths.length, censoredAlive: alive.length - deaths.length,
     weighted: true, floorMinutes: definition.minTrades,
     /* Median lifetime = weighted Kaplan–Meier median among tokens that ever had a real market (still-alive ones censored) */
-    deathQuartilesAmongAlive: [0.25, 0.5, 0.75].map((q) => weightedQuantile(alive, q)),
-    lastAnyTradeQuartiles: [0.25, 0.5, 0.75].map((q) => weightedQuantile(lastTrade, q)),
+    /* null where fewer than MIN_ALIVE tokens are still alive at that age (lib/core/best.ts) */
+    deathQuartilesAmongAlive: [0.25, 0.5, 0.75].map((q) => gatedQuantile(alive, q)),
+    lastAnyTradeQuartiles: [0.25, 0.5, 0.75].map((q) => gatedQuantile(lastTrade, q)),
+    observedHours: observedHours(group),
     histogram: BINS.map(([lo, hi, label]) => {
       const inBin = deaths.filter((l) => l.hours >= lo && l.hours < hi);
-      return { label, k: inBin.length, share: deathWeight ? inBin.reduce((a, l) => a + l.w, 0) / deathWeight : 0, belowFloor: hi <= floorHours, partlyBelowFloor: lo < floorHours && hi > floorHours };
+      /* tooFew: fewer than MIN_ALIVE tokens still alive at the bin's start, so its deaths are not shown yet */
+      return { label, k: inBin.length, share: deathWeight ? inBin.reduce((a, l) => a + l.w, 0) / deathWeight : 0, belowFloor: hi <= floorHours, partlyBelowFloor: lo < floorHours && hi > floorHours, tooFew: lo > 0 && !enoughAlive(aliveAt(alive, lo)), aliveAtStart: aliveAt(alive, lo) };
     }),
     /* P(alive at 24 h | alive at X) against P(alive at 24 h) from launch: "Y times the odds". */
+    /* null when fewer than MIN_ALIVE tokens stand behind it: alive at X for survivalAtX, alive at 24 h for the rest */
     conditional24h: [1, 3, 6, 12].map((x) => ({
-      x, survivalAtX: s(x).survival, atRiskAtX: s(x).atRisk,
-      p24GivenX: s(x).survival > 0 ? s(24).survival / s(x).survival : NaN,
-      times: s(24).survival > 0 && s(x).survival > 0 ? s(24).survival / s(x).survival / s(24).survival : NaN,
+      x, survivalAtX: enoughAlive(aliveAt(lives, x)) ? s(x).survival : null, atRiskAtX: s(x).atRisk, aliveAtX: aliveAt(lives, x),
+      p24GivenX: ok24 && s(x).survival > 0 ? s(24).survival / s(x).survival : null,
+      times: ok24 && s(24).survival > 0 && s(x).survival > 0 ? s(24).survival / s(x).survival / s(24).survival : null,
     })),
-    p24: s(24).survival, atRisk24: s(24).atRisk,
+    p24: ok24 ? s(24).survival : null, atRisk24: s(24).atRisk, alive24: aliveAt(lives, 24),
   };
 }
 
@@ -231,7 +258,7 @@ export function degenComponents(pools: Pool[], definition: Definition) {
     windows.get(key)!.push(p);
   }
   return [...windows.entries()].sort((a, b) => (a[0].split("|")[1] < b[0].split("|")[1] ? -1 : 1)).map(([key, group]) => {
-    let launches = 0, alive24w = 0, eligible24w = 0, volume24 = 0, gradW = 0, gradEligibleW = 0;
+    let launches = 0, alive24w = 0, eligible24w = 0, volume24 = 0, gradW = 0, gradEligibleW = 0, alive24k = 0;
     const byLaunchpad = new Map<string, Pool[]>();
     for (const p of group) {
       if (!byLaunchpad.has(p.launchpad)) byLaunchpad.set(p.launchpad, []);
@@ -247,7 +274,7 @@ export function degenComponents(pools: Pool[], definition: Definition) {
         volume24 += w * p.minutes.filter((m) => m.t < p.createdAt + 86_400).reduce((s, m) => s + m.volume, 0);
         if (p.observedAt - p.createdAt >= 86_400) {
           eligible24w += w;
-          if (life.hours > 24) alive24w += w;
+          if (life.hours > 24) { alive24w += w; alive24k += 1; }
         }
         if (Number(p.status_age_hours ?? 0) >= 24) {
           gradEligibleW += w;
@@ -257,7 +284,8 @@ export function degenComponents(pools: Pool[], definition: Definition) {
     }
     return {
       window: key, sampled: group.length, launches: Math.round(launches),
-      alive24hShare: eligible24w ? alive24w / eligible24w : null,
+      /* null under MIN_ALIVE tokens alive at 24 h (lib/core/best.ts) */
+      alive24hShare: eligible24w && enoughAlive(alive24k) ? alive24w / eligible24w : null, alive24k,
       graduationShare: gradEligibleW ? gradW / gradEligibleW : null,
       volumeFirst24hUsd: Math.round(volume24),
     };
@@ -345,7 +373,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/workspace.ts"))
   writeFileSync(resolve(out, "workspace.json"), JSON.stringify(result, null, 2));
 
   const h = (x: number | null) => (x === null ? "-" : x < 1 ? `${Math.round(x * 60)} min` : x < 48 ? `${x.toFixed(1)} h` : `${(x / 24).toFixed(1)} d`);
-  const km = (p: { survival: number; atRisk: number }) => (p.atRisk === 0 && p.survival > 0 ? "- /0" : `${pct(p.survival)} /${p.atRisk}`);
+  const km = (p: { survival: number; atRisk: number } | null) => (!p ? "- (< 5 alive)" : `${pct(p.survival)} /${p.atRisk}`);
   console.log(`pools: ${pools.length}\n\n1 FUNNEL (KM survival with pools still at risk; graduation among pools whose status was read at ≥ 24 h)`);
   for (const d of defs) {
     console.log(`  ${d.name}`);
@@ -358,7 +386,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/workspace.ts"))
     console.log(`  ${k.definition} ${k.launchpads.length > 1 ? "all" : k.launchpads[0]}: pools ${k.pools}, ever alive ${k.everAlive} (deaths seen ${k.deathsObserved}, still alive ${k.censoredAlive})`);
     console.log(`    death among ever-alive: Q1 ${h(k.deathQuartilesAmongAlive[0])}, median ${h(k.deathQuartilesAmongAlive[1])}, Q3 ${h(k.deathQuartilesAmongAlive[2])};  last trade of any size: Q1 ${h(k.lastAnyTradeQuartiles[0])}, median ${h(k.lastAnyTradeQuartiles[1])}, Q3 ${h(k.lastAnyTradeQuartiles[2])}`);
     console.log(`    deaths by age: ${k.histogram.map((b) => `${b.label} ${b.k}`).join(", ")}`);
-    console.log(`    P(alive 24 h) from launch ${pct(k.p24)} /${k.atRisk24}; ${k.conditional24h.map((c) => `if alive at ${c.x} h (${pct(c.survivalAtX)} /${c.atRiskAtX}): ${pct(c.p24GivenX)} = ${c.times.toFixed(1)}×`).join("; ")}`);
+    console.log(`    P(alive 24 h) from launch ${k.p24 === null ? "-" : pct(k.p24)} /${k.atRisk24}; ${k.conditional24h.map((c) => `if alive at ${c.x} h (${c.survivalAtX === null ? "-" : pct(c.survivalAtX)} /${c.atRiskAtX}): ${c.p24GivenX === null ? "-" : pct(c.p24GivenX)} = ${c.times === null ? "-" : c.times.toFixed(1)}×`).join("; ")}`);
   }
   console.log("\n4 HEATMAP (launch time UTC)");
   for (const m of result.heatmap) {

@@ -5,7 +5,9 @@ import { openDb } from "../pulse/db.ts";
 import { etfPanel } from "../pulse/etf-panel.ts";
 import { wilson } from "../pulse/insights.ts";
 import { kaplanMeier, medianHours } from "../pulse/survival.ts";
-import { launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare } from "../pulse/weights.ts";
+import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare } from "../pulse/weights.ts";
+import { pickBest } from "../../lib/core/best.ts";
+import { gatedQuantile } from "../pulse/workspace.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
 let passed = 0;
@@ -104,6 +106,22 @@ await test("weights: a pool counts pages indexed / pages sampled of its launchpa
   assert.equal(wm.get("m1"), 200); assert.equal(wm.has("m2"), false);
   const windows = launchWindows(pools);
   assert.deepEqual(windows.map((x) => [x.key, x.launches, x.sampled]), [["daily|2026-12-02", 2040, 3], ["daily|2026-12-03", 1000, 1]]);
+});
+
+await test("minimum alive: a median with fewer than 5 tokens alive at it is not shown", () => {
+  /* 8 tokens dying at 1..8 h: median 4 h with 4 alive after it, so hidden; 12 tokens: median 6 h, 6 alive, shown */
+  const lives = (n: number) => Array.from({ length: n }, (_, i) => ({ hours: i + 1, censored: false, everAlive: true, w: 1 }));
+  assert.equal(aliveAt(lives(8), 4), 4); assert.equal(gatedQuantile(lives(8), 0.5), null);
+  assert.equal(gatedQuantile(lives(12), 0.5), 6);
+});
+await test("best launchpad: the top contender is named only if it passes; a lower one is never named instead", () => {
+  const b = (alive: number, known: number, top: number | null) => ({ alive, known, topWindowShare: top });
+  /* Meteora 33% fails the window check: LetsBonk 9% must not be named best */
+  const week = [{ lp: "meteora-dbc", pct: 32.9, b: b(46, 140, 0.74) }, { lp: "letsbonk-fun", pct: 9.2, b: b(6, 65, 0.5) }];
+  assert.equal(pickBest(week, (x) => x.pct, (x) => x.b), null);
+  /* fewer than 5 alive is no contender: the next one is named */
+  const day = [{ lp: "bags-fm", pct: 50, b: b(2, 4, null) }, { lp: "meteora-dbc", pct: 9, b: b(9, 100, null) }];
+  assert.equal(pickBest(day, (x) => x.pct, (x) => x.b)?.lp, "meteora-dbc");
 });
 
 console.log(`compute tests: ${passed} passed`);

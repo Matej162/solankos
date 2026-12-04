@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
+import { MIN_ALIVE } from "@/lib/core/best";
 
 export type CurvePoint = { hours: number; survival: number; atRisk: number };
 export type Curve = { launchpad: string; pools: number; everAlivePct: number; points: CurvePoint[] };
@@ -9,8 +10,8 @@ const label = (h: number) => (h < 24 ? `${h}h` : `${h / 24}d`);
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 
 /**
- * Survival curves by launchpad on a log time axis (1 h → 7 d). Kaplan–Meier share still alive; points where no pool
- * is left under observation are not drawn (the curve ends). Legend with sample sizes, crosshair tooltip with every
+ * Survival curves by launchpad on a log time axis (1 h → 7 d). Kaplan–Meier share still alive; a point needs at least
+ * MIN_ALIVE tokens alive and observed (lib/core/best.ts), so a curve ends at its last such hour. Legend with sample sizes, crosshair tooltip with every
  * series, and a table view (required: some series colours are under 3:1 on the light surface).
  */
 export function SurvivalChart({ curves, mode = "launched", height = 340, marker }: { curves: Curve[]; mode?: "launched" | "alive"; height?: number; marker?: { hours: number; label: string } }) {
@@ -30,7 +31,8 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
   const hours = useMemo(() => [...new Set(curves.flatMap((c) => c.points.map((p) => p.hours)))].filter((h) => h >= 1).sort((a, b) => a - b), [curves]);
   const value = (c: Curve, p: CurvePoint) => (mode === "alive" ? (c.everAlivePct > 0 ? p.survival / (c.everAlivePct / 100) : 0) : p.survival);
   const shown = curves.filter((c) => !hidden.includes(c.launchpad));
-  const drawn = (c: Curve) => c.points.filter((p) => p.hours >= 1 && (p.atRisk > 0 || p.survival === 0));
+  const ok = (p: CurvePoint | undefined): p is CurvePoint => !!p && p.atRisk >= MIN_ALIVE;
+  const drawn = (c: Curve) => c.points.filter((p) => p.hours >= 1 && ok(p));
   const max = Math.max(0.02, ...shown.flatMap((c) => drawn(c).map((p) => Math.min(1, value(c, p)))));
   /* Round tick steps: 1, 2, 5 or 10 percentage points, four or five gridlines. */
   const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((s) => max / s <= 5) ?? 0.25;
@@ -60,9 +62,9 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Launchpad</th><th>n</th>{[1, 3, 6, 12, 24, 72, 168].map((h) => <th key={h}>{label(h)}</th>)}</tr></thead>
             <tbody>{curves.map((c) => (<tr key={c.launchpad} style={{ cursor: "default" }}><td>{launchpadName(c.launchpad)}</td><td style={{ textAlign: "left" }}>{c.pools}</td>
-              {[1, 3, 6, 12, 24, 72, 168].map((h) => { const p = c.points.find((q) => q.hours === h); return <td key={h}>{p && (p.atRisk > 0 || p.survival === 0) ? <>{pct(value(c, p))} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{p.atRisk}</span></> : "–"}</td>; })}</tr>))}</tbody>
+              {[1, 3, 6, 12, 24, 72, 168].map((h) => { const p = c.points.find((q) => q.hours === h); return <td key={h}>{ok(p) ? <>{pct(value(c, p))} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{p.atRisk}</span></> : "–"}</td>; })}</tr>))}</tbody>
           </table>
-          <div className="kpi-sub" style={{ marginTop: 6 }}>Share alive · after the slash: pools still observed and alive at that time. “–”: none left under observation.</div>
+          <div className="kpi-sub" style={{ marginTop: 6 }}>Share alive · after the slash: pools still observed and alive at that time. “–”: fewer than {MIN_ALIVE} tokens alive and observed this long yet.</div>
         </div>
       ) : (
         <div style={{ position: "relative" }}>
@@ -84,12 +86,12 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
               </g>
             )}
             {hx !== null && <line x1={x(hx)} x2={x(hx)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}
-            {hx !== null && shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return p && (p.atRisk > 0 || p.survival === 0) ? <circle key={c.launchpad} cx={x(hx)} cy={y(Math.min(1, value(c, p)))} r={4} fill={launchpadColor(c.launchpad)} stroke="var(--panel)" strokeWidth={2} /> : null; })}
+            {hx !== null && shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return ok(p) ? <circle key={c.launchpad} cx={x(hx)} cy={y(Math.min(1, value(c, p)))} r={4} fill={launchpadColor(c.launchpad)} stroke="var(--panel)" strokeWidth={2} /> : null; })}
           </svg>
           {hx !== null && (
             <div className="chart-tip" style={{ left: `${(x(hx) / width) * 100}%`, top: 12, transform: "translate(-50%, 0)" }}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{label(hx)} after launch</div>
-              {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{launchpadName(c.launchpad)}</span><span>{p && (p.atRisk > 0 || p.survival === 0) ? `${pct(value(c, p))} (${p.atRisk})` : "–"}</span></div>); })}
+              {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{launchpadName(c.launchpad)}</span><span>{ok(p) ? `${pct(value(c, p))} (${p.atRisk})` : "–"}</span></div>); })}
             </div>
           )}
         </div>

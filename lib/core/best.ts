@@ -32,3 +32,28 @@ export function backing(items: Array<{ alive: boolean; known: boolean; w: number
   const top = total ? Math.max(...byWindow.values()) / total : 0;
   return { alive: alive.length, known: items.filter((i) => i.known).length, topWindowShare: oneWindow ? null : top };
 }
+
+/**
+ * Numbers about tokens alive at some age (Matej, 4 December 2026): a Kaplan–Meier point, a median lifetime, "alive at
+ * 24 h if alive at 1 h", a share alive at 1 h. Each is shown only when at least MIN_ALIVE sampled tokens were still
+ * alive and observed at that age; otherwise the page shows "–" and tooFew(k). The same 5 as the best-launchpad rule
+ * and the lottery's "1 in N". A curve ends at the last hour that passes.
+ */
+export const MIN_ALIVE = BEST_RULE.minAlive;
+export const enoughAlive = (alive: number | null | undefined) => (alive ?? 0) >= MIN_ALIVE;
+export const tooFew = (k: number) => `too few tokens observed this long yet (${k} so far)`;
+/** "observed for 3.5 days so far": the oldest sampled token's age at its last read. */
+export const observedFor = (hours: number) => `observed for ${hours < 48 ? `${Math.floor(hours)} hours` : `${(hours / 24).toFixed(1)} days`} so far`;
+
+/**
+ * The launchpad a sentence may name "best" (4 December 2026): the highest share among launchpads with at least
+ * MIN_ALIVE tokens behind it, and only if that one passes the whole rule. A launchpad that fails the rule is not passed
+ * over for a lower one: with two daily windows in a week, Meteora DBC (33% ever alive, most of it from one day) failed
+ * the window check and LetsBonk (9%) would have been named best. Null: the sentence says there are too few tokens.
+ */
+export function pickBest<T>(items: T[], share: (t: T) => number, back: (t: T) => Backing | null | undefined): T | null {
+  const contenders = items.filter((t) => enoughAlive(back(t)?.alive));
+  if (!contenders.length) return null;
+  const top = contenders.reduce((a, b) => (share(b) > share(a) ? b : a));
+  return canName(back(top)) ? top : null;
+}

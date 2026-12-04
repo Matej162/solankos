@@ -3,7 +3,8 @@ import { resolve } from "node:path";
 import { openDb, type Store } from "./db.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { lifetime, poolsWithMinutes, type Lifetime, type Minute } from "./lifetimes.ts";
-import { weightedKM, weightedShare } from "./weights.ts";
+import { aliveAt, weightedKM, weightedShare } from "./weights.ts";
+import { enoughAlive } from "../../lib/core/best.ts";
 
 /**
  * The app's headline insights, each with its sample size and for both definitions (definitions.ts):
@@ -63,7 +64,8 @@ export function neverAlive(pools: PoolData[], definition: Definition) {
 /* ---------- B: graduation on Bags and Meteora DBC ---------- */
 export async function graduationFacts(db: Store, pools: PoolData[]) {
   const graduations = await db.all<{ address: string; launchpad: string; created_at: string; migrated_created_at: string | null; migrated_dex: string | null; reserve_usd: number | null; read_at: string }>(
-    `SELECT g.address, p.launchpad, p.created_at, g.migrated_created_at, g.migrated_dex, g.reserve_usd, g.read_at FROM graduations g JOIN pools p ON p.address = g.address`
+    /* daily capture and catch-ups only, as every number (workspace.ts HEADLINE_KINDS) */
+    `SELECT g.address, p.launchpad, p.created_at, g.migrated_created_at, g.migrated_dex, g.reserve_usd, g.read_at FROM graduations g JOIN pools p ON p.address = g.address WHERE p.capture_kind != 'backfill'`
   );
   /* Latest liquidity of the destination pool: the newest snapshot (refresh reads the destination), else the read at graduation lookup. */
   const latest = new Map<string, { reserve: number | null; day: string }>();
@@ -71,7 +73,7 @@ export async function graduationFacts(db: Store, pools: PoolData[]) {
     "SELECT address, reserve_usd, day FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 ORDER BY day"
   )) latest.set(row.address, { reserve: row.reserve_usd, day: row.day });
   const minutesOf = new Map(pools.map((pool) => [pool.address, pool]));
-  const all = await db.all<{ launchpad: string; n: number }>("SELECT launchpad, COUNT(*) AS n FROM pools GROUP BY launchpad");
+  const all = await db.all<{ launchpad: string; n: number }>("SELECT launchpad, COUNT(*) AS n FROM pools WHERE capture_kind != 'backfill' GROUP BY launchpad");
   const sampleSize = new Map(all.map((row) => [row.launchpad, Number(row.n)]));
 
   return ["meteora-dbc", "bags-fm"].map((launchpad) => {
@@ -133,19 +135,21 @@ export function pumpConditional(pools: PoolData[], definition: Definition) {
   const at = [...new Set([1, ...CHECKPOINTS])];
   const pump = weightedKM(pumpLives, at);
   const swap = weightedKM(swapLives, at);
-  const conditional = (points: ReturnType<typeof weightedKM>) => {
+  /* points with fewer than MIN_ALIVE tokens alive are left out (lib/core/best.ts) */
+  const keep = (points: ReturnType<typeof weightedKM>, lv: typeof pumpLives) => points.filter((p) => enoughAlive(aliveAt(lv, p.hours)));
+  const conditional = (points: ReturnType<typeof weightedKM>, lv: typeof pumpLives) => {
     const base = points.find((p) => p.hours === 1)!.survival;
-    return points.map((p) => ({ hours: p.hours, survival: base > 0 ? Math.min(1, p.survival / base) : NaN, atRisk: p.atRisk }));
+    return keep(points, lv).map((p) => ({ hours: p.hours, survival: base > 0 ? Math.min(1, p.survival / base) : NaN, atRisk: p.atRisk }));
   };
   return {
     definition: definition.name,
     pumpFunPools: pumpLives.length,
     pumpSwapPools: swapLives.length,
     pGraduate: { ...pGraduate, graduated: graduated.length, eligible: eligible.length },
-    pumpFun: weightedKM(pumpLives, CHECKPOINTS),
-    afterGraduation: weightedKM(swapLives, CHECKPOINTS),
-    perLaunchAfterGraduation: swap.filter((p) => CHECKPOINTS.includes(p.hours)).map((p) => ({ hours: p.hours, survival: (pGraduate.pct / 100) * p.survival })),
-    givenAlive1h: { pumpFun: conditional(pump), pumpSwap: conditional(swap) },
+    pumpFun: keep(weightedKM(pumpLives, CHECKPOINTS), pumpLives),
+    afterGraduation: keep(weightedKM(swapLives, CHECKPOINTS), swapLives),
+    perLaunchAfterGraduation: keep(swap, swapLives).filter((p) => CHECKPOINTS.includes(p.hours)).map((p) => ({ hours: p.hours, survival: (pGraduate.pct / 100) * p.survival })),
+    givenAlive1h: { pumpFun: conditional(pump, pumpLives), pumpSwap: conditional(swap, swapLives) },
   };
 }
 

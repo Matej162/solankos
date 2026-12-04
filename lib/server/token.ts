@@ -82,7 +82,9 @@ export async function tokenReport(address: string, def: Def) {
   const surv = await cached<SurvivalData>(`survival:${def}`);
   const launchpadId = surv?.curves.some((c) => c.launchpad === launch.dex) ? launch.dex : null;
   const curve = launchpadId ? surv!.curves.find((c) => c.launchpad === launchpadId)! : surv?.all ?? null;
-  const pointAt = (h: number) => curve?.points.filter((p) => p.hours <= h).at(-1) ?? null;
+  /* none beyond the curve's last shown hour (fewer than 5 sampled tokens alive that long, lib/core/best.ts) */
+  const lastShown = curve?.points.at(-1)?.hours ?? -1;
+  const pointAt = (h: number) => (h > lastShown ? null : curve?.points.filter((p) => p.hours <= h).at(-1) ?? null);
   const cohortAtAge = pointAt(Math.min(ageHours, 168));
   const cohortAtDeath = !life.censored ? pointAt(Math.max(1, life.hours)) : null;
 

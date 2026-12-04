@@ -7,15 +7,16 @@ import { solChart } from "@/lib/server/coingecko";
 import { defFrom, overview } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
 import { LOTTERY_RULE } from "@/lib/core/odds";
-import { BEST_RULE_TEXT } from "@/lib/core/best";
+import { BEST_RULE_TEXT, tooFew } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Weekly report" };
 export const revalidate = 1800;
 
-type Share = { k: number; n: number; pct: number; low: number; high: number };
+/* pct is null (JSON of NaN) for an empty week; shown: at least MIN_ALIVE tokens behind an "alive at" share */
+type Share = { k: number; n: number; pct: number | null; low: number | null; high: number | null; shown?: boolean };
 type Week = {
   from: string; to: string; sampled: number; daily: number; everAlive: Share; alive1h: Share; medianLifeHours: number | null; deaths: number;
-  bestLaunchpad: (Share & { launchpad: string }) | null; lottery: { measured: number; reached: Array<{ multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null }> };
+  bestLaunchpad: (Share & { launchpad: string; pct: number }) | null; lottery: { measured: number; reached: Array<{ multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null }> };
 };
 type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
 
@@ -24,8 +25,12 @@ const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1
 const usd = (v: number) => `${v < 0 ? "−" : "+"}$${(Math.abs(v) / 1e6).toFixed(1)}M`;
 const pctChange = (a: number, b: number) => ((a - b) / b) * 100;
 const signed = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
-/* Week-over-week only when both weeks are mostly from the daily capture (the backfill week favours survivors). */
-const comparable = (a: Week, b: Week) => a.daily >= 0.8 && b.daily >= 0.8 && b.sampled >= 100;
+/* one decimal, or "–" for an empty week (never "NaN") */
+const f1 = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : v.toFixed(1));
+/* "alive at 1 h" needs MIN_ALIVE alive tokens (lib/core/best.ts); older caches have no flag */
+const shown1h = (w: Week) => w.sampled > 0 && w.alive1h.pct !== null && (w.alive1h.shown ?? true);
+/* Week-over-week only when both weeks have enough daily capture (numbers use daily captures only since 4 December 2026). */
+const comparable = (a: Week, b: Week) => a.sampled >= 100 && b.sampled >= 100 && a.everAlive.pct !== null && b.everAlive.pct !== null && shown1h(a) && shown1h(b);
 
 export default async function WeeklyPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
@@ -59,7 +64,7 @@ export default async function WeeklyPage() {
   const r10 = c.lottery.reached.find((x) => x.multiple === 10);
 
   const lines = {
-    pulse: `${c.everAlive.pct.toFixed(1)}% of new Solana tokens ever had a real market (${def} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted); ${c.alive1h.pct.toFixed(1)}% were still alive 1 h after launch.${wow ? ` A week earlier: ${p.everAlive.pct.toFixed(1)}% and ${p.alive1h.pct.toFixed(1)}%.` : ""}`,
+    pulse: c.sampled ? `${f1(c.everAlive.pct)}% of new Solana tokens ever had a real market (${def} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted)${shown1h(c) ? `; ${f1(c.alive1h.pct)}% were still alive 1 h after launch` : ""}.${wow ? ` A week earlier: ${f1(p.everAlive.pct)}% and ${f1(p.alive1h.pct)}%.` : ""}` : null,
     death: c.medianLifeHours !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(c.medianLifeHours)} (median lifetime, ${c.deaths} deaths observed).` : null,
     /* named only under the best-launchpad rule (lib/core/best.ts) */
     best: c.bestLaunchpad ? `Best launchpad: ${launchpadName(c.bestLaunchpad.launchpad)}, ${c.bestLaunchpad.pct.toFixed(1)}% ever alive (${c.bestLaunchpad.k} of ${c.bestLaunchpad.n}).` : c.sampled ? `Best launchpad: too few tokens this week to name one (${BEST_RULE_TEXT}).` : null,
@@ -80,13 +85,13 @@ export default async function WeeklyPage() {
         <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Composed from the data every day; tokens launched {range} (UTC), market read at the end of that day.</p></div>
         <DefinitionToggle value={def} />
       </header>
-      {!wow && <p className="section-note" style={{ margin: 0 }}>No week-over-week comparison yet: the previous week comes from the one-off rebuild of 23–30 Nov, which favours survivors. Comparisons appear once two full weeks of daily capture exist.</p>}
+      {!wow && <p className="section-note" style={{ margin: 0 }}>No week-over-week comparison yet: every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own. Comparisons appear once two weeks of daily capture exist.</p>}
       <section className="panel">
         <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           <div className="kpi"><span className="kicker">Sampled launches</span><span className="kpi-value">{c.sampled.toLocaleString("en-US")}</span><span className="kpi-sub">{(c.daily * 100).toFixed(0)}% from the daily capture · no PumpSwap</span></div>
-          <div className="kpi"><span className="kicker">Ever alive</span><span className="kpi-value">{c.everAlive.pct.toFixed(1)}%</span><span className="kpi-sub">{wow ? `${signed(c.everAlive.pct - p.everAlive.pct)} pts w/w` : `95% CI ${c.everAlive.low.toFixed(1)}–${c.everAlive.high.toFixed(1)}%`}</span></div>
-          <div className="kpi"><span className="kicker">Alive at 1 h</span><span className="kpi-value">{c.alive1h.pct.toFixed(1)}%</span><span className="kpi-sub">{wow ? `${signed(c.alive1h.pct - p.alive1h.pct)} pts w/w` : `n=${c.alive1h.n.toLocaleString("en-US")}`}</span></div>
-          <div className="kpi"><span className="kicker">Median lifetime</span><span className="kpi-value">{c.medianLifeHours !== null ? hrs(c.medianLifeHours) : "–"}</span><span className="kpi-sub">ever-alive tokens, {c.deaths} deaths</span></div>
+          <div className="kpi"><span className="kicker">Ever alive</span><span className="kpi-value">{c.everAlive.pct !== null ? `${f1(c.everAlive.pct)}%` : "–"}</span><span className="kpi-sub">{!c.sampled ? "no daily capture this week" : wow ? `${signed(c.everAlive.pct! - p.everAlive.pct!)} pts w/w` : `95% CI ${f1(c.everAlive.low)}–${f1(c.everAlive.high)}%`}</span></div>
+          <div className="kpi"><span className="kicker">Alive at 1 h</span><span className="kpi-value">{shown1h(c) ? `${f1(c.alive1h.pct)}%` : "–"}</span><span className="kpi-sub">{!shown1h(c) ? tooFew(c.alive1h.k) : wow ? `${signed(c.alive1h.pct! - p.alive1h.pct!)} pts w/w` : `n=${c.alive1h.n.toLocaleString("en-US")}`}</span></div>
+          <div className="kpi"><span className="kicker">Median lifetime</span><span className="kpi-value">{c.medianLifeHours !== null ? hrs(c.medianLifeHours) : "–"}</span><span className="kpi-sub">{c.medianLifeHours !== null ? `ever-alive tokens, ${c.deaths} deaths` : "not reached with 5 tokens still alive yet"}</span></div>
           <div className="kpi"><span className="kicker">SOL · week</span><span className={`kpi-value ${solNow && solThen && solNow >= solThen ? "up" : "down"}`}>{solNow && solThen ? signed(pctChange(solNow, solThen)) : "–"}</span><span className="kpi-sub">{solNow ? `$${solNow.toFixed(2)} at the week's end` : ""}</span></div>
           <div className="kpi"><span className="kicker">SOL ETF · week</span><span className={`kpi-value ${etfSum >= 0 ? "up" : "down"}`}>{etfPublished.length ? usd(etfSum) : "–"}</span><span className="kpi-sub">{etfPublished.length} of {etfWeek.length} days with flows{etfZero ? `, ${etfZero} all 0` : ""}</span></div>
         </div>

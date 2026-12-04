@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { SurvivalChart, type Curve } from "./SurvivalChart";
+import { MIN_ALIVE } from "@/lib/core/best";
 
 type Row = {
   launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null;
-  alive24h: { survival: number; atRisk: number }; graduated: { k: number; n: number; share?: number } | null;
+  /* null: fewer than MIN_ALIVE tokens alive at 24 h (aliveSoFar[24] of them) */
+  alive24h: { survival: number; atRisk: number } | null; aliveSoFar?: Record<number, number>; graduated: { k: number; n: number; share?: number } | null;
 };
 const hrs = (h: number | null) => (h === null ? "–" : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
@@ -26,7 +28,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
                 <td style={{ textAlign: "right" }}>{r.sampled.toLocaleString("en-US")}</td>
                 <td>{r.launchesPerDay ? `~${Math.round(r.launchesPerDay).toLocaleString("en-US")}` : "–"}</td>
                 <td>{r.everAlivePct.toFixed(1)}%</td>
-                <td>{r.alive24h.atRisk > 0 || r.alive24h.survival === 0 ? pct(r.alive24h.survival) : "–"} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{r.alive24h.atRisk}</span></td>
+                <td>{r.alive24h ? <>{pct(r.alive24h.survival)} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{r.alive24h.atRisk}</span></> : <span title={`too few tokens observed this long yet (${r.aliveSoFar?.[24] ?? 0} so far)`}>– <span style={{ color: "var(--dim)", fontSize: 11 }}>({r.aliveSoFar?.[24] ?? 0} so far)</span></span>}</td>
                 <td>{hrs(r.medianAliveHours)}</td>
                 <td>{r.graduated ? `${pct(r.graduated.share ?? r.graduated.k / Math.max(1, r.graduated.n))} (${r.graduated.k}/${r.graduated.n})` : "–"}</td>
               </tr>
@@ -35,7 +37,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
           <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>Launches indexed / day</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>mean of the daily captures, PumpSwap not counted</td></tr></tfoot>
         </table>
       </div>
-      <span className="kpi-sub">* Median lifetime: among tokens that ever had a real market, the age by which half were dead (Kaplan–Meier, tokens still alive count as alive), the same measure as on Survival. Alive 24h: Kaplan–Meier, after the slash the tokens still observed. Shares weighted by launches per capture day. † Graduated: weighted share among the sampled tokens whose graduation status was read at 24 h or older (k/n after it); the Graduation theater table below counts every sampled token, read at any age, unweighted, so its numbers differ. PumpSwap pools are graduated pump.fun tokens counted from graduation, so they are not compared with launchpads.</span>
+      <span className="kpi-sub">* Median lifetime: among tokens that ever had a real market, the age by which half were dead (Kaplan–Meier, tokens still alive count as alive), the same measure as on Survival. Alive 24h: Kaplan–Meier, after the slash the tokens still observed and alive; “–” when fewer than {MIN_ALIVE} are (how many so far in brackets), and the median likewise. Shares weighted by launches per capture day. † Graduated: weighted share among the sampled tokens whose graduation status was read at 24 h or older (k/n after it); the Graduation theater table below counts every sampled token, read at any age, unweighted, so its numbers differ. PumpSwap pools are graduated pump.fun tokens counted from graduation, so they are not compared with launchpads.</span>
       {curve && (
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
           <b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b>

@@ -1,4 +1,4 @@
-import { backing, canName } from "../../lib/core/best.ts";
+import { backing, enoughAlive, pickBest } from "../../lib/core/best.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
@@ -39,8 +39,8 @@ function latestCohort(pools: Pool[], definition: Definition) {
   const alive = weightedShare(eligible.map((p) => ({ x: lifetime(p.minutes, p.createdAt, p.observedAt, definition).hours > 1, w: p.w })));
   return {
     window: latest.window.key, windowEnd: latest.window.capturedFrom, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
-    /* weighted by launches per launchpad */
-    alive1hPct: alive.pct, launchesPerDay: latest.window.launches,
+    /* weighted by launches per launchpad; null under MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */
+    alive1hPct: enoughAlive(alive.k) ? alive.pct : null, launchesPerDay: latest.window.launches,
   };
 }
 
@@ -53,7 +53,8 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   const kz = killZone(pools, definition, LAUNCH_PADS);
   const c1 = kz.conditional24h.find((c) => c.x === 1);
   /* the conditional share itself; the "× likelier" multiplier is 1 ÷ alive at 1 h by construction, so not a headline */
-  if (c1 && Number.isFinite(c1.p24GivenX)) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch, ${definition.name}, weighted by launches, ${c1.atRiskAtX} alive at 1 h of n=${kz.pools} sampled`, link: "/survival" });
+  /* null (left out) under MIN_ALIVE tokens alive at 24 h, as on Survival */
+  if (c1 && c1.p24GivenX !== null && kz.p24 !== null) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch, ${definition.name}, weighted by launches, ${c1.atRiskAtX} alive at 1 h of n=${kz.pools} sampled`, link: "/survival" });
   const median = kz.deathQuartilesAmongAlive[1];
   if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market (Kaplan–Meier: tokens still alive count as alive)", note: `${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
@@ -97,7 +98,7 @@ function launchHour(pools: Pool[], definition: Definition, launchpads: string[])
   return { launchpads, pools: map.pools, hours, blocks, byHour: chiSquare(hours), byBlock: chiSquare(blocks) };
 }
 
-/** Highlights from our own sample (no claims we do not measure): the longest-living sampled token still alive, the
+/** Highlights from our own sample (no claims we do not measure; daily capture and catch-ups only, as every number): the longest-living sampled token still alive, the
  * launchpad with the best 1 h survival in the latest daily sample (n >= 20), and the fastest death among tokens of
  * that sample that ever had a real market. */
 async function highlights(db: Store, all: Pool[], definition: Definition) {
@@ -115,7 +116,7 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
     return { launchpad, n: g.length, k, ...wilson(k, g.length) };
   }).sort((a, b) => b.pct - a.pct);
   /* named only under the best-launchpad rule (lib/core/best.ts); the latest daily sample is one window by design */
-  const named = byLp.filter((x) => canName({ alive: x.k, known: x.n, topWindowShare: null }));
+  const best = pickBest(byLp, (x) => x.pct, (x) => ({ alive: x.k, known: x.n, topWindowShare: null }));
   const deaths = cohort.filter((p) => life.get(p.address)!.everAlive && !life.get(p.address)!.censored).sort((a, b) => life.get(a.address)!.hours - life.get(b.address)!.hours);
   /* Measurement floor (3 December 2026): trades are counted as traded minutes, so a token needs minTrades traded
    * minutes before it can count as alive, and no death before about minTrades minutes after launch is visible (faster
@@ -126,7 +127,7 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
     floorMinutes, deathsAtFloor,
     cohortSize: cohort.length, windowEnd: latest?.window.capturedFrom ?? null,
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
-    launchpadOfDay: named[0] ?? null, launchpadRanking: byLp,
+    launchpadOfDay: best, launchpadRanking: byLp,
     fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,
   };
 }
@@ -140,7 +141,7 @@ async function league(db: Store, pools: Pool[], definition: Definition) {
     return { ...r, medianAliveHours: c?.medianAliveHours ?? null, everAlivePct: c?.everAlivePct ?? 0 };
   });
   const grads = await db.all<{ address: string; launchpad: string; reserve_usd: number | null; migrated_dex: string | null }>(
-    "SELECT g.address, p.launchpad, g.reserve_usd, g.migrated_dex FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap'"
+    "SELECT g.address, p.launchpad, g.reserve_usd, g.migrated_dex FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap' AND p.capture_kind != 'backfill'"
   );
   const latest = new Map<string, number>();
   for (const r of await db.all<{ address: string; reserve_usd: number | null }>("SELECT address, reserve_usd FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 ORDER BY day")) if (r.reserve_usd !== null) latest.set(r.address, Number(r.reserve_usd));
@@ -167,16 +168,17 @@ function week(pools: Pool[], definition: Definition, from: number, to: number) {
     return { launchpad, n: x.length, k, ...wilson(k, x.length), backing: b };
   }).sort((a, b) => b.pct - a.pct);
   /* named only under the best-launchpad rule (lib/core/best.ts) */
-  const named = byLp.filter((x) => canName(x.backing));
+  const best = pickBest(byLp, (x) => x.pct, (x) => x.backing);
   const lot = lottery(g, LAUNCH_PADS);
   return {
     from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
     sampled: g.length, daily: g.length ? g.filter((p) => p.capture_kind === "daily").length / g.length : 0,
     everAlive: { k: ever.k, n: ever.n, pct: ever.pct, low: ever.low, high: ever.high },
-    alive1h: { k: alive1h.k, n: alive1h.n, pct: alive1h.pct, low: alive1h.low, high: alive1h.high },
+    /* shown: at least MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */
+    alive1h: { k: alive1h.k, n: alive1h.n, pct: alive1h.pct, low: alive1h.low, high: alive1h.high, shown: enoughAlive(alive1h.k) },
     /* median lifetime among ever alive (weighted Kaplan–Meier), as on Survival */
     medianLifeHours: curve.medianAliveHours, deaths: kz.deathsObserved,
-    bestLaunchpad: named[0] ?? null, launchpads: byLp,
+    bestLaunchpad: best, launchpads: byLp,
     lottery: { measured: lot.measured, reached: lot.reached },
   };
 }

@@ -84,7 +84,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const headline = !s.everAlive
     ? { big: "Never alive", text: `This token never had a real market by the ${def} definition, like ${r.cohort ? (100 - r.cohort.everAlivePct).toFixed(0) : "–"}% of sampled ${cohortName}.` }
     : s.alive
-      ? { big: r.cohort?.atAge ? pct(r.cohort.atAge.survival) : "Alive", text: `of ${cohortName} are still alive at ${hrs(r.launch.ageHours)}, this token's age. It is one of them.` }
+      ? (r.cohort?.atAge
+        ? { big: pct(r.cohort.atAge.survival), text: `of ${cohortName} are still alive at ${hrs(r.launch.ageHours)}, this token's age. It is one of them.` }
+        : { big: "Alive", text: `It still trades at ${hrs(r.launch.ageHours)}; too few sampled ${cohortName} are observed alive this long yet to compare.` })
       : { big: `Died at ${hrs(s.lifetimeHours)}`, text: `Its last real trade came ${hrs(s.lifetimeHours)} after launch${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.survival)} of ${cohortName} were still alive at that age` : ""}.` };
   const share = `${r.symbol}: ${headline.big} ${headline.text} (${def} definition). Data by CoinGecko API, via Solana Pulse`;
 

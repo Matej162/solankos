@@ -7,13 +7,13 @@ import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { survival } from "@/lib/server/survival";
 import { launchpadName } from "@/lib/launchpads";
-import { BEST_RULE_TEXT, canName, type Backing } from "@/lib/core/best";
+import { BEST_RULE_TEXT, pickBest, type Backing } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Launchpads" };
 export const revalidate = 600;
 
 type LeagueData = {
-  rows: Array<{ launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; everBacking?: Backing; medianAliveHours: number | null; alive24h: { survival: number; atRisk: number }; graduated: { k: number; n: number } | null }>;
+  rows: Array<{ launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; everBacking?: Backing; medianAliveHours: number | null; alive24h: { survival: number; atRisk: number } | null; aliveSoFar?: Record<number, number>; graduated: { k: number; n: number } | null }>;
   dots: Array<{ launchpad: string; reserve: number }>;
   pump: { pGraduate: { pct: number; low: number; high: number; graduated: number; eligible: number }; afterGraduation: Array<{ hours: number; survival: number; atRisk: number }>; perLaunchAfterGraduation: Array<{ hours: number; survival: number }> };
 };
@@ -30,8 +30,7 @@ export default async function LaunchpadsPage() {
   const rows = [...l.rows].sort((a, b) => (a.launchpad === "pumpswap" ? 1 : b.launchpad === "pumpswap" ? -1 : b.sampled - a.sampled));
   const launchRows = rows.filter((r) => r.launchpad !== "pumpswap");
   /* named only under the best-launchpad rule (lib/core/best.ts) */
-  const named = launchRows.filter((r) => canName(r.everBacking));
-  const best = named.length ? named.reduce((a, b) => (b.everAlivePct > a.everAlivePct ? b : a)) : null;
+  const best = pickBest(launchRows, (r) => r.everAlivePct, (r) => r.everBacking);
   const none = launchRows.filter((r) => r.everAlivePct === 0);
   const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
