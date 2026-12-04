@@ -8,8 +8,9 @@ on:
   schedule:
     - cron: "17 18 * * *" # 18:17 UTC = 19:17 in Ljubljana (winter time); not on the full hour, when GitHub drops runs most
     # Fallback: GitHub sometimes drops a scheduled run (it dropped 18:00 UTC on 2 December 2026). A second run the same
-    # evening is cheap: daily.ts stops at once when a daily run without failed steps finished in the last 20 hours or one
-    # is still going (started in the last 6 hours); the concurrency group below makes it wait for a running one.
+    # evening is cheap: daily.ts stops at once when another daily run is still going (started in the last 6 hours), or when
+    # the capture is not due and a daily run without failed steps finished in the last 20 hours; never while the capture
+    # is due. The concurrency group below makes it wait for a running one.
     - cron: "13 21 * * *"
   workflow_dispatch: {}
 
@@ -37,6 +38,7 @@ jobs:
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
           SOSOVALUE_API_KEY: ${{ secrets.SOSOVALUE_API_KEY }}
           PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+          PULSE_SCHEDULE: ${{ github.event.schedule }} # which cron line started a scheduled run (empty when run by hand)
       - name: Keep the log and the computed curves
         if: always()
         uses: actions/upload-artifact@v4

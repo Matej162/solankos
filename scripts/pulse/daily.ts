@@ -33,22 +33,38 @@ const tsx = resolve(root, "node_modules/tsx/dist/cli.mjs");
 const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
 
-/* A second run the same evening (the fallback cron, 3 December 2026) does nothing when a whole daily run without failed
- * steps finished less than 20 hours ago, or one started less than 6 hours ago and is still going (the job's limit is
- * 5 hours): no second refresh, no calls spent. A run with failed steps does not count, so the fallback retries them. */
+/* Hours since the last daily capture (or catch-up) started; more than 30 means at least one day was missed. A capture
+ * that started less than 20 hours ago (a second run the same day, by hand, or the computer and the cloud on the same
+ * database) is not repeated: the day's sample would be doubled. A capture still going counts too when it started less
+ * than 6 hours ago (another writer on the same database); an older unfinished one was cut off and does not count. */
 const db = await openDb();
+const last = await db.get<{ at: string | null }>(
+  "SELECT MAX(started_at) AS at FROM runs WHERE job IN ('capture', 'capture-catchup') AND (note IS NULL OR note LIKE 'window%') AND (finished_at IS NOT NULL OR started_at >= ?)",
+  [ago(6)],
+);
+const gapHours = last?.at ? (Date.now() - Date.parse(last.at)) / HOUR : 0;
+const captureDue = !last?.at || gapHours >= 20;
+
+/* A second run (the fallback cron, or GitHub delivering a schedule hours late) does nothing when another daily run is
+ * still going (started less than 6 hours ago; the job's limit is 5 hours), or when the capture is not due and a daily
+ * run without failed steps finished less than 20 hours ago: no second refresh, no calls spent. Never while the capture
+ * is due (4 December 2026: a run at 09:42 UTC must not stop the evening's capture). */
 const recent = await db.get<{ done: string | null; going: string | null }>(
   "SELECT MAX(CASE WHEN finished_at IS NOT NULL AND note IS NULL AND started_at >= ? THEN started_at END) AS done, MAX(CASE WHEN finished_at IS NULL AND started_at >= ? THEN started_at END) AS going FROM runs WHERE job = 'daily'",
   [ago(20), ago(6)],
 );
-if (recent?.done || recent?.going) {
-  const why = recent.going ? `a daily run started at ${recent.going} is still going` : `a daily run started at ${recent.done} finished without failed steps`;
-  appendFileSync(log, `\n=== daily skipped ${new Date().toISOString()}: ${why}\n`);
+if (recent?.going || (recent?.done && !captureDue)) {
+  const why = recent.going ? `a daily run started at ${recent.going} is still going` : `a daily run started at ${recent.done} finished without failed steps and the last capture started ${gapHours.toFixed(1)} h ago`;
+  appendFileSync(log, `
+=== daily skipped ${new Date().toISOString()}: ${why}
+`);
   console.log(`daily skipped: ${why}`);
   await db.close();
   process.exit(0);
 }
 const dailyRun = await startRun(db, "daily");
+await db.close(); // not held open for hours of steps (a remote database drops idle connections)
+if (process.env.PULSE_SCHEDULE) console.log(`schedule: ${process.env.PULSE_SCHEDULE}`);
 
 /* Today's call limit for every step, from the month's remaining quota (budget.ts). PULSE_DAILY_CALL_LIMIT set by hand
  * (environment) wins. */
@@ -72,18 +88,6 @@ function step(script: string, args: string[] = []) {
   console.log(process.env.GITHUB_ACTIONS ? output : `${script} ${args.join(" ")}: exit ${result.status}`);
   if (result.status !== 0) failed.push(`${script} ${args.join(" ")}`.trim());
 }
-
-/* Hours since the last daily capture (or catch-up) started; more than 30 means at least one day was missed. A capture
- * that started less than 20 hours ago (a second run the same day, by hand, or the computer and the cloud on the same
- * database) is not repeated: the day's sample would be doubled. A capture still going counts too when it started less
- * than 6 hours ago (another writer on the same database); an older unfinished one was cut off and does not count. */
-const last = await db.get<{ at: string | null }>(
-  "SELECT MAX(started_at) AS at FROM runs WHERE job IN ('capture', 'capture-catchup') AND (note IS NULL OR note LIKE 'window%') AND (finished_at IS NOT NULL OR started_at >= ?)",
-  [ago(6)],
-);
-await db.close(); // not held open for hours of steps (a remote database drops idle connections)
-const gapHours = last?.at ? (Date.now() - Date.parse(last.at)) / HOUR : 0;
-const captureDue = !last?.at || gapHours >= 20;
 
 step("scripts/pulse/refresh.ts");
 if (gapHours > 30) {
