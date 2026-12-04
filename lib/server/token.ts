@@ -104,7 +104,8 @@ export async function tokenReport(address: string, def: Def) {
     lastTrade: minutes.length ? Math.max(...minutes.map((m) => m.t)) : null,
     /* the lottery is measured from launch; a graduated token's clock starts at graduation, so none */
     multiple: complete && !graduated ? lotteryMultiple(minutes, launch.createdAt) : null,
-    graduated: graduated ? { launchedAt: pools.find((p) => p.dex === "pump-fun")?.createdAt ?? null } : null,
+    /* the pump.fun pool's time, only when it is earlier than graduation (CoinGecko sometimes gives it the graduation time) */
+    graduated: graduated ? { launchedAt: (() => { const t = pools.find((p) => p.dex === "pump-fun")?.createdAt; return t !== undefined && t < launch.createdAt - 60 ? t : null; })() } : null,
     traits: {
       gtScore: i.gt_score !== undefined && i.gt_score !== null ? Number(i.gt_score) : null,
       top10: i.holders?.distribution_percentage?.top_10 !== undefined ? Number(i.holders.distribution_percentage.top_10) : null,
@@ -115,7 +116,7 @@ export async function tokenReport(address: string, def: Def) {
     },
     cohort: curve ? { launchpad: launchpadId, pools: curve.pools, everAlivePct: curve.everAlivePct, atAge: cohortAtAge, atDeath: cohortAtDeath, points: curve.points, observedHours: curve.observedHours ?? null } : null,
     /* S(age + h) / S(age) on the cohort's curve, only where 5+ tokens are alive (lib/core/outlook.ts) */
-    outlook: curve && life.censored ? outlook(curve.points, ageHours, curve.aliveByHour) : null,
+    outlook: curve && life.censored ? outlook(curve.points, ageHours, curve.aliveByHour, curve.pairN) : null,
     sampleDays: surv?.days ?? null,
   };
 }

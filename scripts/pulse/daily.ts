@@ -24,6 +24,9 @@ import { limitFromQuota } from "./budget.ts";
  * Each step's output goes to data/logs/<day>.log. A step that fails or meets the call budget does not stop the next.
  *
  *   npx tsx scripts/pulse/daily.ts
+ *   npx tsx scripts/pulse/daily.ts --cache-only   only step 12 below (cache.ts): recomputes workspace_cache with this code,
+ *                                                 no API call, no capture; logged as its own run ('cache-only'), so the
+ *                                                 rule that skips a second daily run neither skips nor counts it
  */
 const root = resolve(import.meta.dirname, "../..");
 const logs = resolve(root, "data/logs");
@@ -32,6 +35,25 @@ const log = resolve(logs, `${new Date().toISOString().slice(0, 10)}.log`);
 const tsx = resolve(root, "node_modules/tsx/dist/cli.mjs");
 const HOUR = 3_600_000;
 const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
+
+/* Cache only (4 December 2026): the pages' numbers recomputed from what the database holds, e.g. right after new code
+ * is deployed. Runs before the skip rules, which are about captures and calls; cache.ts makes no API call. */
+if (process.argv.includes("--cache-only")) {
+  const started = new Date().toISOString();
+  const db0 = await openDb();
+  const run = await startRun(db0, "cache-only");
+  await db0.close();
+  const result = spawnSync(process.execPath, [tsx, "scripts/pulse/cache.ts"], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: process.env });
+  const output = `
+=== cache-only: scripts/pulse/cache.ts ${started} → exit ${result.status}
+${result.stdout ?? ""}${result.stderr ?? ""}`;
+  appendFileSync(log, output);
+  console.log(output);
+  const db1 = await openDb();
+  await finishRun(db1, run, null, result.status === 0 ? null : `failed: exit ${result.status}`);
+  await db1.close();
+  process.exit(result.status === 0 ? 0 : 1);
+}
 
 /* Hours since the last daily capture (or catch-up) started; more than 30 means at least one day was missed. A capture
  * that started less than 20 hours ago (a second run the same day, by hand, or the computer and the cloud on the same

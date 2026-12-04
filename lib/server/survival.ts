@@ -6,7 +6,7 @@ import type { Def } from "./overview";
 type Point = { hours: number; survival: number; atRisk: number; backing?: Backing };
 /* Points, medians and conditional shares are null or left out where fewer than MIN_ALIVE tokens stand behind them
  * (lib/core/best.ts, 4 December 2026): a curve's points end at its last shown hour. */
-type Curve = { launchpad: string; pools: number; everAlivePct: number; medianHours: number | null; medianAliveHours: number | null; points: Point[]; afterGraduation?: boolean; observedHours?: number; aliveSoFar?: Record<number, number>; aliveByHour?: Record<number, number> };
+type Curve = { launchpad: string; pools: number; everAlivePct: number; medianHours: number | null; medianAliveHours: number | null; points: Point[]; afterGraduation?: boolean; observedHours?: number; aliveSoFar?: Record<number, number>; aliveByHour?: Record<number, number>; pairN?: Record<number, Record<number, number>> };
 export type Bin = { label: string; k: number; share?: number; belowFloor?: boolean; partlyBelowFloor?: boolean; tooFew?: boolean; aliveAtStart?: number };
 type KillZone = {
   pools: number; everAlive: number; deathsObserved: number; censoredAlive: number; floorMinutes?: number; observedHours?: number;

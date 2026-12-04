@@ -123,6 +123,13 @@ Okno: 7 zaprtih dni UTC pred dnem zadnjega dnevnega zajema (zdaj 25. 11.–1. 12
 memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, memecoini iz dnevnega zapisa pred tem
 časom). Vse iz dnevnega zajema; primerjava s tednom prej samo, ko imata oba tedna vsaj 100 vzorčenih lansiranj in prikazan »alive at 1 h« (prvič okoli 15. 12.). Prazen prejšnji teden nikoli ne pokaže »NaN«. »Alive at 1 h« in median lifetime po pravilu najmanj 5 živih. »Best launchpad« po pravilu (štetje k od n, okno ≤ 50 % kdaj živih, najvišji med tistimi s ≥ 5); zdaj »too few tokens this week to name one«.
 
+## Ročni preračun (`mode: cache-only`, 4. 12.)
+`daily.yml` ima ročni način `workflow_dispatch` z vhodom `mode`: `daily` (ves posel) ali `cache-only` (samo
+`scripts/pulse/cache.ts` prek `daily.ts --cache-only`: preračuna `workspace_cache` v bazi s kodo tega commita, brez
+klicev CoinGecko/SoSoValue, korak ključev sploh ne dobi, brez zajema). V tabeli `runs` je zapisan kot `cache-only`, zato
+ga pravilo za drugi zagon (B) ne preskoči in ga ne šteje. Sprožitev: Actions → Solana Pulse daily → Run workflow →
+mode = cache-only, ali `gh workflow run daily.yml -f mode=cache-only`. Preverjeno lokalno z blokiranim `fetch`: 0 klicev.
+
 ## Znane omejitve
 
 - **Okna dnevnega zajema niso zaporedna** (dogovor 4. 12., popravek po hackathonu). Vsak zajem vzame zadnjih 24 h pred zagonom. Ker GitHub zagon zamakne (npr. 18:17 → 20:59), se okna na dan razmaknejo ali prekrijejo za do ~1 h (redko več): pri razmiku 24–30 h ure med 24 h in razmikom niso v vzorcu (2.→3. 12.: razmik 25,1 h, ~1,1 h lansiranj manjka), pri razmiku pod 24 h je nekaj ur vzorčenih dvakrat. Nad 30 h jih pokrije catch-up. Natančna zaporedna okna niso mogoča, ker CoinGecko filtrira po celih urah; popravek bi zahteval stolpec z dolžino okna, ključ po zagonu in normalizacijo »launches per day« na 24 h.
@@ -134,7 +141,10 @@ Status živo po istem pravilu kot krivulje (`lib/core/survival-rules.ts`). Od 4.
 launchpada (`lib/core/outlook.ts`). A = največja ura mreže (0–24 h, nato 2–7 d), ki ni po starosti tokena (stran
 izpiše obe); B = zadnja ura z ≥ 5 živimi; n = živi pri A. Pod tem deleži pri A+1, A+3, A+6, A+12 h, 24 h, 2, 3, 7 d
 (kjer je ≥ 5 živih), »half of the cohort gone after« (prva ura z deležem ≤ 50 %, sicer »–«) in krivulja od A naprej.
-Brez 5 živih pri A ali pozneje: »too few tokens observed this long yet (k alive at … so far)«. Diplomiran pump.fun token
+Ob vsakem takem deležu (glavni, horizonti, kartica pump.fun na Overviewu) stoji »k of n · 95% CI a–b%«: k = živi pri B,
+n = živi pri A, katerih stanje pri B je znano (umrli prej ali opazovani do B; `pairN` v predpomnilniku krivulj), interval
+po Wilsonu na štetju; delež sam je utežen KM, zato se lahko razlikuje od k/n (npr. strict pump.fun 1 → 6 h: 54,8 %,
+5 of 10, CI 24–76 %). Brez 5 živih pri A ali pozneje: »too few tokens observed this long yet (k alive at … so far)«. Diplomiran pump.fun token
 (PumpSwap pool in pump.fun pool ali naslov na »pump«): skupina PumpSwap, starost od diplome (nastanek PumpSwap poola),
 na strani napisano. Brez pasov lastnosti (ni napovedi po lastnostih), brez značk buyers/dev sold, brez Blinka.
 Predlogi tokenov: samo lansiranja, vsak token in vsako ime enkrat.

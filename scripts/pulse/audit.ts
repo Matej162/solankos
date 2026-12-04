@@ -516,6 +516,16 @@ for (const def of ["strict", "default"] as Def[]) {
   const ok = A !== null && B !== null && B > A;
   add(`${def}: Overview hero, alive at B of alive at A (%)`, pA !== null && pB !== null && pB > pA ? (pt(pB).survival / pt(pA).survival) * 100 : null, ok ? (km(pfItems, B!) / km(pfItems, A!)) * 100 : null, "%");
   add(`${def}: Overview hero, n (alive at A)`, pA !== null && pB !== null && pB > pA ? pt(pA)?.backing?.alive : null, ok ? aliveCount(pfItems, A!) : null, "");
+  /* k of n and the 95 % Wilson interval beside the share: k = alive at B, n = alive at A with a known state at B */
+  const pairK = (items: Array<{ l: Life }>, a: number, b: number) => ({ k: aliveCount(items, b), n: items.filter((x) => aliveAt(x.l, a) && knownAt(x.l, b)).length });
+  const pageCounts = pA !== null && pB !== null && pB > pA ? { k: pf?.aliveByHour?.[pB], n: pf?.pairN?.[pA]?.[pB] } : null;
+  const mineCounts = ok ? pairK(pfItems, A!, B!) : null;
+  add(`${def}: Overview hero, k (alive at B)`, pageCounts?.k ?? null, mineCounts?.k ?? null, "");
+  add(`${def}: Overview hero, n (alive at A, known at B)`, pageCounts?.n ?? null, mineCounts?.n ?? null, "");
+  if (def === "strict" && mineCounts) {
+    const ci = wilsonPct(mineCounts.k / mineCounts.n, mineCounts.n);
+    expect.push({ path: "/", what: "hero: k of n and Wilson CI", must: [`${mineCounts.k} of ${mineCounts.n} · 95% CI ${Math.round(ci.low)}–${Math.round(ci.high)}%`], mustNot: [] });
+  }
   if (ok && aliveCount(pfItems, B!) < MIN_ALIVE) rule.push(`${def} Overview hero: B=${B} h with ${aliveCount(pfItems, B!)} alive`);
   /* today's sample */
   const launches = measured.filter((p) => p.launchpad !== "pumpswap");
@@ -590,7 +600,7 @@ const { outlook } = await import("../../lib/core/outlook.ts");
     for (const [which, age] of [["at last read", age0], ["seeded age", r() * Math.min(age0, 30)]] as const) {
       for (const def of ["strict", "default"] as Def[]) {
         const curve = cache.get(`survival:${def}`)?.curves.find((c: { launchpad: string }) => c.launchpad === lp);
-        const page = curve ? outlook(curve.points, age, curve.aliveByHour) : null;
+        const page = curve ? outlook(curve.points, age, curve.aliveByHour, curve.pairN) : null;
         const items = measured.filter((x) => x.launchpad === lp).map((x) => ({ p: x, w: weight(x), l: life(x.address, Date.parse(x.created_at) / 1000, Date.parse(x.observed_at!) / 1000, def) }));
         const a = HOURS.filter((x) => x <= age).at(-1) ?? 0;
         const later = HOURS.filter((x) => x > a && aliveCount(items, x) >= MIN_ALIVE);
@@ -606,6 +616,14 @@ const { outlook } = await import("../../lib/core/outlook.ts");
         add(`${label} headline ${a}→${b} h (%)`, page?.kind === "ok" ? page.share * 100 : null, (km(items, b) / sa) * 100, "%");
         add(`${label} n alive at ${a} h`, page?.kind === "ok" ? page.n : null, aliveCount(items, a), "");
         add(`${label} horizon end (h)`, page?.kind === "ok" ? page.to : null, b, "");
+        /* k of n and the 95 % Wilson interval: k = alive at B, n = alive at A with a known state at B */
+        const kn = (x: number) => ({ k: aliveCount(items, x), n: items.filter((y) => aliveAt(y.l, a) && knownAt(y.l, x)).length });
+        const hk = kn(b), hci = wilsonPct(hk.k / hk.n, hk.n);
+        add(`${label} k of n: k`, page?.kind === "ok" ? page.counts?.k ?? null : null, hk.k, "");
+        add(`${label} k of n: n`, page?.kind === "ok" ? page.counts?.n ?? null : null, hk.n, "");
+        add(`${label} 95% CI low (%)`, page?.kind === "ok" ? page.counts?.low ?? null : null, hci.low, "%");
+        add(`${label} 95% CI high (%)`, page?.kind === "ok" ? page.counts?.high ?? null : null, hci.high, "%");
+        if (page?.kind === "ok") for (const y of page.horizons) { const c = kn(y.to); if (y.counts?.k !== c.k || y.counts?.n !== c.n) rule.push(`${label}: horizon ${y.to} h shows ${y.counts?.k} of ${y.counts?.n}, independent ${c.k} of ${c.n}`); }
         const wanted = new Set([a + 1, a + 3, a + 6, a + 12, 24, 48, 72, 168, b]);
         for (const x of later.filter((y) => wanted.has(y))) add(`${label} alive at ${x} h of alive at ${a} h (%)`, page?.kind === "ok" ? (page.horizons.find((y) => y.to === x)?.share ?? NaN) * 100 : null, (km(items, x) / sa) * 100, "%");
         if (page?.kind === "ok") for (const y of page.horizons) if (aliveCount(items, y.to) < MIN_ALIVE) rule.push(`${label}: horizon ${y.to} h shown with ${aliveCount(items, y.to)} alive`);

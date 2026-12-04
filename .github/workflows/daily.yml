@@ -12,7 +12,18 @@ on:
     # the capture is not due and a daily run without failed steps finished in the last 20 hours; never while the capture
     # is due. The concurrency group below makes it wait for a running one.
     - cron: "13 21 * * *"
-  workflow_dispatch: {}
+  # By hand (Actions → Solana Pulse daily → Run workflow, or: gh workflow run daily.yml -f mode=cache-only):
+  #   daily       the whole job, as the schedule runs it
+  #   cache-only  only recomputes workspace_cache in the database with the code of this commit (4 December 2026): no
+  #               CoinGecko or SoSoValue call (their keys are not even given to the step), no capture, no refresh. It
+  #               is its own kind of run, so the rule that skips a second daily run (B) neither skips it nor counts it.
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "daily = whole job; cache-only = recompute workspace_cache only (no API calls, no capture)"
+        type: choice
+        options: [daily, cache-only]
+        default: daily
 
 concurrency:
   group: solana-pulse
@@ -33,12 +44,18 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Daily job
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode != 'cache-only' }}
         run: node node_modules/tsx/dist/cli.mjs scripts/pulse/daily.ts
         env:
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
           SOSOVALUE_API_KEY: ${{ secrets.SOSOVALUE_API_KEY }}
           PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
           PULSE_SCHEDULE: ${{ github.event.schedule }} # which cron line started a scheduled run (empty when run by hand)
+      - name: Cache only (recompute workspace_cache, no API calls)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'cache-only' }}
+        run: node node_modules/tsx/dist/cli.mjs scripts/pulse/daily.ts --cache-only
+        env:
+          PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
       - name: Keep the log and the computed curves
         if: always()
         uses: actions/upload-artifact@v4

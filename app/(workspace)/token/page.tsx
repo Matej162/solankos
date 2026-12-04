@@ -9,7 +9,7 @@ import { SurvivalChart } from "@/components/SurvivalChart";
 import { Info } from "@/components/Tooltip";
 import { query } from "@/lib/server/db";
 import { MIN_ALIVE, observedFor, tooFew } from "@/lib/core/best";
-import { gridLabel } from "@/lib/core/outlook";
+import { countsText, gridLabel } from "@/lib/core/outlook";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
 import { launchpadName } from "@/lib/launchpads";
@@ -80,7 +80,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     ? { big: "Never alive", text: `This token never had a real market by the ${def} definition, like ${r.cohort ? (100 - r.cohort.everAlivePct).toFixed(0) : "–"}% of sampled ${cohortName}.` }
     : s.alive
       ? (ol?.kind === "ok"
-        ? { big: pct(ol.share), text: `${atA(ol.from)}${ageNote}, ${pct(ol.share)} were still alive ${later(ol.to - ol.from)} later (n=${ol.n}).` }
+        ? { big: pct(ol.share), text: `${atA(ol.from)}${ageNote}, ${pct(ol.share)} were still alive ${later(ol.to - ol.from)} later (${ol.counts ? countsText(ol.counts) : `n=${ol.n}`}).` }
         : ol?.kind === "tooFew"
           ? { big: "–", text: `${atA(ol.from)}${ageNote}: too few tokens observed this long yet (${ol.k} alive at ${gridLabel(ol.at)}${sinceGrad} so far).` }
           : { big: "–", text: `No cohort curve for this token: ${tooFew(0)}.` })
@@ -122,6 +122,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10, boxShadow: "inset 0 2px 0 0 var(--acc)" }}>
         <p style={{ margin: 0, fontSize: 30, fontWeight: 700, letterSpacing: "-0.02em" }}>
           <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{headline.big}</span>
+          {s.alive && ol?.kind === "ok" && ol.counts && <span className="mono" style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)", letterSpacing: 0, marginLeft: 12 }}>{countsText(ol.counts)}</span>}
         </p>
         <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{headline.text}</p>
         {r.graduated && <span className="kpi-sub">Graduated pump.fun token: compared with PumpSwap pools, and its age is counted from graduation (the PumpSwap pool&apos;s creation), not from the pump.fun launch.</span>}
@@ -131,7 +132,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
               {ol.horizons.map((h) => (
                 <div key={h.to} style={{ background: "var(--panel)", padding: "12px 16px", display: "flex", alignItems: "center", gap: 14 }}>
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
-                    <span className="kicker">Alive {later(h.after)} later <span style={{ textTransform: "none" }}>(at {gridLabel(h.to)}{sinceGrad} · {h.alive} alive)</span></span>
+                    <span className="kicker">Alive {later(h.after)} later <span style={{ textTransform: "none" }}>(at {gridLabel(h.to)}{sinceGrad}{h.counts ? ` · ${countsText(h.counts)}` : ` · ${h.alive} alive`})</span></span>
                     <div style={{ height: 6, borderRadius: 3, background: "var(--chip)" }}><div style={{ height: "100%", borderRadius: 3, width: `${Math.max(1, h.share * 100)}%`, background: "var(--sol-gradient)" }} /></div>
                   </div>
                   <span style={{ fontSize: 22, fontWeight: 600, minWidth: 64, textAlign: "right" }}>{pct(h.share)}</span>
@@ -141,7 +142,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
                 <span className="kicker">Half of the cohort gone after</span>
                 <span style={{ fontSize: 17, fontWeight: 600 }}>{ol.halfGone ? later(ol.halfGone.after) : "–"}</span>
               </div>
-              <div style={{ background: "var(--panel)", padding: "8px 16px" }} className="kpi-sub">{ol.halfGone ? `By ${gridLabel(ol.halfGone.at)}${sinceGrad}, at most half of those alive at ${gridLabel(ol.from)} were still alive.` : `More than half were still alive at ${gridLabel(ol.to)}${sinceGrad}, the last age with ${MIN_ALIVE}+ tokens alive.`} Only ages with at least {MIN_ALIVE} tokens alive are shown.</div>
+              <div style={{ background: "var(--panel)", padding: "8px 16px" }} className="kpi-sub">{ol.halfGone ? `By ${gridLabel(ol.halfGone.at)}${sinceGrad}, at most half of those alive at ${gridLabel(ol.from)} were still alive.` : `More than half were still alive at ${gridLabel(ol.to)}${sinceGrad}, the last age with ${MIN_ALIVE}+ tokens alive.`} Only ages with at least {MIN_ALIVE} tokens alive are shown. “k of n”: tokens alive at the later age, of those alive at {gridLabel(ol.from)} whose fate by then is known; the share is weighted by launches, the 95% Wilson interval is on the counts.</div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <b style={{ fontSize: 14 }}>The cohort from this age on</b>
