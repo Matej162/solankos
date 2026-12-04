@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { EmbedButton } from "@/components/EmbedButton";
 import { Funnel, KillZoneChart, SurvivalPanel } from "@/components/SurvivalParts";
 import { Info } from "@/components/Tooltip";
@@ -34,7 +34,7 @@ export default async function SurvivalPage() {
           <h1 className="page-title">Survival</h1>
           <p className="page-sub">How long new Solana tokens keep a real market, when they die, and how few make it through the funnel.</p>
         </div>
-        <DefinitionToggle value={def} />
+        <DefinitionBadge value={def} />
       </header>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>

@@ -1,4 +1,5 @@
 import { lotteryMultiple } from "../core/odds";
+import { outlook } from "../core/outlook";
 import { DEFINITIONS, lifetime, type Minute } from "../core/survival-rules";
 import { cached } from "./db";
 import { cg } from "./coingecko";
@@ -61,8 +62,13 @@ export async function tokenReport(address: string, def: Def) {
     volume24: Number(p.attributes.volume_usd?.h24 ?? 0), tx24: Number(p.attributes.transactions?.h24?.buys ?? 0) + Number(p.attributes.transactions?.h24?.sells ?? 0),
   }));
   if (!pools.length) return { error: "This token has no pool on Solana (as base token) that CoinGecko tracks." } as const;
-  /* The launch: the oldest of its top pools. The token is measured on its most liquid pool from the launch on. */
-  const launch = pools.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
+  /* The launch: the oldest of its top pools. The token is measured on its most liquid pool from the launch on.
+   * A graduated pump.fun token (a PumpSwap pool, and a pump.fun pool or a "pump" mint) is compared with PumpSwap pools,
+   * its clock starting at graduation: the PumpSwap pool's creation, as in the sample (4 December 2026). */
+  const oldest = pools.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
+  const swaps = pools.filter((p) => p.dex === "pumpswap");
+  const graduated = swaps.length > 0 && (oldest.dex === "pump-fun" || address.endsWith("pump"));
+  const launch = graduated ? swaps.reduce((a, b) => (b.createdAt < a.createdAt ? b : a)) : oldest;
   const main = pools.reduce((a, b) => (b.reserve > a.reserve ? b : a));
   const reads = await Promise.all([...new Set([launch.address, main.address])].map((p) => minutesOf(p, launch.createdAt)));
   const merged = new Map<number, Minute>();
@@ -96,7 +102,9 @@ export async function tokenReport(address: string, def: Def) {
     pools: pools.slice(0, 5),
     status: { alive: life.censored, everAlive: life.everAlive, lifetimeHours: life.hours, tradedMinutes: minutes.length, complete },
     lastTrade: minutes.length ? Math.max(...minutes.map((m) => m.t)) : null,
-    multiple: complete ? lotteryMultiple(minutes, launch.createdAt) : null,
+    /* the lottery is measured from launch; a graduated token's clock starts at graduation, so none */
+    multiple: complete && !graduated ? lotteryMultiple(minutes, launch.createdAt) : null,
+    graduated: graduated ? { launchedAt: pools.find((p) => p.dex === "pump-fun")?.createdAt ?? null } : null,
     traits: {
       gtScore: i.gt_score !== undefined && i.gt_score !== null ? Number(i.gt_score) : null,
       top10: i.holders?.distribution_percentage?.top_10 !== undefined ? Number(i.holders.distribution_percentage.top_10) : null,
@@ -105,7 +113,9 @@ export async function tokenReport(address: string, def: Def) {
       mint: i.mint_authority ?? null, freeze: i.freeze_authority ?? null,
       launchpadDetails: i.launchpad_details ?? null,
     },
-    cohort: curve ? { launchpad: launchpadId, pools: curve.pools, everAlivePct: curve.everAlivePct, atAge: cohortAtAge, atDeath: cohortAtDeath, points: curve.points } : null,
+    cohort: curve ? { launchpad: launchpadId, pools: curve.pools, everAlivePct: curve.everAlivePct, atAge: cohortAtAge, atDeath: cohortAtDeath, points: curve.points, observedHours: curve.observedHours ?? null } : null,
+    /* S(age + h) / S(age) on the cohort's curve, only where 5+ tokens are alive (lib/core/outlook.ts) */
+    outlook: curve && life.censored ? outlook(curve.points, ageHours, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
   };
 }

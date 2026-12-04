@@ -7,6 +7,7 @@ import { wilson } from "../pulse/insights.ts";
 import { kaplanMeier, medianHours } from "../pulse/survival.ts";
 import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare } from "../pulse/weights.ts";
 import { pickBest } from "../../lib/core/best.ts";
+import { outlook } from "../../lib/core/outlook.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
@@ -122,6 +123,24 @@ await test("best launchpad: the top contender is named only if it passes; a lowe
   /* fewer than 5 alive is no contender: the next one is named */
   const day = [{ lp: "bags-fm", pct: 50, b: b(2, 4, null) }, { lp: "meteora-dbc", pct: 9, b: b(9, 100, null) }];
   assert.equal(pickBest(day, (x) => x.pct, (x) => x.b)?.lp, "meteora-dbc");
+});
+
+await test("outlook: S(B)/S(A) from the token's grid hour, too few past the curve's end", () => {
+  /* a curve shown to 6 h (5+ alive up to there) */
+  const pts = [0, 1, 2, 3, 4, 5, 6].map((h) => ({ hours: h, survival: [0.2, 0.1, 0.08, 0.06, 0.05, 0.05, 0.04][h], backing: { alive: [40, 20, 16, 12, 10, 10, 8][h] } }));
+  const o = outlook(pts, 2.7, { 7: 3 });
+  assert.equal(o.kind, "ok");
+  if (o.kind !== "ok") return;
+  assert.equal(o.from, 2); /* compared at 2 h, the grid hour not after 2.7 h */
+  assert.equal(o.to, 6);
+  assert.ok(Math.abs(o.share - 0.5) < 1e-12); /* 0.04 / 0.08 */
+  assert.equal(o.n, 16);
+  assert.deepEqual(o.halfGone, { at: 6, after: 4 });
+  assert.deepEqual(o.horizons.map((h) => h.to), [3, 5, 6]); /* A+1, A+3 and the last shown hour */
+  /* at the last shown hour: nothing later has 5 alive, so too few (3 alive at 7 h) */
+  assert.deepEqual(outlook(pts, 6.5, { 7: 3 }), { kind: "tooFew", from: 6, at: 7, k: 3 });
+  /* past the curve's end */
+  assert.deepEqual(outlook(pts, 30, { 24: 1 }), { kind: "tooFew", from: 24, at: 24, k: 1 });
 });
 
 console.log(`compute tests: ${passed} passed`);

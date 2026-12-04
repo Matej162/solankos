@@ -153,6 +153,14 @@ button { font: inherit; color: inherit; }
 .sidebar[data-collapsed="true"] .menu { left: calc(100% + 8px); bottom: 0; }
 .sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding: 10px 6px 0; position: relative; }
 .sidebar-foot-text { font-size: 11px; color: var(--dim); line-height: 1.5; }
+/* definition and theme: open sidebar shows them at the foot, collapsed shows the gear and its menu */
+.settings-block { display: flex; flex-direction: column; gap: 7px; padding: 12px 4px 4px; border-top: 1px solid var(--line); }
+.settings-note { font-size: 11px; line-height: 1.4; color: var(--dim); margin-top: -2px; }
+.seg-full { display: flex; }
+.seg-full button { flex: 1; }
+.settings-gear { display: none !important; }
+.sidebar[data-collapsed="true"] .settings-block { display: none; }
+.sidebar[data-collapsed="true"] .settings-gear { display: flex !important; }
 .main { flex: 1; min-width: 0; }
 .content { max-width: 1240px; margin: 0 auto; padding: 30px 32px 60px; display: flex; flex-direction: column; gap: 22px; }
 .mobile-bar { display: none; }
@@ -169,6 +177,8 @@ button { font: inherit; color: inherit; }
   .sidebar[data-collapsed="true"] .sidebar-head { justify-content: space-between; padding: 0 6px 14px; }
   .sidebar[data-collapsed="true"] .nav-item { justify-content: flex-start; padding: 0 9px; width: 100%; height: 38px; margin: 0; }
   .sidebar[data-collapsed="true"] .menu { left: 0; bottom: 46px; }
+  .sidebar[data-collapsed="true"] .settings-block { display: flex; }
+  .sidebar[data-collapsed="true"] .settings-gear { display: none !important; }
   .side-tip { display: none; }
   .mobile-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg-glass); backdrop-filter: blur(8px); z-index: 30; }
   .scrim[data-open="true"] { display: block; position: fixed; inset: 0; background: oklch(0 0 0 / 0.45); z-index: 35; }
@@ -252,3 +262,60 @@ button { font: inherit; color: inherit; }
 .chart-watermark { font: 700 34px var(--font-geist), sans-serif; fill: var(--text); opacity: 0.05; }
 .chart-tip { position: absolute; pointer-events: none; padding: 6px 9px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); box-shadow: var(--shadow); font-size: 11.5px; white-space: nowrap; transform: translate(-50%, calc(-100% - 10px)); }
 .range-seg button { font: 500 11px var(--font-geist-mono), monospace; padding: 5px 8px; }
+
+/* ---------- Overview (4 December 2026, after Design's "SP Home v2") ---------- */
+.sol-text { background: var(--sol-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ov-hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); border: 1px solid var(--line); border-radius: 16px; background: var(--panel); overflow: hidden; box-shadow: inset 0 2px 0 0 var(--acc); }
+.ov-hero-main { padding: clamp(24px, 3.4vw, 48px) clamp(20px, 3vw, 44px) 32px; display: flex; flex-direction: column; gap: 20px; }
+.ov-eyebrow { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--acc); }
+.ov-title { margin: 0; font-size: clamp(38px, 4.6vw, 58px); line-height: 1; font-weight: 650; letter-spacing: -0.04em; text-wrap: balance; }
+.ov-sub { margin: 0; max-width: 48ch; font-size: 16px; line-height: 1.5; color: var(--text2); }
+.ov-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding-top: 20px; border-top: 1px solid var(--line); margin-top: auto; }
+.ov-step { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.ov-step b { font-size: 14px; font-weight: 500; color: var(--text); }
+@media (max-width: 640px) { .ov-steps { grid-template-columns: 1fr; } }
+.ov-hero-side { padding: clamp(20px, 3vw, 40px); display: flex; align-items: center; }
+.ov-curve-card { position: relative; width: 100%; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); padding: 16px 18px 12px; display: flex; flex-direction: column; gap: 14px; transition: border-color 0.15s; }
+.ov-curve-card:hover { border-color: var(--acc-border); }
+.ov-curve-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.ov-big { font-size: 64px; line-height: 0.9; font-weight: 650; letter-spacing: -0.05em; color: var(--spark); }
+.ov-curve-foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 14px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 10.5px; color: var(--dim); }
+.ov-today { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding: 14px clamp(20px, 3vw, 44px); border-top: 1px solid var(--line); background: var(--bg); }
+.ov-today-n { font-size: 13px; } .ov-today-n b { font-size: 20px; letter-spacing: -0.02em; margin-right: 4px; }
+.ov-stack { flex: 1 1 200px; min-width: 160px; height: 8px; display: flex; gap: 2px; border-radius: 4px; overflow: hidden; }
+.ov-stack > div { height: 100%; }
+.ov-today-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text2); }
+.ov-today-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.ov-today-note { flex-basis: 100%; font-size: 10.5px; color: var(--dim); }
+.ov-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+.ov-strip-cell { background: var(--panel); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.ov-strip-cell:hover { background: var(--panel2); }
+.ov-strip-cell b { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.ex-card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; transition: border-color 0.15s, transform 0.15s; }
+.ex-card:hover { border-color: var(--acc-border); transform: translateY(-2px); }
+.ex-card[data-wide="true"] { grid-column: span 2; }
+@media (max-width: 760px) { .ex-card[data-wide="true"] { grid-column: auto; } }
+.ex-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.ex-link { font-size: 12.5px; font-weight: 500; color: var(--acc); white-space: nowrap; }
+/* the whole card (or curve card) opens its page; charts sit above the link layer so their hover keeps working */
+.ex-link::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.ex-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); font-size: 10.5px; line-height: 1.4; color: var(--dim); }
+.ex-split { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-end; }
+.ex-num { font-size: 52px; line-height: 0.95; font-weight: 600; letter-spacing: -0.04em; }
+.ex-text { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--text2); }
+.ex-lead { margin: 0; font-size: 15.5px; line-height: 1.38; font-weight: 500; text-wrap: pretty; }
+.ex-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) 130px; align-items: center; gap: 10px; }
+.ex-track { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; }
+.ex-track > div { height: 100%; border-radius: 4px; }
+.ex-life { display: grid; grid-template-columns: minmax(0, 1fr) auto 70px; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ex-life b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-life > span:nth-child(2) { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-life > span:last-child { text-align: right; font-size: 12px; }
+.ex-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ex-tiles > div { background: var(--bg); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.ex-tiles b { font-size: 18px; font-weight: 600; }
+.ex-tiles span { font-size: 11px; line-height: 1.3; color: var(--muted); }
+.ov-method { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; padding: 16px 20px; border: 1px dashed var(--line); border-radius: var(--radius-md); }
+.ov-method:hover { border-color: var(--acc-border); }
+.ov-method .ex-link::after { display: none; }

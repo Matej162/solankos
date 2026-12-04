@@ -490,6 +490,132 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: weekly median lifetime (h)`, wk.medianLifeHours, m0 !== null && aliveCount(ev, m0) >= MIN_ALIVE ? m0 : null, "h");
 }
 
+/* ---------- Overview (4 December 2026), written again ----------
+ * Hero card: pump.fun, horizons 1, 3, 6, 12, 24, 48, 72, 168 h with >= MIN_ALIVE alive; B = the largest, A = 24 h when
+ * B >= 72 h, else 1 h; share = S(B) / S(A), n = tokens alive at A. Today's sample: the latest daily window, launches
+ * observed >= 1 h, in three weighted parts (never alive, died, still alive; the last shown with >= MIN_ALIVE). Launchpads
+ * card: the 24 h point per launchpad and the best-launchpad rule. Lifespans: the three longest still alive (all daily
+ * pools) and the three fastest deaths of the latest daily sample. Odds and Weekly cards: the numbers checked above. */
+const SYM = (p: (typeof pools)[number]) => (p.name ?? "").split(" / ")[0];
+for (const def of ["strict", "default"] as Def[]) {
+  const s = cache.get(`survival:${def}`);
+  const lifeOf = (p: (typeof pools)[number]) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def);
+  const itemsOf = (lp: string) => measured.filter((p) => p.launchpad === lp).map((p) => ({ p, w: weight(p), l: lifeOf(p) }));
+  add(`${def}: Overview hero, tokens sampled`, s?.pools, measured.length, "");
+  /* hero card */
+  const pfItems = itemsOf("pump-fun");
+  const shownH = [1, 3, 6, 12, 24, 48, 72, 168].filter((h) => aliveCount(pfItems, h) >= MIN_ALIVE);
+  const B = shownH.at(-1) ?? null;
+  const A = B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
+  const pf = s?.curves.find((c: { launchpad: string }) => c.launchpad === "pump-fun");
+  const pageShown = [1, 3, 6, 12, 24, 48, 72, 168].filter((h) => pf?.points.some((p: { hours: number }) => p.hours === h));
+  const pB = pageShown.at(-1) ?? null, pA = pB !== null ? (pB >= 72 && pageShown.includes(24) ? 24 : 1) : null;
+  const pt = (h: number | null) => pf?.points.find((p: { hours: number }) => p.hours === h);
+  add(`${def}: Overview hero, pump.fun from (h)`, pA, A, "");
+  add(`${def}: Overview hero, pump.fun to (h; axis end)`, pB, B, "");
+  const ok = A !== null && B !== null && B > A;
+  add(`${def}: Overview hero, alive at B of alive at A (%)`, pA !== null && pB !== null && pB > pA ? (pt(pB).survival / pt(pA).survival) * 100 : null, ok ? (km(pfItems, B!) / km(pfItems, A!)) * 100 : null, "%");
+  add(`${def}: Overview hero, n (alive at A)`, pA !== null && pB !== null && pB > pA ? pt(pA)?.backing?.alive : null, ok ? aliveCount(pfItems, A!) : null, "");
+  if (ok && aliveCount(pfItems, B!) < MIN_ALIVE) rule.push(`${def} Overview hero: B=${B} h with ${aliveCount(pfItems, B!)} alive`);
+  /* today's sample */
+  const launches = measured.filter((p) => p.launchpad !== "pumpswap");
+  const latest = [...new Set(launches.filter((p) => p.capture_kind === "daily").map((p) => p.captured_at.slice(0, 10)))].sort().at(-1);
+  const today = launches.filter((p) => p.capture_kind === "daily" && p.captured_at.slice(0, 10) === latest && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 3_600_000).map((p) => ({ p, w: weight(p), l: lifeOf(p) }));
+  const t = cache.get(`overview:${def}`)?.cohort?.today;
+  const part = (test: (l: Life) => boolean) => share(today.map((x) => ({ hit: test(x.l), w: x.w })));
+  const never = part((l) => !l.ever), died = part((l) => l.ever && !l.alive), still = part((l) => l.alive);
+  add(`${def}: Overview today, never had a real market (%)`, t?.never.pct, never.pct, "%");
+  add(`${def}: Overview today, had one and died (%)`, t?.died.pct, died.pct, "%");
+  add(`${def}: Overview today, still alive (%; "–" under ${MIN_ALIVE}: ${still.k})`, t?.alive.pct, gate(still.k, still.pct), "%");
+  add(`${def}: Overview today, still alive (tokens)`, t?.alive.k, still.k, "");
+  add(`${def}: Overview today, n`, t?.never.n, today.length, "");
+  /* the three parts are every token once */
+  if (t && t.never.k + t.died.k + t.alive.k !== t.never.n) rule.push(`${def} Overview today: ${t.never.k} + ${t.died.k} + ${t.alive.k} tokens is not n=${t.never.n}`);
+  /* Launchpads card: alive at 24 h, curve point (PumpSwap left out), best only under the rule */
+  const lp24: Array<{ lp: string; s24: number; b: ReturnType<typeof backed> }> = [];
+  for (const lp of [...new Set(launches.map((p) => p.launchpad))].sort()) {
+    const items = itemsOf(lp);
+    const c = s?.curves.find((x: { launchpad: string }) => x.launchpad === lp);
+    const p24 = c?.points.find((x: { hours: number }) => x.hours === 24);
+    const a24 = aliveCount(items, 24);
+    add(`${def}: Overview launchpads card, ${lp} alive at 24 h (%; ${a24} alive)`, p24 ? p24.survival * 100 : null, gate(a24, km(items, 24) * 100), "%");
+    add(`${def}: Overview launchpads card, ${lp} "so far" at 24 h`, c?.aliveSoFar?.[24], a24, "");
+    if (a24 >= MIN_ALIVE) lp24.push({ lp, s24: km(items, 24), b: backed(items.map((x) => ({ alive: aliveAt(x.l, 24), known: knownAt(x.l, 24), w: x.w, window: windowOf(x.p) }))) });
+  }
+  if (def === "strict") {
+    const named = top(lp24, (x) => x.s24);
+    const name = (id: string) => ({ "pump-fun": "pump.fun", "meteora-dbc": "Meteora DBC", "raydium-launchlab": "Raydium LaunchLab", "bags-fm": "Bags", "letsbonk-fun": "LetsBonk", moonit: "Moonit" } as Record<string, string>)[id] ?? id;
+    if (named.named) expect.push({ path: "/", what: `launchpads card: best ${named.named.lp}`, must: [`${name(named.named.lp)} keeps the most of its sampled tokens alive at 24 h`, `(${named.named.b.alive} alive of ${named.named.b.known} observed)`], mustNot: [] });
+    else if (!named.contenders) expect.push({ path: "/", what: "launchpads card: none with 5 alive", must: ["No launchpad has 5 sampled tokens alive at 24 h yet, so none is named."], mustNot: ["keeps the most of its sampled tokens"] });
+    else expect.push({ path: "/", what: "launchpads card: too few to name", must: ["Too few tokens alive at 24 h to name a best launchpad"], mustNot: ["keeps the most of its sampled tokens"] });
+    /* Odds card: the 10× sentence under the "1 in N" rule */
+    const items = lotterySet(-Infinity, Infinity);
+    const r = share(items.map((i) => ({ hit: i.m >= 10, w: i.w })));
+    if (r.k >= MIN_POINT) expect.push({ path: "/", what: "odds card: 10× point estimate", must: [`1 in ${big(100 / r.pct)} new tokens reached 10× their price in minutes 5–15`], mustNot: [] });
+    else if (r.k) expect.push({ path: "/", what: `odds card: 10× ${r.k} token(s)`, must: [`${r.k} token${r.k > 1 ? "s" : ""} of ${big(items.length)} measured reached 10× their price in minutes 5–15: at best about 1 in ${big(100 / r.high)}`], mustNot: [] });
+    else expect.push({ path: "/", what: "odds card: 10× none", must: [`None of ${big(items.length)} measured new tokens reached 10×`], mustNot: [] });
+    expect.push({ path: "/", what: "Method strip and Weekly wording", must: ["A token counts as alive while it has real volume and trades over the past 24 h", "last 7 closed days, updated daily", "base: price in minutes 5–15"], mustNot: ["Sample", "published Mondays", "real buyers in the hour", "launch price"] });
+  }
+  /* lifespans */
+  const h = cache.get(`highlights:${def}`);
+  const allLaunch = launches.map((p) => ({ p, l: lifeOf(p) }));
+  const longest = allLaunch.filter((x) => x.l.alive).sort((a, b) => b.l.hours - a.l.hours).slice(0, 3);
+  const fastest = today.filter((x) => x.l.ever && !x.l.alive).sort((a, b) => a.l.hours - b.l.hours).slice(0, 3);
+  longest.forEach((x, i) => { add(`${def}: Overview longest alive #${i + 1} (h): $${SYM(x.p)} (page $${h?.longestList?.[i]?.symbol})`, h?.longestList?.[i]?.hours, x.l.hours, "h"); if (h?.longestList?.[i]?.address !== x.p.token_address) rule.push(`${def} longest #${i + 1}: page ${h?.longestList?.[i]?.symbol}, independent ${SYM(x.p)}`); });
+  fastest.forEach((x, i) => { add(`${def}: Overview fastest death #${i + 1} (h): $${SYM(x.p)} (page $${h?.fastestList?.[i]?.symbol})`, h?.fastestList?.[i]?.hours, x.l.hours, "h"); if (h?.fastestList?.[i]?.address !== x.p.token_address) rule.push(`${def} fastest #${i + 1}: page ${h?.fastestList?.[i]?.symbol}, independent ${SYM(x.p)}`); });
+  /* weekly card: ever alive (the other numbers are checked above) */
+  const wk = cache.get(`weekly:${def}`)?.current;
+  if (wk) {
+    const g = launches.filter((p) => Date.parse(p.created_at) >= Date.parse(wk.from) && Date.parse(p.created_at) < Date.parse(wk.to));
+    add(`${def}: Overview weekly card, ever had a real market (%)`, wk.everAlive?.pct, g.length ? share(g.map((p) => ({ hit: lifeOf(p).ever, w: weight(p) }))).pct : null, "%");
+  }
+}
+
+/* ---------- Token report, written again: 3 tokens from the sample (seeded), 2 ages each ----------
+ * The page reads its launchpad's curve: A = the largest grid hour not after the token's age (PumpSwap: since graduation,
+ * the pool's creation), headline S(B) / S(A) at the last grid hour B with >= MIN_ALIVE alive, n = alive at A; horizons
+ * A+1, A+3, A+6, A+12, 24 h, 2, 3, 7 d and B where shown; half gone = the first shown hour with S / S(A) <= 0.5. With
+ * fewer than MIN_ALIVE alive at A, or none later, "too few" with the count. Ages: at the token's last read, and a seeded
+ * age inside the observed span (most tokens are read past the end of the curve). */
+const { outlook } = await import("../../lib/core/outlook.ts");
+{
+  const argv = process.argv.slice(2);
+  let tseed = argv.includes("--seed") ? Number(argv[argv.indexOf("--seed") + 1]) : 20261204;
+  const r = () => ((tseed = (tseed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
+  console.log("\nToken report (3 sampled tokens, page = the report's function on the cached curve, independent = the sample):");
+  for (const lp of ["pump-fun", "pumpswap", "meteora-dbc"]) {
+    const list = measured.filter((p) => p.launchpad === lp);
+    const p = list[Math.floor(r() * list.length)];
+    const age0 = (Date.parse(p.observed_at!) - Date.parse(p.created_at)) / 3_600_000;
+    for (const [which, age] of [["at last read", age0], ["seeded age", r() * Math.min(age0, 30)]] as const) {
+      for (const def of ["strict", "default"] as Def[]) {
+        const curve = cache.get(`survival:${def}`)?.curves.find((c: { launchpad: string }) => c.launchpad === lp);
+        const page = curve ? outlook(curve.points, age, curve.aliveByHour) : null;
+        const items = measured.filter((x) => x.launchpad === lp).map((x) => ({ p: x, w: weight(x), l: life(x.address, Date.parse(x.created_at) / 1000, Date.parse(x.observed_at!) / 1000, def) }));
+        const a = HOURS.filter((x) => x <= age).at(-1) ?? 0;
+        const later = HOURS.filter((x) => x > a && aliveCount(items, x) >= MIN_ALIVE);
+        const ok = aliveCount(items, a) >= MIN_ALIVE && km(items, a) > 0 && later.length > 0;
+        const label = `${def}: token $${SYM(p)} (${lp}, ${which} ${age.toFixed(1)} h)`;
+        if (!ok) {
+          const at = aliveCount(items, a) >= MIN_ALIVE && km(items, a) > 0 ? HOURS.find((x) => x > a) ?? a : a;
+          add(`${label} too few: k at ${at} h`, page?.kind === "tooFew" ? page.k : null, aliveCount(items, at), "");
+          if (page?.kind !== "tooFew") rule.push(`${label}: page shows a share, independent says too few`);
+          continue;
+        }
+        const b = later.at(-1)!, sa = km(items, a);
+        add(`${label} headline ${a}→${b} h (%)`, page?.kind === "ok" ? page.share * 100 : null, (km(items, b) / sa) * 100, "%");
+        add(`${label} n alive at ${a} h`, page?.kind === "ok" ? page.n : null, aliveCount(items, a), "");
+        add(`${label} horizon end (h)`, page?.kind === "ok" ? page.to : null, b, "");
+        const wanted = new Set([a + 1, a + 3, a + 6, a + 12, 24, 48, 72, 168, b]);
+        for (const x of later.filter((y) => wanted.has(y))) add(`${label} alive at ${x} h of alive at ${a} h (%)`, page?.kind === "ok" ? (page.horizons.find((y) => y.to === x)?.share ?? NaN) * 100 : null, (km(items, x) / sa) * 100, "%");
+        if (page?.kind === "ok") for (const y of page.horizons) if (aliveCount(items, y.to) < MIN_ALIVE) rule.push(`${label}: horizon ${y.to} h shown with ${aliveCount(items, y.to)} alive`);
+        const half = later.find((x) => km(items, x) / sa <= 0.5) ?? null;
+        add(`${label} half gone at (h)`, page?.kind === "ok" ? page.halfGone?.at ?? null : null, half, "");
+      }
+    }
+  }
+}
+
 /* ---------- no rebuilt pool in any number (4 December 2026) ----------
  * Every count the pages show must equal the count over daily-capture and catch-up pools; where the rebuild has pools
  * of that kind, the count with them would differ, so a leak shows. */

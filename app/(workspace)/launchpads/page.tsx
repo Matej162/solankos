@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { GraduationTheater, League } from "@/components/LaunchpadParts";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
@@ -42,7 +42,7 @@ export default async function LaunchpadsPage() {
     <div className="content">
       <header className="page-head">
         <div><h1 className="page-title">Launchpads</h1><p className="page-sub">Solana launchpads compared on survival, and what graduation really means.</p></div>
-        <DefinitionToggle value={def} />
+        <DefinitionBadge value={def} />
       </header>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

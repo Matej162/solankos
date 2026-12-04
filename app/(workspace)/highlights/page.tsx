@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { GainersLosers } from "@/components/Movers";
 import { cached } from "@/lib/server/db";
 import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
@@ -59,7 +59,7 @@ export default async function HighlightsPage() {
     <div className="content">
       <header className="page-head">
         <div><h1 className="page-title">Highlights</h1><p className="page-sub">Today&apos;s movers, pools and survival stories on Solana.</p></div>
-        <DefinitionToggle value={def} />
+        <DefinitionBadge value={def} />
       </header>
 
       {h && (

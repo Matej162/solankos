@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { ThreadCopy } from "@/components/ThreadCopy";
 import { cached } from "@/lib/server/db";
 import { solChart } from "@/lib/server/coingecko";
@@ -83,7 +83,7 @@ export default async function WeeklyPage() {
     <div className="content">
       <header className="page-head">
         <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Composed from the data every day; tokens launched {range} (UTC), market read at the end of that day.</p></div>
-        <DefinitionToggle value={def} />
+        <DefinitionBadge value={def} />
       </header>
       {!wow && <p className="section-note" style={{ margin: 0 }}>No week-over-week comparison yet: every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own. Comparisons appear once two weeks of daily capture exist.</p>}
       <section className="panel">

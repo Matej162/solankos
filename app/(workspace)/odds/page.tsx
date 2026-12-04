@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionToggle } from "@/components/DefinitionToggle";
+import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { LaunchHour } from "@/components/OddsParts";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
@@ -94,7 +94,7 @@ export default async function OddsPage() {
           <h1 className="page-title">Odds</h1>
           <p className="page-sub">The real chance a new token pays off, and the launch traits that go with survival.</p>
         </div>
-        <DefinitionToggle value={def} />
+        <DefinitionBadge value={def} />
       </header>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>

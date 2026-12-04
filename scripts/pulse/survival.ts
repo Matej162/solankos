@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { openDb } from "./db.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
+import { CURVE_HOURS } from "../../lib/core/outlook.ts";
 
 /**
  * Survival curves by launchpad from the stored minute candles (lifetimes.ts): Kaplan–Meier, since cohorts are of
@@ -11,7 +12,8 @@ import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
  *   npx tsx scripts/pulse/survival.ts        both definitions; the curves also go to out/survival-<definition>.json
  */
 
-export const HOURS = [...Array.from({ length: 25 }, (_, hour) => hour), ...[2, 3, 4, 5, 6, 7].map((day) => day * 24)];
+/* the curve grid, one source with the Token report (lib/core/outlook.ts) */
+export const HOURS = CURVE_HOURS;
 
 export type Point = { hours: number; survival: number; atRisk: number };
 export type Curve = {

@@ -2,7 +2,9 @@ import { cached, query } from "./db";
 import { cg, solChart, SOLANA_STABLE_MINTS, type Category, type MarketCoin } from "./coingecko";
 
 export type Def = "strict" | "default";
-type Cohort = { window: string; windowEnd: string | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number } | null;
+/* today: the latest daily sample in three parts (never alive, died, still alive), weighted; pct null under MIN_ALIVE */
+type Part = { k: number; n: number; pct: number | null };
+type Cohort = { window: string; windowEnd: string | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
 type Insight = { id: string; highlight: string; text: string; note: string; link: string };
 type EtfDay = { date: string; total: { flow: { value: number | null; reason?: string }; assets: { value: number | null } } };
 type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null };

@@ -1,14 +1,15 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { applyTheme, storage } from "@/lib/client-prefs";
-import { IconBank, IconCalendar, IconCurve, IconDice, IconGrid, IconMenu, IconMethod, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
+import { applyTheme, setCookie, storage } from "@/lib/client-prefs";
+import { IconBank, IconCalendar, IconChart, IconCurve, IconDice, IconGrid, IconMenu, IconMethod, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
 
 type Item = { href: string; label: string; icon: React.ReactNode };
 /* Every page has its own icon (3 December 2026): the dashboards, a divider, then the tools. */
 const DASHBOARDS: Item[] = [
   { href: "/", label: "Overview", icon: <IconGrid /> },
+  { href: "/market", label: "Market", icon: <IconChart /> },
   { href: "/highlights", label: "Highlights", icon: <IconSpark /> },
   { href: "/survival", label: "Survival", icon: <IconCurve /> },
   { href: "/odds", label: "Odds", icon: <IconDice /> },
@@ -36,9 +37,38 @@ function NavLink({ item, path }: { item: Item; path: string }) {
 }
 
 
-/** The workspace frame: collapsible sidebar (state remembered), settings menu with the theme, first-visit note. */
-export function Shell({ children, theme: initialTheme }: { children: React.ReactNode; theme: "dark" | "light" }) {
+export type Def = "strict" | "default";
+/* The two survival definitions, as on the Method page */
+const DEF_TEXT: Record<Def, string> = {
+  strict: "Alive: in 24 h ≥ $5,000 volume and ≥ 25 traded minutes.",
+  default: "Alive: in 24 h ≥ $500 volume and ≥ 10 traded minutes.",
+};
+
+/**
+ * Definition and theme, the only place they are chosen (4 December 2026): every page reads the definition from the
+ * pulse_def cookie, so a choice refreshes the server render. Open sidebar: always visible at the foot; collapsed: in
+ * the settings menu.
+ */
+function Settings({ def, theme, onDef, onTheme }: { def: Def; theme: "dark" | "light"; onDef: (d: Def) => void; onTheme: (t: "dark" | "light") => void }) {
+  return (
+    <>
+      <span className="menu-label">Survival definition</span>
+      <div className="seg seg-full" role="radiogroup" aria-label="Survival definition">
+        {(["strict", "default"] as const).map((d) => (<button key={d} role="radio" aria-checked={def === d} data-on={def === d} onClick={() => onDef(d)}>{d === "strict" ? "Strict" : "Default"}</button>))}
+      </div>
+      <span className="settings-note">{DEF_TEXT[def]}</span>
+      <span className="menu-label">Theme</span>
+      <div className="seg seg-full" role="radiogroup" aria-label="Theme">
+        {(["dark", "light"] as const).map((t) => (<button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => onTheme(t)}>{t === "dark" ? "Dark" : "Light"}</button>))}
+      </div>
+    </>
+  );
+}
+
+/** The workspace frame: collapsible sidebar (state remembered), definition and theme, first-visit note. */
+export function Shell({ children, theme: initialTheme, def }: { children: React.ReactNode; theme: "dark" | "light"; def: Def }) {
   const path = usePathname();
+  const router = useRouter();
   /* Remembered in localStorage; the server renders the defaults (open sidebar, no intro) and the browser corrects. */
   const collapsed = useSyncExternalStore(storage.subscribe, () => storage.get("pulse_sidebar") === "collapsed", () => false);
   const introSeen = useSyncExternalStore(storage.subscribe, () => storage.get("pulse_intro_seen") === "1" || new URLSearchParams(window.location.search).has("nointro"), () => true);
@@ -59,6 +89,7 @@ export function Shell({ children, theme: initialTheme }: { children: React.React
   const intro = !introSeen || introAgain;
   const toggle = () => storage.set("pulse_sidebar", collapsed ? "open" : "collapsed");
   const chooseTheme = (t: "dark" | "light") => { setTheme(t); applyTheme(t); };
+  const chooseDef = (d: Def) => { setCookie("pulse_def", d); router.refresh(); };
   const closeIntro = () => { setIntroAgain(false); storage.set("pulse_intro_seen", "1"); };
   return (
     <div className="shell">
@@ -81,13 +112,15 @@ export function Shell({ children, theme: initialTheme }: { children: React.React
           {TOOLS.map((item) => <NavLink key={item.href} item={item} path={path} />)}
         </nav>
         <div className="sidebar-foot">
-          <button className="nav-item" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
+          {/* open sidebar: the settings stand at the foot; collapsed: behind the gear (CSS decides, so the server render matches) */}
+          <div className="settings-block">
+            <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
+            <button className="menu-link" onClick={() => setIntroAgain(true)}>What is Solana Pulse?</button>
+          </div>
+          <button className="nav-item settings-gear" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
           {menu && (
             <div className="menu" role="menu">
-              <span className="menu-label">Theme</span>
-              <div className="seg">
-                {(["dark", "light"] as const).map((t) => (<button key={t} data-on={theme === t} onClick={() => chooseTheme(t)}>{t === "dark" ? "Dark" : "Light"}</button>))}
-              </div>
+              <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
               <button className="menu-link" onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solana Pulse?</button>
             </div>
           )}

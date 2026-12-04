@@ -27,7 +27,25 @@ krivulje daljše.
 
 ## Plošče
 
-### Overview
+### Overview (vstopna stran, od 4. 12. po Designovem osnutku »SP Home v2«; številke iz osnutka niso uporabljene)
+| Plošča | Kaj prikazuje | Vir | Formula, n | Omejitve |
+|---|---|---|---|---|
+| Hero | »Every memecoin has a half-life.«, vnos naslova → Token report, trije koraki | `survival:<def>` | Število tokenov = vsi vzorčeni iz dnevnih zajemov (zdaj 2.026) | – |
+| Kartica pump.fun | Krivulja pump.fun (KM, uteženo) in »Of pump.fun tokens still alive at A, X% were still alive at B« | `survival:<def>` | Horizonti 1, 3, 6, 12, 24 h, 2, 3, 7 d z ≥ 5 živimi; B = največji, A = 24 h, če je B ≥ 3 d, sicer 1 h; n = živi pri A. Zdaj strict 1 → 6 h: 54,8 % (n = 11), default 1 → 12 h: 47,1 % (n = 35). Os se konča pri B, pod njo »observed for X so far« | Brez fiksnih 14 d/21 d |
+| Today's sample | Zadnji dnevni zajem, lansiranja, stari ≥ 1 h ob zadnjem branju: never had a real market / had one and died / still alive | `overview:<def>` (`cohort.today`) | Uteženo; strict 97,2 / 2,1 / 0,6 % (7 živih), default 91,0 / 5,7 / 3,4 %; n = 727 od ~41.180 indeksiranih | »Still alive« kot delež samo z ≥ 5 živimi |
+| Market trak | SOL, Solana memecoins, SOL ETF net flow, stablecoins on Solana; vsak odpre svojo stran (`/market#…`, `/etf`) | Kot na Market | – | – |
+| Survival | Median lifetime med kdaj živimi (KM) in histogram kill zone | `survival:<def>` | Koši brez 5 živih na začetku niso prikazani (os samo do opazovanega); pod mejo merjenja šrafirani | – |
+| Odds | 10× in lestvica 2×–1.000×, vse lansiranja brez PumpSwapa, uteženo | `odds:<def>` | `lotteryText`: od 5 tokenov »1 in N«, sicer »k of n measured, at best about 1 in X« ali »none of n«; osnova = cena v minutah 5–15 | Stolpec samo pri »1 in N« |
+| Launchpads | Alive at 24 h po launchpadu (točka krivulje), PumpSwap izključen z oznako | `survival:<def>` | »–« in »(k so far)« pod 5 živimi; najboljši samo po `pickBest`; brez ocen A–F | Zdaj noben launchpad nima 5 živih pri 24 h |
+| Today's lifespans | Trije najdlje živi (vsi dnevni zajemi) in trije najhitreje umrli (zadnji dnevni vzorec) | `highlights:<def>` (`longestList`, `fastestList`) | Diplomiran pump.fun = »pump.fun (graduated)«; meja merjenja izpisana | – |
+| Highlights | Top 4 po 24 h spremembi med 150 najbolj trgovanimi memecoini | `/coins/markets` (5 min) | Starost tokena izpuščena (zahtevala bi klic na kovanec) | – |
+| SOL ETF | Zadnjih 14 dni neto pritoka, vrzeli šrafirane, stavek z memecoini (24 h) | `etf`, `/coins/categories` | Dan z vsemi 0 = vrzel | – |
+| Weekly report | Ever alive, alive at 1 h, median lifetime, best launchpad | `weekly:<def>` | »last 7 closed days, updated daily« | Kot Weekly |
+| Method trak | »A token counts as alive while it has real volume and trades over the past 24 h — see Method.« | – | – | – |
+
+Izbira definicije in teme je od 4. 12. samo v sidebarju (odprt: vedno vidna; zložen: za zobnikom); strani kažejo le oznako »Strict/Default definition«.
+
+### Market (prej spodnji del Overviewa)
 | Plošča | Kaj prikazuje | Vir | Formula, n | Omejitve |
 |---|---|---|---|---|
 | SOL price, market cap, 24h | Živo | `/simple/price` (5 min) | Kot vrne CoinGecko | – |
@@ -111,8 +129,15 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
 - **Catch-up okna** dobijo število vzorčenih strani iz trenutne velikosti dnevnega vzorca (`sample.ts`); če se vzorec spremeni, je treba to upoštevati za stare catch-up zajeme (doslej jih ni bilo).
 
 ### Token report
-Živo po istem pravilu kot krivulje (`lib/core/survival-rules.ts`). Pasovi lastnosti: pump.fun za pump.fun token,
-sicer vsi launchpadi brez PumpSwapa. Predlogi tokenov: samo lansiranja, vsak token in vsako ime enkrat.
+Status živo po istem pravilu kot krivulje (`lib/core/survival-rules.ts`). Od 4. 12. glavna številka za živ token:
+»Of [launchpad] tokens still alive at A, X% were still alive [B − A] later (n=…)« = S(B) / S(A) na KM krivulji
+launchpada (`lib/core/outlook.ts`). A = največja ura mreže (0–24 h, nato 2–7 d), ki ni po starosti tokena (stran
+izpiše obe); B = zadnja ura z ≥ 5 živimi; n = živi pri A. Pod tem deleži pri A+1, A+3, A+6, A+12 h, 24 h, 2, 3, 7 d
+(kjer je ≥ 5 živih), »half of the cohort gone after« (prva ura z deležem ≤ 50 %, sicer »–«) in krivulja od A naprej.
+Brez 5 živih pri A ali pozneje: »too few tokens observed this long yet (k alive at … so far)«. Diplomiran pump.fun token
+(PumpSwap pool in pump.fun pool ali naslov na »pump«): skupina PumpSwap, starost od diplome (nastanek PumpSwap poola),
+na strani napisano. Brez pasov lastnosti (ni napovedi po lastnostih), brez značk buyers/dev sold, brez Blinka.
+Predlogi tokenov: samo lansiranja, vsak token in vsako ime enkrat.
 
 ### SOL: »below its 1-year high« in »down on the year«
 Preverjeno 3. 12.: cena pred letom (4. 12. 2025) 144,83 $, letni vrh 146,51 $ (15. 1. 2026), zdaj 65,64 $. Obe številki
@@ -120,7 +145,8 @@ sta okoli 55 %, ker je bila cena pred letom skoraj na vrhu. Stavek zdaj navaja t
 
 ## Neodvisna preverba (`npx tsx scripts/pulse/audit.ts`)
 
-`audit.ts` ne uvozi ničesar iz `lib/core`, `weights.ts` ali `workspace.ts`. Pravilo, uteži in Kaplan–Meier so
+`audit.ts` ne uvozi ničesar iz `lib/core`, `weights.ts` ali `workspace.ts` za neodvisno stran (izjema: `lib/core/outlook.ts`
+da stranski del pri Token reportu, torej to, kar pokaže stran, iz shranjene krivulje). Pravilo, uteži in Kaplan–Meier so
 napisani znova s preprostimi zankami (predpone vsot, binarno iskanje) neposredno iz tabel `pools`, `lifetime_fetch`
 in `ohlcv_minutes`, nato primerjani s tem, kar kaže stran.
 
@@ -434,6 +460,51 @@ Wording on the pages (lottery: fewer than 5 tokens, no "1 in N"; best launchpad:
   /weekly best launchpad of the week: too few to name: expect "Best launchpad: too few tokens this week to name one" → on the page
   the pages say exactly this
 ```
+
+### Overview in Token report (4. 12., `--page http://localhost:3001`)
+
+Vse vrstice se ujemajo z neodvisnim izračunom; pravilo 5 živih velja za vsak horizont; besedila na `/` so točna.
+
+| Number | Page | Independent | Difference |
+|---|---:|---:|---:|
+| strict: Overview hero, tokens sampled | 2,026 | 2,026 | 0 |
+| strict: Overview hero, pump.fun from (h) | 1 | 1 | 0 |
+| strict: Overview hero, pump.fun to (h; axis end) | 6 | 6 | 0 |
+| strict: Overview hero, alive at B of alive at A (%) | 54.78% | 54.78% | 0.000 |
+| strict: Overview hero, n (alive at A) | 11 | 11 | 0 |
+| strict: Overview today, never had a real market (%) | 97.23% | 97.23% | -0.000 |
+| strict: Overview today, had one and died (%) | 2.13% | 2.13% | -0.000 |
+| strict: Overview today, still alive (%; "–" under 5: 7) | 0.64% | 0.64% | -0.000 |
+| strict: Overview today, still alive (tokens) | 7 | 7 | 0 |
+| strict: Overview today, n | 727 | 727 | 0 |
+| strict: Overview longest alive #1 (h): $GLUMLOT (page $GLUMLOT) | 36.73 h | 36.73 h | 0.000 |
+| strict: Overview longest alive #2 (h): $2011 (page $2011) | 29.99 h | 29.99 h | 0.000 |
+| strict: Overview longest alive #3 (h): $BTCEQ (page $BTCEQ) | 21.71 h | 21.71 h | 0.000 |
+| strict: Overview fastest death #1 (h): $BONK INU (page $BONK INU) | 0.79 h | 0.79 h | 0.000 |
+| strict: Overview fastest death #2 (h): $FADE (page $FADE) | 0.79 h | 0.79 h | 0.000 |
+| strict: Overview fastest death #3 (h): $HARVESTIA (page $HARVESTIA) | 0.80 h | 0.80 h | 0.000 |
+| strict: Overview weekly card, ever had a real market (%) | 1.86% | 1.86% | 0.000 |
+| default: Overview hero, tokens sampled | 2,026 | 2,026 | 0 |
+| default: Overview hero, pump.fun from (h) | 1 | 1 | 0 |
+| default: Overview hero, pump.fun to (h; axis end) | 12 | 12 | 0 |
+| default: Overview hero, alive at B of alive at A (%) | 47.08% | 47.08% | 0.000 |
+| default: Overview hero, n (alive at A) | 35 | 35 | 0 |
+| default: Overview today, never had a real market (%) | 90.97% | 90.97% | -0.000 |
+| default: Overview today, had one and died (%) | 5.67% | 5.67% | -0.000 |
+| default: Overview today, still alive (%; "–" under 5: 29) | 3.37% | 3.37% | -0.000 |
+| default: Overview today, still alive (tokens) | 29 | 29 | 0 |
+| default: Overview today, n | 727 | 727 | 0 |
+| default: Overview longest alive #1 (h): $GLUMLOT (page $GLUMLOT) | 36.73 h | 36.73 h | 0.000 |
+| default: Overview longest alive #2 (h): $Burncoin (page $Burncoin) | 32.00 h | 32.00 h | 0.000 |
+| default: Overview longest alive #3 (h): $2011 (page $2011) | 29.99 h | 29.99 h | 0.000 |
+| default: Overview fastest death #1 (h): $ai (page $ai) | 0.19 h | 0.19 h | 0.000 |
+| default: Overview fastest death #2 (h): $FFW (page $FFW) | 0.33 h | 0.33 h | 0.000 |
+| default: Overview fastest death #3 (h): $LMAO (page $LMAO) | 0.37 h | 0.37 h | 0.000 |
+| default: Overview weekly card, ever had a real market (%) | 7.62% | 7.62% | 0.000 |
+
+  / launchpads card: none with 5 alive: expect "No launchpad has 5 sampled tokens alive at 24 h yet, so none is named." → on the page
+  / odds card: 10× 1 token(s): expect "1 token of 225 measured reached 10× their price in minutes 5–15: at best about 1 in 32" → on the page
+  / Method strip and Weekly wording: expect "A token counts as alive while it has real volume and trades over the past 24 h" + "last 7 closed days, updated daily" + "base: price in minutes 5–15" → on the page
 
 ## Preveri sam (15 tokenov)
 

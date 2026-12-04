@@ -36,11 +36,18 @@ function latestCohort(pools: Pool[], definition: Definition) {
   const latest = latestWindow(pools);
   if (!latest) return null;
   const eligible = latest.cohort.filter((p) => p.observedAt - p.createdAt >= 3_600);
-  const alive = weightedShare(eligible.map((p) => ({ x: lifetime(p.minutes, p.createdAt, p.observedAt, definition).hours > 1, w: p.w })));
+  const lives = eligible.map((p) => ({ l: lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: p.w }));
+  const alive = weightedShare(lives.map(({ l, w }) => ({ x: l.hours > 1, w })));
+  /* Overview "Today's sample" (4 December 2026): the same tokens at their last read, in three parts that add up to
+   * 100 %: never had a real market, had one and died, still alive. Weighted by launches; "still alive" is a share of
+   * tokens alive at their age, so it is shown only with MIN_ALIVE of them (lib/core/best.ts). */
+  const part = (test: (l: (typeof lives)[number]["l"]) => boolean) => { const s = weightedShare(lives.map(({ l, w }) => ({ x: test(l), w }))); return { k: s.k, n: s.n, pct: s.n ? s.pct : null }; };
+  const stillAlive = part((l) => l.censored);
   return {
     window: latest.window.key, windowEnd: latest.window.capturedFrom, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
     /* weighted by launches per launchpad; null under MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */
     alive1hPct: enoughAlive(alive.k) ? alive.pct : null, launchesPerDay: latest.window.launches,
+    today: { never: part((l) => !l.everAlive), died: part((l) => l.everAlive && !l.censored), alive: { ...stillAlive, pct: enoughAlive(stillAlive.k) ? stillAlive.pct : null } },
   };
 }
 
@@ -107,7 +114,8 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
   const latest = latestWindow(all);
   const tokens = new Map((await db.all<{ address: string; token_address: string }>("SELECT address, token_address FROM pools")).map((r) => [r.address, r.token_address]));
   const life = new Map(pools.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
-  const describe = (p: Pool) => ({ address: tokens.get(p.address) ?? null, symbol: (p.name ?? "").split(" / ")[0], launchpad: p.launchpad, createdAt: p.created_at, hours: life.get(p.address)!.hours, alive: life.get(p.address)!.censored });
+  /* graduated: a pump.fun launch whose curve completed (its clock still runs from launch here; Overview says "pump.fun (graduated)") */
+  const describe = (p: Pool) => ({ address: tokens.get(p.address) ?? null, symbol: (p.name ?? "").split(" / ")[0], launchpad: p.launchpad, createdAt: p.created_at, hours: life.get(p.address)!.hours, alive: life.get(p.address)!.censored, graduated: p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address) });
   const alive = pools.filter((p) => life.get(p.address)!.censored).sort((a, b) => life.get(b.address)!.hours - life.get(a.address)!.hours);
   const cohort = (latest?.cohort ?? []).filter((p) => p.observedAt - p.createdAt >= 3_600);
   const byLp = [...new Set(cohort.map((p) => p.launchpad))].map((launchpad) => {
@@ -129,6 +137,9 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
     launchpadOfDay: best, launchpadRanking: byLp,
     fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,
+    /* Overview "Today's lifespans": the three longest still alive (every daily capture) and the three fastest deaths
+     * of the latest daily sample, each with the measurement floor beside it */
+    longestList: alive.slice(0, 3).map(describe), fastestList: deaths.slice(0, 3).map(describe),
   };
 }
 

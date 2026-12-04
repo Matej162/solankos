@@ -1,0 +1,91 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+
+export type MiniPoint = { x: number; y: number; tip: string };
+
+/**
+ * A single survival line (Overview hero, Token report): time on a square-root axis so the first hours keep their room,
+ * share on a linear axis from 0. Only the points it is given are drawn (each already has at least 5 tokens alive behind
+ * it), so the axis ends where the data ends. Crosshair tooltip on hover or focus; the highlighted stretch and the dots
+ * mark the two ages a sentence compares.
+ */
+export function MiniCurve({ points, xMax, xTicks, height = 150, highlight, dots = [], label, color = "var(--spark)" }: {
+  points: MiniPoint[]; xMax: number; xTicks: Array<{ x: number; label: string }>; height?: number;
+  highlight?: [number, number]; dots?: Array<{ x: number; label: string }>; label: string; color?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(480);
+  const [hover, setHover] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 480));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  if (points.length < 2) return null;
+  const max = Math.max(...points.map((p) => p.y));
+  /* round top: 1, 2, 5 steps, four gridlines at most */
+  const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((s) => max / s <= 4) ?? 0.25;
+  const top = Math.min(1, Math.ceil(max / step) * step);
+  const pad = { l: 38, r: 14, t: 18, b: 22 };
+  const r1 = (v: number) => Math.round(v * 10) / 10;
+  const x = (v: number) => r1(pad.l + Math.sqrt(Math.max(0, v) / xMax) * (width - pad.l - pad.r));
+  const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
+  const path = (list: MiniPoint[]) => list.map((p, i) => `${i ? "L" : "M"}${x(p.x)},${y(p.y)}`).join("");
+  const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
+  const hp = hover !== null ? points[hover] : null;
+  const seg = highlight ? points.filter((p) => p.x >= highlight[0] && p.x <= highlight[1]) : [];
+  const nearest = (px: number) => points.reduce((b, p, i) => (Math.abs(x(p.x) - px) < Math.abs(x(points[b].x) - px) ? i : b), 0);
+  return (
+    <div ref={ref} style={{ position: "relative", zIndex: 1 }}>
+      <svg className="chart-svg" viewBox={`0 0 ${width} ${height}`} height={height} role="img" aria-label={label} tabIndex={0}
+        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(nearest(((e.clientX - r.left) / r.width) * width)); }}
+        onMouseLeave={() => setHover(null)} onFocus={() => setHover(points.length - 1)} onBlur={() => setHover(null)}
+        onKeyDown={(e) => { if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? 0) - 1)); if (e.key === "ArrowRight") setHover((h) => Math.min(points.length - 1, (h ?? -1) + 1)); }}>
+        {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 7} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
+        {xTicks.map((t) => (<text key={t.x} className="chart-axis" x={x(t.x)} y={height - 5} textAnchor={t.x === 0 ? "start" : t.x >= xMax ? "end" : "middle"}>{t.label}</text>))}
+        <path d={path(points)} fill="none" stroke={highlight ? "var(--muted)" : color} strokeWidth={2} strokeLinejoin="round" />
+        {seg.length > 1 && <path d={path(seg)} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" />}
+        {dots.map((d) => { const p = points.find((q) => q.x === d.x); return p ? (
+          <g key={d.x}>
+            <circle cx={x(p.x)} cy={y(p.y)} r={4.5} fill="var(--panel)" stroke={color} strokeWidth={2} />
+            <text x={x(p.x)} y={y(p.y) - 9} textAnchor={x(p.x) > width - 40 ? "end" : "middle"} style={{ font: "500 10.5px var(--font-geist-mono)", fill: "var(--text)" }}>{d.label}</text>
+          </g>) : null; })}
+        {hp && <line x1={x(hp.x)} x2={x(hp.x)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}
+        {hp && <circle cx={x(hp.x)} cy={y(hp.y)} r={4} fill={color} stroke="var(--panel)" strokeWidth={2} />}
+      </svg>
+      {hp && <div className="chart-tip" style={{ left: `${(x(hp.x) / width) * 100}%`, top: y(hp.y), whiteSpace: "normal", width: 210 }}>{hp.tip}</div>}
+    </div>
+  );
+}
+
+/** Short bars with a tooltip each (kill zone, ETF flows): value 0–1 of the tallest, gaps hatched. */
+export function MiniBars({ bars, height = 110, signed = false, label }: {
+  bars: Array<{ key: string; v: number | null; tip: string; color?: string; hatch?: boolean }>; height?: number; signed?: boolean; label: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1e-9, ...bars.map((b) => Math.abs(b.v ?? 0)));
+  const half = signed ? height / 2 : height;
+  return (
+    <div style={{ position: "relative", zIndex: 1 }}>
+      <div role="img" aria-label={label} style={{ display: "grid", gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, gap: 3, height, position: "relative", borderBottom: signed ? undefined : "1px solid var(--line)" }}>
+        {signed && <div style={{ position: "absolute", left: 0, right: 0, top: half, borderTop: "1px solid var(--line)" }} />}
+        {bars.map((b, i) => {
+          const h = b.v === null ? 0 : Math.max(2, (Math.abs(b.v) / max) * (half - 2));
+          const top = b.v === null || b.hatch ? half - (signed ? 8 : 16) : signed ? (b.v >= 0 ? half - h : half) : height - h;
+          return (
+            <div key={b.key} tabIndex={0} aria-label={b.tip} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} style={{ position: "relative", height }}>
+              {b.v === null || b.hatch ? (
+                <div style={{ position: "absolute", left: 0, right: 0, top, height: 16, borderRadius: 3, border: "1px dashed var(--line)", background: "repeating-linear-gradient(45deg, var(--chip) 0 3px, transparent 3px 6px)" }} />
+              ) : (
+                <div style={{ position: "absolute", left: 0, right: 0, top, height: h, borderRadius: signed && b.v < 0 ? "0 0 3px 3px" : "3px 3px 0 0", background: b.color ?? (b.v >= 0 ? "var(--up)" : "var(--down)"), opacity: hover === null || hover === i ? 1 : 0.55 }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {hover !== null && <div className="chart-tip" style={{ left: `${((hover + 0.5) / bars.length) * 100}%`, top: 0, whiteSpace: "normal", width: 200 }}>{bars[hover].tip}</div>}
+    </div>
+  );
+}

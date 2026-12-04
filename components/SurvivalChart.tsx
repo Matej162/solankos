@@ -40,7 +40,8 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
   const pad = { l: 44, r: 16, t: 12, b: 26 };
   /* Coordinates rounded to 0.1 px: server and browser round Math.log differently in the last digit (hydration). */
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(hours.at(-1) ?? 168)) * (width - pad.l - pad.r));
+  /* a curve that ends at 1 h has no width on a log axis: the axis then runs to 2 h (no NaN) */
+  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(Math.max(2, hours.at(-1) ?? 168))) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
   const hx = hover !== null ? hours[hover] : null;
@@ -81,8 +82,9 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
             {marker && marker.hours >= 1 && (
               <g>
                 <line x1={x(Math.min(marker.hours, hours.at(-1) ?? 168))} x2={x(Math.min(marker.hours, hours.at(-1) ?? 168))} y1={pad.t} y2={height - pad.b} stroke="var(--spark)" strokeWidth={2} />
-                <rect x={x(Math.min(marker.hours, hours.at(-1) ?? 168)) - 4} y={pad.t} width={marker.label.length * 6.6 + 12} height={18} rx={4} fill="var(--spark)" />
-                <text x={x(Math.min(marker.hours, hours.at(-1) ?? 168)) + 2} y={pad.t + 12.5} style={{ font: "600 11px var(--font-geist-mono)", fill: "#06120c" }}>{marker.label}</text>
+                {/* the label stays inside the plot: it flips to the left of the line near the right edge */}
+                <rect x={Math.min(x(Math.min(marker.hours, hours.at(-1) ?? 168)) - 4, width - pad.r - (marker.label.length * 6.6 + 12))} y={pad.t} width={marker.label.length * 6.6 + 12} height={18} rx={4} fill="var(--spark)" />
+                <text x={Math.min(x(Math.min(marker.hours, hours.at(-1) ?? 168)) - 4, width - pad.r - (marker.label.length * 6.6 + 12)) + 6} y={pad.t + 12.5} style={{ font: "600 11px var(--font-geist-mono)", fill: "#06120c" }}>{marker.label}</text>
               </g>
             )}
             {hx !== null && <line x1={x(hx)} x2={x(hx)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}

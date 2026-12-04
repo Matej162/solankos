@@ -81,7 +81,7 @@ export const observedHours = (group: Pool[]) => group.reduce((m, p) => Math.max(
 /* ---------- survival curves, weighted ---------- */
 /** One curve, weighted by launches (weights.ts): ever alive share, KM points, median lifetime among ever alive. The
  * points end at the last hour with at least MIN_ALIVE tokens alive (lib/core/best.ts); medians likewise. */
-export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number> } {
+export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number>; aliveByHour: Record<number, number> } {
   const lives = group.map((p) => wlife(p, definition));
   const ever = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
   /* what stands behind each point (lib/core/best.ts): tokens alive at t, tokens whose state at t is known, and the
@@ -96,6 +96,8 @@ export function weightedCurve(launchpad: string, definition: Definition, group: 
     everAlivePct: lives.length ? ever.pct : 0, observedHours: observedHours(group),
     /* tokens alive at 1 h, 24 h and 7 d, for "too few tokens observed this long yet (k so far)" */
     aliveSoFar: Object.fromEntries([1, 24, 72, 168].map((h) => [h, aliveAt(lives, h)])) as Record<number, number>,
+    /* tokens alive at every grid hour, also past the last shown point: "k so far" on the Token report */
+    aliveByHour: Object.fromEntries(at.map((h) => [h, aliveAt(lives, h)])) as Record<number, number>,
     medianHours: gatedQuantile(lives, 0.5),
     medianAliveHours: gatedQuantile(lives.filter((l) => l.everAlive), 0.5),
     /* alive at t only falls with t, so the kept points are the curve up to its last shown hour */

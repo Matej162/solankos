@@ -1,168 +1,289 @@
 import { cookies } from "next/headers";
-import { AreaChart } from "@/components/AreaChart";
+import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
-import { DefinitionToggle } from "@/components/DefinitionToggle";
-import { EmbedButton } from "@/components/EmbedButton";
-import { MoversTable } from "@/components/MoversTable";
-import { SolPriceChart } from "@/components/SolPriceChart";
-import { Info } from "@/components/Tooltip";
-import { tooFew } from "@/lib/core/best";
-import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
+import { MiniBars, MiniCurve } from "@/components/MiniCurve";
+import { BEST_RULE_TEXT, MIN_ALIVE, observedFor, pickBest, tooFew } from "@/lib/core/best";
+import { lotteryText } from "@/lib/core/odds";
+import { gridLabel } from "@/lib/core/outlook";
+import { launchpadColor, launchpadName } from "@/lib/launchpads";
+import { cached } from "@/lib/server/db";
+import { asOf, defFrom, memeMovers, overview } from "@/lib/server/overview";
+import { fmtHours, type SurvivalData } from "@/lib/server/survival";
 
 export const revalidate = 300;
 
-const usd = (v: number | null | undefined, digits = 2) => (v === null || v === undefined ? "–" : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(digits)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
-const change = (v: number | null | undefined, unit = "%") =>
-  v === null || v === undefined || !Number.isFinite(v) ? <span style={{ color: "var(--dim)" }}>–</span> : <span className={v >= 0 ? "up" : "down"}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(unit === " pts" ? 2 : 1)}{unit}</span>;
-const weekAgo = (points: Array<{ t: number; v: number }>) => {
-  if (points.length < 8) return null;
-  const last = points.at(-1)!;
-  const before = [...points].reverse().find((p) => p.t <= last.t - 7 * 86_400_000);
-  return before ? ((last.v - before.v) / before.v) * 100 : null;
-};
+type Share = { k: number; n: number; pct: number | null };
+type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
+type Odds = { lottery: Array<{ launchpads: string[]; measured: number; reached: Reach[] }> };
+type Life = { address: string | null; symbol: string; launchpad: string; hours: number; graduated?: boolean };
+type Highlights = { floorMinutes: number; cohortSize: number; sampled: number; stillAlive: number; deathsInCohort: number; longest: Life | null; fastestDeath: Life | null; longestList?: Life[]; fastestList?: Life[] };
+type Week = { from: string; to: string; sampled: number; everAlive: Share; alive1h: Share & { shown?: boolean }; medianLifeHours: number | null; bestLaunchpad: { launchpad: string; k: number; n: number; pct: number } | null };
+type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
+
+/* shares: one decimal under 10 %, whole above */
+const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
+const n = (v: number) => Math.round(v).toLocaleString("en-US");
+const usd = (v: number | null | undefined) => (v === null || v === undefined ? "–" : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
+const flow = (v: number) => `${v < 0 ? "−" : "+"}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : `${(Math.abs(v) / 1e6).toFixed(1)}M`}`;
+const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const change = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? <span style={{ color: "var(--dim)" }}>–</span> : <span className={v >= 0 ? "up" : "down"}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(1)}% 24h</span>);
+/* a pump.fun launch that graduated is named so; its age still runs from launch here */
+const padLabel = (l: Life) => (l.launchpad === "pump-fun" && l.graduated ? "pump.fun (graduated)" : launchpadName(l.launchpad));
+/* the horizons a conditional share may compare (each needs MIN_ALIVE tokens alive, i.e. a shown curve point) */
+const HORIZONS = [1, 3, 6, 12, 24, 48, 72, 168];
+
+/** One Explore card: the whole card opens its page (stretched link), charts inside stay hoverable. */
+function Card({ href, kicker, action, foot, wide, children }: { href: string; kicker: string; action: string; foot: React.ReactNode; wide?: boolean; children: React.ReactNode }) {
+  return (
+    <section className="ex-card" data-wide={wide}>
+      <div className="ex-head"><span className="kicker">{kicker}</span><Link href={href} className="ex-link">{action} →</Link></div>
+      {children}
+      <div className="ex-foot mono">{foot}</div>
+    </section>
+  );
+}
 
 export default async function OverviewPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
-  const [o, movers] = await Promise.all([overview(def), memeMovers()]);
-  const sentence = marketSentence(o);
+  const [o, movers, surv, odds, hl, wk, etf] = await Promise.all([
+    overview(def), memeMovers(), cached<SurvivalData>(`survival:${def}`), cached<Odds>(`odds:${def}`),
+    cached<Highlights>(`highlights:${def}`), cached<{ current: Week }>(`weekly:${def}`), cached<{ tickers: string[]; days: Etf["days"] }>("etf"),
+  ]);
+  const defName = def === "strict" ? "Strict" : "Default";
+
+  /* ---- hero card: the pump.fun curve, A → B between horizons with MIN_ALIVE alive; the axis ends at B ---- */
+  const pf = surv?.curves.find((c) => c.launchpad === "pump-fun") ?? null;
+  const shownH = HORIZONS.filter((h) => pf?.points.some((p) => p.hours === h));
+  const B = shownH.at(-1) ?? null;
+  const A = B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
+  const pa = pf?.points.find((p) => p.hours === A), pb = pf?.points.find((p) => p.hours === B);
+  const cond = A !== null && B !== null && B > A && pa && pb && pa.survival > 0 ? { A, B, share: (pb.survival / pa.survival) * 100, n: pa.backing?.alive ?? 0 } : null;
+  const heroPoints = (pf?.points ?? []).filter((p) => B !== null && p.hours <= B).map((p) => ({
+    x: p.hours, y: p.survival,
+    tip: `${p.hours ? `${gridLabel(p.hours)} after launch` : "At launch (ever had a real market)"}: ${pct(p.survival * 100)} of sampled pump.fun tokens alive · ${p.backing?.alive ?? "–"} tokens alive`,
+  }));
+
+  /* ---- today's sample: the latest daily capture, three parts ---- */
   const cohort = o.pulse?.cohort ?? null;
-  const insightList = o.pulse?.insights ?? [];
-  const insight = insightOfDay(insightList);
-  const degenDays = o.degen?.dailyDays ?? 0;
-  const minDays = o.degen?.minDays ?? 14;
-  const firstDaily = o.degen?.windows?.[0]?.window.split("|")[1];
-  const indexFrom = firstDaily ? new Date(Date.parse(firstDaily) + (minDays - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
-  const latestWindow = o.degen?.windows?.at(-1);
-  const solW = weekAgo(o.solPoints);
-  const shareText = insight ? `${insight.highlight} ${insight.text} (${insight.note}). Data by CoinGecko API, via Solana Pulse` : "";
+  const today = cohort?.today ?? null;
+
+  /* ---- Survival card: median lifetime among ever alive, kill zone up to the observed bins ---- */
+  const kz = surv?.killZone.all ?? null;
+  const median = kz?.deathQuartilesAmongAlive[1] ?? null;
+  const bins = (kz?.histogram ?? []).filter((b) => !b.tooFew);
+  const hiddenBins = (kz?.histogram ?? []).length - bins.length;
+
+  /* ---- Odds card: all launches (no PumpSwap), weighted; the "1 in N" rule of lib/core/odds.ts ---- */
+  const lot = odds?.lottery[0] ?? null;
+  const r10 = lot?.reached.find((r) => r.multiple === 10) ?? null;
+  const t10 = r10 ? lotteryText(r10) : null;
+  const oddsLead = !r10 || !t10 ? "No measured launches yet." : t10.kind === "point"
+    ? `${t10.main} new tokens reached 10× their price in minutes 5–15.`
+    : t10.kind === "few" ? `${t10.main} reached 10× their price in minutes 5–15: ${t10.sub}.`
+      : `None of ${n(r10.n)} measured new tokens reached 10× their price in minutes 5–15 (${t10.sub}).`;
+
+  /* ---- Launchpads card: alive at 24 h per launchpad, PumpSwap out; best only under the rule ---- */
+  const lpRows = (surv?.curves ?? []).filter((c) => c.launchpad !== "pumpswap").map((c) => {
+    const p = c.points.find((x) => x.hours === 24) ?? null;
+    return { id: c.launchpad, pools: c.pools, p, so: c.aliveSoFar?.[24] ?? 0 };
+  }).sort((a, b) => (b.p?.survival ?? -1) - (a.p?.survival ?? -1) || b.pools - a.pools);
+  const withPoint = lpRows.filter((r) => r.p);
+  const best = pickBest(withPoint, (r) => r.p!.survival, (r) => r.p!.backing);
+  const lpMax = Math.max(1e-9, ...withPoint.map((r) => r.p!.survival));
+  const lpLead = best
+    ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.p!.survival * 100)} (${best.p!.backing!.alive} alive of ${best.p!.backing!.known} observed).`
+    : withPoint.length ? `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).` : `No launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h yet, so none is named.`;
+
+  /* ---- lifespans ---- */
+  const longest = hl?.longestList ?? (hl?.longest ? [hl.longest] : []);
+  const fastest = hl?.fastestList ?? (hl?.fastestDeath ? [hl.fastestDeath] : []);
+
+  /* ---- Highlights: top gainers among the 150 most-traded memecoins (no token age: it would cost a call per coin) ---- */
+  const gainers = movers.filter((m) => m.h24 !== null).sort((a, b) => b.h24! - a.h24!).slice(0, 4);
+
+  /* ---- SOL ETF: the last 14 days of the record, gaps hatched ---- */
+  const etfDays = (etf?.days ?? []).slice(-14);
+  const published = etfDays.filter((d) => d.total.flow.value !== null);
+  const inflowDays = published.filter((d) => d.total.flow.value! > 0).length;
+  const gaps = etfDays.length - published.length;
+  const meme24 = o.meme?.market_cap_change_24h ?? null;
+  const etfLead = etfDays.length ? `Spot SOL ETFs took net inflows on ${inflowDays} of the ${published.length} days with flows in the last ${etfDays.length}${gaps ? ` (${gaps} gap${gaps > 1 ? "s" : ""})` : ""}${meme24 !== null ? `; Solana memecoins ${meme24 >= 0 ? "rose" : "fell"} ${Math.abs(meme24).toFixed(1)}% in 24 h` : ""}.` : "No ETF data yet.";
+
+  const w = wk?.current ?? null;
+  const etfLast = o.etfLatest;
 
   return (
     <div className="content">
-      <header className="page-head">
-        <div>
-          <h1 className="page-title">Solana Overview</h1>
-          <p className="page-sub">SOL, memecoins, stablecoins, ETF flows and new-token survival in one workspace.</p>
-        </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div style={{ width: 360, maxWidth: "100%" }}><CheckToken /></div>
-          <DefinitionToggle value={def} />
-        </div>
-      </header>
-
-      <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head">
-          <h2 className="section-title">Market Overview</h2><span className="live-dot">LIVE</span>
-          {sentence && <span className="section-note">{sentence}</span>}
-        </div>
-        <div className="panel">
-          <div className="grid-kpi">
-            <div className="kpi"><span className="kicker">SOL price</span><span className="kpi-value">{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h{solW !== null && <> · {change(solW)} w/w</>}</span></div>
-            <div className="kpi"><span className="kicker">SOL market cap</span><span className="kpi-value">{usd(o.sol?.usd_market_cap)}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
-            <div className="kpi"><span className="kicker">Solana memecoins</span><span className="kpi-value">{usd(o.meme?.market_cap)}</span><span className="kpi-sub">{change(o.meme?.market_cap_change_24h)} 24h</span></div>
-            <div className="kpi">
-              <span className="kicker">Meme dominance<Info text="Solana memecoins' market cap (CoinGecko category “Solana Meme”) divided by SOL's market cap." /></span>
-              <span className="kpi-value">{o.memeDom !== null ? `${o.memeDom.toFixed(1)}%` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>of SOL</span></span>
-              <span className="kpi-sub">{change(o.memeDom !== null && o.memeDomYesterday !== null ? o.memeDom - o.memeDomYesterday : null, " pts")} 24h</span>
-            </div>
-            <div className="kpi">
-              <span className="kicker">Stablecoins on Solana<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
-              <span className="kpi-value">{usd(o.supply)}</span>
-              <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : `daily record from ${o.measuredFrom ?? "–"}`}</span>
-            </div>
-            <div className="kpi">
-              <span className="kicker">SOL ETF net flow</span>
-              <span className={`kpi-value ${o.etfLatest && o.etfLatest.total.flow.value! >= 0 ? "up" : "down"}`}>{o.etfLatest ? `${o.etfLatest.total.flow.value! >= 0 ? "+" : "−"}${usd(Math.abs(o.etfLatest.total.flow.value!))}` : "–"}</span>
-              <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"} · SoSoValue</span>
-            </div>
-            <div className="kpi">
-              <span className="kicker">Sampled today / alive 1h<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
-              <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
-              <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h, weighted by launches · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
-              {cohort && <span className="kpi-sub">of ~{Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed in the 24 h before the capture of {cohort.window.split("|")[1]}</span>}
-            </div>
-            <div className="kpi" style={{ background: "var(--acc-tint)" }}>
-              <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>Degen index <span className="badge badge-warn">Calibrating</span></span>
-              <span className="kpi-value" style={{ fontSize: 15 }}>{degenDays} of {minDays} days</span>
-              <div style={{ height: 6, borderRadius: 3, background: "var(--chip)", overflow: "hidden" }}><div style={{ width: `${Math.min(100, (degenDays / minDays) * 100)}%`, height: "100%", background: "var(--sol-gradient)" }} /></div>
-              <span className="kpi-sub">{indexFrom ? `index from ${indexFrom}` : "needs daily data"}</span>
-            </div>
+      <section className="ov-hero">
+        <div className="ov-hero-main">
+          <span className="ov-eyebrow mono">Solana Pulse · memecoin survival, measured</span>
+          <h1 className="ov-title">Every memecoin has a <span className="sol-text">half-life.</span></h1>
+          <p className="ov-sub">See how long tokens like it actually lived. Paste a Solana token and we show how tokens from the same launchpad, at the same age, fared after that point: {surv ? `${n(surv.pools)} tokens sampled so far` : "from our daily sample"}.</p>
+          <CheckToken large button="Open token report" />
+          <div className="ov-steps">
+            {[
+              ["01", "Paste the address", "Any token from pump.fun, Meteora DBC, Raydium LaunchLab, Bags, LetsBonk or Moonit."],
+              ["02", "We find its cohort", "Same launchpad, same age. A graduated pump.fun token is compared with PumpSwap pools, from graduation."],
+              ["03", "See what happened", "How many of that cohort were still alive later, with n. A record, not a forecast."],
+            ].map(([k, t, d]) => (<div key={k} className="ov-step"><span className="mono" style={{ color: "var(--dim)", fontSize: 11 }}>{k}</span><b>{t}</b><span>{d}</span></div>))}
           </div>
+        </div>
 
-          <div className="split" style={{ borderTop: "1px solid var(--line)" }}>
-            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Dominance vs SOL</h3><span className="kicker">of SOL market cap</span></div>
-              {o.memeDom !== null && o.stableDom !== null ? (
-                <>
-                  <p className="section-note" style={{ margin: 0 }}>Stablecoins on Solana are worth {(o.stableDom / o.memeDom).toFixed(1)}× all Solana memecoins combined.</p>
-                  {[{ label: "Meme dominance", v: o.memeDom, value: o.meme?.market_cap, color: "var(--acc)", tip: "Solana memecoins ÷ SOL market cap" }, { label: "Stablecoin dominance", v: o.stableDom, value: o.supply, color: "var(--spark)", tip: "USDC + USDT on Solana ÷ SOL market cap" }].map((r) => (
-                    <div key={r.label} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>{r.label}<Info text={r.tip} /></span><b>{r.v.toFixed(1)}% <span style={{ color: "var(--dim)", fontWeight: 400 }}>{usd(r.value)}</span></b></div>
-                      <div style={{ height: 8, borderRadius: 4, background: "var(--chip)" }}><div style={{ width: `${Math.min(100, r.v)}%`, height: "100%", borderRadius: 4, background: r.color }} /></div>
-                    </div>
-                  ))}
-                  <span className="kpi-sub">Bars on a 0–100% scale of SOL&apos;s market cap.</span>
-                </>
-              ) : <p className="section-note">Market data unavailable right now.</p>}
+        <div className="ov-hero-side">
+          <div className="ov-curve-card">
+            <div className="ov-curve-head">
+              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><b style={{ fontSize: 15 }}>pump.fun survival curve</b><span className="mono" style={{ fontSize: 11, color: "var(--dim)" }}>{defName} definition · daily capture · n={pf ? n(pf.pools) : "–"} tokens</span></div>
+              <Link href="/survival" className="ex-link">Open survival →</Link>
             </div>
-
-            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Degen Index</h3><span className="badge badge-warn">Calibrating</span></div>
-              <p className="section-note" style={{ margin: 0 }}>
-                The index needs {minDays} days of daily data to rank each day against the last 30; we have {degenDays}. Until then we show its parts{indexFrom ? `; the first value appears on ${indexFrom}` : ""}.
-              </p>
-              {latestWindow && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 12px", fontSize: 13 }}>
-                  <span style={{ color: "var(--text2)" }}>Launches indexed per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
-                  <span style={{ color: "var(--text2)" }}>Alive at 24 h ({def}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
-                  <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
-                  <span className="kpi-sub" style={{ gridColumn: "1 / -1" }}>Daily capture of {latestWindow.window.split("|")[1]} (24 h before it) · sample n={latestWindow.sampled} launches, PumpSwap left out, weighted by launches per launchpad</span>
-                </div>
-              )}
-            </div>
-
-            <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12, boxShadow: "inset 0 2px 0 0 var(--acc)" }}>
-              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Insight of the day</h3><span className="kicker">{new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</span></div>
-              {insight ? (
-                <>
-                  <p style={{ margin: 0, fontSize: 19, lineHeight: 1.35, fontWeight: 600 }}>
-                    <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{insight.highlight}</span> {insight.text} <span style={{ color: "var(--dim)", fontWeight: 400, fontSize: 15 }}>({insight.note})</span>
-                  </p>
-                  <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
-                    <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener">Share on X</a>
-                    <a className="btn" href={insight.link}>See the data →</a>
-                  </div>
-                </>
-              ) : <p className="section-note">No computed insight yet.</p>}
-            </div>
-          </div>
-
-          <div className="panel-pad" style={{ borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div className="section-head"><h3 className="section-title" style={{ fontSize: 14.5 }}>SOL Price</h3><span className="kicker">Mkt cap <b style={{ color: "var(--text)" }}>{usd(o.sol?.usd_market_cap)}</b> · 24h <b style={{ color: "var(--text)" }}>{o.sol ? `${o.sol.usd_24h_change.toFixed(1)}%` : "–"}</b></span></div>
-              <EmbedButton path="/embed/sol-price" title="SOL price" />
-            </div>
-            {solSentence(o.solPoints) && <p className="section-note" style={{ margin: 0 }}>{solSentence(o.solPoints)}</p>}
-            <SolPriceChart initial={o.solPoints} />
-          </div>
-
-          <div className="panel-pad" style={{ borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div className="section-head">
-                <h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Memecoins Market Cap</h3>
-                <span className="kicker">Now <b style={{ color: "var(--text)" }}>{usd(o.meme?.market_cap)}</b> · dominance <b style={{ color: "var(--text)" }}>{o.memeDom?.toFixed(1) ?? "–"}%</b></span>
-                <span className="badge badge-warn">Reconstructed history</span>
+            {cond ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <p style={{ margin: 0, color: "var(--text2)", fontSize: 14, lineHeight: 1.45 }}>Of pump.fun tokens still alive at <b style={{ color: "var(--text)" }}>{gridLabel(cond.A)}</b>, this many were still alive at <b style={{ color: "var(--text)" }}>{gridLabel(cond.B)}</b>:</p>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}><span className="ov-big">{pct(cond.share)}</span><span className="mono" style={{ fontSize: 12, color: "var(--dim)" }}>n={cond.n} alive at {gridLabel(cond.A)}</span></div>
               </div>
-              <EmbedButton path="/embed/memecoins" title="Solana memecoins market cap" />
+            ) : (
+              <p style={{ margin: 0, color: "var(--text2)", fontSize: 14 }}>Of pump.fun tokens alive at 1 h: {tooFew(pf?.aliveSoFar?.[1] ?? 0)}.</p>
+            )}
+            {heroPoints.length > 1 && B !== null && (
+              <MiniCurve points={heroPoints} xMax={B} height={150} label="pump.fun survival curve, share of sampled tokens alive by age"
+                xTicks={[{ x: 0, label: "launch" }, ...shownH.filter((h) => h <= B).map((h) => ({ x: h, label: h < 24 ? `${h}h` : `${h / 24}d` }))]}
+                highlight={cond ? [cond.A, cond.B] : undefined} dots={cond ? [{ x: cond.A, label: gridLabel(cond.A) }, { x: cond.B, label: gridLabel(cond.B) }] : []} />
+            )}
+            <div className="ov-curve-foot mono">
+              <span>{pf?.observedHours !== undefined ? `${observedFor(pf.observedHours)}; the axis ends at the last horizon with ${MIN_ALIVE}+ tokens alive` : ""}</span>
+              <span>alive = real volume and trades over the past 24 h</span>
             </div>
-            {memeSentence(o.memeSeries) && <p className="section-note" style={{ margin: 0 }}>{memeSentence(o.memeSeries)}</p>}
-            <AreaChart points={o.memeSeries} label="Solana memecoins market cap" />
-            <span className="kpi-sub">{o.recon ? `Dashed: reconstructed from the top ${o.recon.top} memecoins of ${o.recon.date} (${o.recon.coveragePct}% of the category that day). ` : "Dashed: reconstructed. "}{o.measuredFrom ? `Solid: measured daily from ${o.measuredFrom}.` : ""}</span>
           </div>
+        </div>
+
+        <div className="ov-today">
+          <span className="live-dot">Today&apos;s sample</span>
+          {today && cohort ? (
+            <>
+              <span className="ov-today-n"><b>{n(cohort.eligible1h)}</b> new tokens <span style={{ color: "var(--dim)" }}>of ~{n(cohort.launchesPerDay)} launches indexed</span></span>
+              <div className="ov-stack" role="img" aria-label="Today's sample in three parts">
+                {[{ s: today.never, c: "var(--seg)" }, { s: today.died, c: "var(--down)" }, { s: today.alive, c: "var(--up)" }].map((x, i) => (
+                  /* weighted widths; the three parts make up the whole sample, so a hidden "still alive" share is the rest */
+                  <div key={i} style={{ width: `${Math.max(0.6, i === 2 ? 100 - (today.never.pct ?? 0) - (today.died.pct ?? 0) : x.s.pct ?? 0)}%`, background: x.c }} />
+                ))}
+              </div>
+              <span className="ov-today-legend">
+                <span><i style={{ background: "var(--seg)" }} />{pct(today.never.pct)} never had a real market</span>
+                <span><i style={{ background: "var(--down)" }} />{pct(today.died.pct)} had one and died</span>
+                <span><i style={{ background: "var(--up)" }} />{today.alive.pct !== null ? `${pct(today.alive.pct)} still alive` : `${today.alive.k} still alive (too few for a share)`}</span>
+              </span>
+              <span className="mono ov-today-note">{defName} · weighted by launches · PumpSwap left out · tokens 1 h+ old at their last read · capture of {cohort.window.split("|")[1]}, the 24 h before it</span>
+            </>
+          ) : <span className="section-note">No daily sample yet.</span>}
         </div>
       </section>
 
-      <MoversTable movers={movers} asOf={asOf(movers)} />
-      <footer className="kpi-sub">Data by CoinGecko API (market, on-chain), SoSoValue (SOL ETF). Pulse figures from our daily sample; see Method.</footer>
+      <section className="ov-strip" aria-label="Market">
+        <Link href="/market#sol" className="ov-strip-cell"><span className="kicker">SOL price →</span><b>{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</b>{change(o.sol?.usd_24h_change)}</Link>
+        <Link href="/market#memecoins" className="ov-strip-cell"><span className="kicker">Solana memecoins →</span><b>{usd(o.meme?.market_cap)}</b>{change(o.meme?.market_cap_change_24h)}</Link>
+        <Link href="/etf" className="ov-strip-cell"><span className="kicker">SOL ETF net flow →</span><b className={etfLast && etfLast.total.flow.value! >= 0 ? "up" : "down"}>{etfLast ? flow(etfLast.total.flow.value!) : "–"}</b><span className="kpi-sub">{etfLast ? `${day(etfLast.date)} · SoSoValue` : "no published day"}</span></Link>
+        <Link href="/market#stablecoins" className="ov-strip-cell"><span className="kicker">Stablecoins on Solana →</span><b>{usd(o.supply)}</b>{o.stableChange !== null ? change(o.stableChange) : <span className="kpi-sub">USDC + USDT on Solana</span>}</Link>
+      </section>
+
+      <div className="section-head"><h2 className="section-title" style={{ fontSize: 20 }}>Explore</h2><span className="section-note">Each card is a summary from the same data as its page. Open it for the full analysis.</span></div>
+
+      <div className="ex-grid">
+        <Card href="/survival" kicker="Survival" action="Open survival" wide foot={kz ? `time of death · ${defName} · ${kz.deathsObserved} deaths of ${kz.everAlive} ever alive · n=${n(kz.pools)} new launches, weighted · CoinGecko onchain minute OHLCV` : "no data"}>
+          <div className="ex-split">
+            <div style={{ flex: "1 1 220px", display: "flex", flexDirection: "column", gap: 8 }}>
+              <span className="kicker" style={{ color: "var(--down)" }}>Median lifetime</span>
+              <span className="ex-num">{median !== null ? fmtHours(median) : "–"}</span>
+              <p className="ex-text">{median !== null ? `Half of the new tokens that ever had a real market were dead within ${fmtHours(median)} (Kaplan–Meier: tokens still alive count as alive).` : `Median lifetime not shown: ${tooFew(kz?.everAlive ?? 0)}.`}</p>
+            </div>
+            <div style={{ flex: "1.4 1 300px", display: "flex", flexDirection: "column", gap: 6 }}>
+              <MiniBars label="Time of death of tokens that ever had a real market" height={120}
+                bars={bins.map((b) => ({ key: b.label, v: b.share ?? 0, hatch: !!b.belowFloor, color: "var(--down)",
+                  tip: b.belowFloor ? `${b.label}: below the measurement floor (about ${kz?.floorMinutes} min), a death this early cannot be seen` : `${b.label}: ${pct((b.share ?? 0) * 100)} of observed deaths (${b.k} tokens)${b.partlyBelowFloor ? `; partly below the measurement floor (about ${kz?.floorMinutes} min)` : ""}` }))} />
+              <div className="mono" style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "var(--dim)" }}><span>{bins[0]?.label}</span><span>{bins.at(-1)?.label}</span></div>
+              {hiddenBins > 0 && <span className="kpi-sub">Later ages not shown: {kz?.observedHours !== undefined ? observedFor(kz.observedHours) : "too few tokens observed this long yet"}, fewer than {MIN_ALIVE} tokens alive past {bins.at(-1)?.label}.</span>}
+            </div>
+          </div>
+        </Card>
+
+        <Card href="/odds" kicker="Odds" action="Open odds" foot={lot ? `new launches, PumpSwap left out · weighted by launches · n=${n(lot.measured)} measured · base: price in minutes 5–15 · CoinGecko onchain minute OHLCV` : "no data"}>
+          <p className="ex-lead">{oddsLead}</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
+            {(lot?.reached ?? []).map((r) => {
+              const t = lotteryText(r, true);
+              const share = r.n ? (r.k / r.n) * 100 : 0;
+              return (
+                <div key={r.multiple} className="ex-row">
+                  <span className="mono" style={{ fontWeight: 600, fontSize: 13 }}>{r.multiple.toLocaleString("en-US")}×</span>
+                  <div className="ex-track">{t.kind === "point" && <div style={{ width: `${Math.max(2, Math.min(100, ((Math.log10(share) + 2) / 4) * 100))}%`, background: "var(--sol-gradient)" }} />}</div>
+                  <span style={{ textAlign: "right", fontSize: 12.5, color: t.kind === "point" ? "var(--text)" : "var(--dim)" }}>{t.main}</span>
+                </div>
+              );
+            })}
+            <span className="kpi-sub">Bars only for a “1 in N” (5 or more tokens); log scale.</span>
+          </div>
+        </Card>
+
+        <Card href="/launchpads" kicker="Launchpads" action="Compare" foot={`alive at 24 h · ${defName} · PumpSwap left out (its clock starts at graduation) · weighted by launches`}>
+          <p className="ex-lead">{lpLead}</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
+            {lpRows.slice(0, 6).map((r) => (
+              <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5 }}><span>{launchpadName(r.id)} <span className="mono" style={{ color: "var(--dim)", fontSize: 10.5 }}>n={r.pools}</span></span><span className="mono" style={{ color: r.p ? "var(--text)" : "var(--dim)" }}>{r.p ? pct(r.p.survival * 100) : `– (${r.so} so far)`}</span></div>
+                <div className="ex-track" style={{ height: 6 }}>{r.p && <div style={{ width: `${Math.max(2, (r.p.survival / lpMax) * 100)}%`, background: launchpadColor(r.id) }} />}</div>
+              </div>
+            ))}
+            {lpRows.some((r) => !r.p) && <span className="kpi-sub">“–”: fewer than {MIN_ALIVE} sampled tokens alive at 24 h yet.</span>}
+          </div>
+        </Card>
+
+        <Card href="/highlights" kicker="Today's lifespans" action="Open highlights" foot={hl ? `longest: every daily capture (${hl.stillAlive} still alive of ${n(hl.sampled)}) · fastest: latest daily sample (${hl.deathsInCohort} deaths of ${n(hl.cohortSize)}) · ${defName}` : "no data"}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span className="kicker" style={{ color: "var(--up)" }}>Longest alive</span>
+            {longest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
+            {!longest.length && <span className="kpi-sub">No sampled token is alive.</span>}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <span className="kicker" style={{ color: "var(--down)" }}>Fastest death</span>
+            {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
+            {!fastest.length && <span className="kpi-sub">No death in the latest daily sample.</span>}
+            {hl && <span className="kpi-sub">Measurement floor: a token needs {hl.floorMinutes} traded minutes to count as alive, so no death before about {hl.floorMinutes} min can be seen.</span>}
+          </div>
+        </Card>
+
+        <Card href="/highlights" kicker="Highlights" action="Open highlights" foot={`top gainers 24 h · the 150 most-traded Solana memecoins · CoinGecko${asOf(movers) ? ` · as of ${asOf(movers)}` : ""}`}>
+          <p className="ex-lead">{gainers[0] ? `${gainers[0].name} leads the most-traded Solana memecoins with ${gainers[0].h24! >= 0 ? "+" : ""}${gainers[0].h24!.toFixed(1)}% in 24 h.` : "Market data unavailable right now."}</p>
+          <div style={{ display: "flex", flexDirection: "column" }}>
+            {gainers.map((m) => (<div key={m.id} className="ex-life"><b>{m.symbol}</b><span>{m.name}</span><span className={`mono ${m.h24! >= 0 ? "up" : "down"}`}>{m.h24! >= 0 ? "+" : ""}{m.h24!.toFixed(1)}%</span></div>))}
+          </div>
+        </Card>
+
+        <Card href="/etf" kicker="SOL ETF" action="Wall St vs Degens" wide foot={`daily net flow · ${etf?.tickers.length ?? "–"} US spot SOL ETFs · SoSoValue · hatched: all funds reported 0, or not published`}>
+          <p className="ex-lead">{etfLead}</p>
+          <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
+            <MiniBars signed height={90} label="Daily net flows of US spot SOL ETFs"
+              bars={etfDays.map((d) => ({ key: d.date, v: d.total.flow.value, tip: `${day(d.date)}: ${d.total.flow.value === null ? (d.total.flow.reason === "all_zero" ? `all ${etf?.tickers.length} funds reported 0 (a gap, not a zero)` : "not published") : flow(d.total.flow.value)}` }))} />
+            <div className="mono" style={{ display: "flex", justifyContent: "space-between", fontSize: 10.5, color: "var(--dim)" }}><span>{etfDays[0] ? day(etfDays[0].date) : ""}</span><span>{etfDays.at(-1) ? day(etfDays.at(-1)!.date) : ""}</span></div>
+          </div>
+        </Card>
+
+        <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily · new launches, PumpSwap left out · weighted by launches">
+          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
+          {w && (
+            <div className="ex-tiles">
+              <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
+              <div><b>{w.alive1h.shown !== false && w.alive1h.pct !== null ? pct(w.alive1h.pct) : "–"}</b><span>{w.alive1h.shown !== false && w.alive1h.pct !== null ? "alive at 1 h" : `alive at 1 h: ${tooFew(w.alive1h.k)}`}</span></div>
+              <div><b>{w.medianLifeHours !== null ? fmtHours(w.medianLifeHours) : "–"}</b><span>median lifetime, ever alive</span></div>
+              <div><b style={{ fontSize: w.bestLaunchpad ? 15 : 18 }}>{w.bestLaunchpad ? launchpadName(w.bestLaunchpad.launchpad) : "–"}</b><span>{w.bestLaunchpad ? `best launchpad, ${pct(w.bestLaunchpad.pct)} ever alive` : "best launchpad: too few tokens to name one"}</span></div>
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <Link href="/method" className="ov-method">
+        <span className="kicker">Method</span>
+        <span style={{ flex: "1 1 320px", fontSize: 13.5, color: "var(--text2)" }}>A token counts as alive while it has real volume and trades over the past 24 h — see Method. Every number shows its sample size n.</span>
+        <span className="ex-link" style={{ position: "static" }}>How we measure →</span>
+      </Link>
+      <footer className="kpi-sub">Data by CoinGecko API (on-chain pools and minute candles, market), SoSoValue (SOL ETF). Survival numbers from our daily random sample of new launches.</footer>
     </div>
   );
 }
