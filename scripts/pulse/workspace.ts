@@ -6,6 +6,7 @@ import { wilson } from "./insights.ts";
 import { LOTTERY_RULE, lotteryMultiple } from "../../lib/core/odds.ts";
 import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
 import { HOURS, type Curve } from "./survival.ts";
+import { backing } from "../../lib/core/best.ts";
 import { isLaunch, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare, windowKey, type WLife } from "./weights.ts";
 
 /**
@@ -37,13 +38,14 @@ const wlife = (p: Pool, definition: Definition): WLife => ({ ...lifetime(p.minut
 
 export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
-  const extra = new Map(
-    (await db.all<{ address: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; captured_at: string; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
-      "SELECT address, name, cohort_day, capture_kind, sample_pages_total, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools"
-    )).map((row) => [row.address, row])
+  const stored = await db.all<{ address: string; launchpad: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; sample_page: number | null; captured_at: string; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
+    "SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools"
   );
+  const extra = new Map(stored.map((row) => [row.address, row]));
   const rows = base.map((pool) => ({ ...pool, ...extra.get(pool.address)! }));
-  const weights = launchWeights(rows);
+  /* sampled pages are counted from every stored pool; only measured pools (with candles) get a weight */
+  const isMeasured = new Set(base.map((p) => p.address));
+  const weights = launchWeights(stored, (address) => isMeasured.has(address));
   return rows.map((pool) => ({ ...pool, window_key: windowKey(pool), w: weights.get(pool.address)! }));
 }
 
@@ -65,12 +67,19 @@ const ci = (k: number, n: number) => {
 export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean } {
   const lives = group.map((p) => wlife(p, definition));
   const ever = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
+  /* what stands behind each point (lib/core/best.ts): tokens alive at t, tokens whose state at t is known, and the
+   * largest share of the alive tokens' weight from one capture window */
+  const backingAt = (t: number) => backing(lives.map((l, i) => ({
+    alive: l.everAlive && (l.hours > t || (l.censored && l.hours >= t)),
+    known: !l.censored || l.hours >= t,
+    w: l.w, window: group[i].window_key,
+  })));
   return {
     launchpad, definition: definition.name, pools: lives.length, weighted: true, afterGraduation: launchpad === "pumpswap",
     everAlivePct: lives.length ? ever.pct : 0,
     medianHours: weightedQuantile(lives, 0.5),
     medianAliveHours: weightedQuantile(lives.filter((l) => l.everAlive), 0.5),
-    points: weightedKM(lives, at),
+    points: weightedKM(lives, at).map((p) => ({ ...p, backing: backingAt(p.hours) })),
   };
 }
 
@@ -93,12 +102,14 @@ export function funnel(pools: Pool[], definition: Definition) {
     /* k and n are pool counts; share is weighted by launches (weights.ts) */
     const everTraded = weightedShare(group.map((p) => ({ x: p.minutes.length > 0, w: p.w })));
     const everAlive = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
+    /* for "most ever alive" (Launchpads page): the ever-alive tokens behind the share (lib/core/best.ts) */
+    const everBacking = backing(lives.map((l, i) => ({ alive: l.everAlive, known: true, w: l.w, window: group[i].window_key })));
     const graduated = weightedShare(statusKnown.map((p) => ({ x: isGrad(p), w: p.w })));
     return {
       launchpad, definition: definition.name, sampled: group.length, launchesPerDay: isLaunch(launchpad) ? launchesPerDay(pools, launchpad) : null,
       afterGraduation: !isLaunch(launchpad),
       everTraded: { k: everTraded.k, n: everTraded.n, share: everTraded.pct / 100 },
-      everAlive: { k: everAlive.k, n: everAlive.n, share: everAlive.pct / 100 },
+      everAlive: { k: everAlive.k, n: everAlive.n, share: everAlive.pct / 100 }, everBacking,
       alive1h: s1, alive24h: s24, alive7d: s168,
       medianLifeHours: weightedQuantile(lives.filter((l) => l.everAlive), 0.5),
       graduated: isLaunch(launchpad) ? { k: graduated.k, n: graduated.n, share: graduated.pct / 100 } : null,

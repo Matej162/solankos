@@ -1,6 +1,6 @@
 # Revizija podatkov Solana Pulse
 
-Stanje 3. 12. 2026. Lokalna baza (`data/pulse.sqlite`) ima 3.266 poolov: 1.240 iz enkratne obnove 23.–30. 11. in 2.026 iz
+Stanje 4. 12. 2026 (utež po straneh in pravilo za »best launchpad«; prej 3. 12.). Lokalna baza (`data/pulse.sqlite`) ima 3.266 poolov: 1.240 iz enkratne obnove 23.–30. 11. in 2.026 iz
 dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`workspace_cache`), ki ga zgradi
 `scripts/pulse/cache.ts`. Neodvisna preverba je `scripts/pulse/audit.ts` (izpis na koncu).
 
@@ -9,15 +9,16 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 | Pojem | Definicija |
 |---|---|
 | **Lansiranje** | Pool na launchpadu pump.fun, Meteora DBC, Bags, Raydium LaunchLab, LetsBonk ali Moonit. **PumpSwap ni lansiranje**: njegovi pooli so diplomirani pump.fun tokeni, njihova ura teče od diplome. PumpSwap je prikazan samo »after graduation« (krivulja na Survival, pump.fun → PumpSwap, Graduation theater) in ni nikoli razvrščen med launchpade. |
-| **Okno zajema** | Dnevni zajem: 24 h pred zagonom zajema (okoli 18:00 UTC), ključ = dan zajema (UTC). Obnova: dan nastanka. |
+| **Okno zajema** | Dnevni zajem: 24 h pred zagonom zajema (okoli 18:00 UTC), ključ = dan zajema (UTC). Obnova in catch-up: 24-urni rezi pred zagonom; shranjeni pooli jih ne ločijo (ključ je dan nastanka, ki rez prereže ob polnoči in na en dan postavi dva reza), zato utež bere število vzorčenih strani iz velikosti vzorca (`scripts/pulse/sample.ts`). |
 | **Indeksirana lansiranja** | Število strani CoinGecko indeksa za launchpad v oknu × 20 (`/onchain/pools/megafilter`, `pool_created_hour_min/max`). Ena funkcija (`launchWindows` v `scripts/pulse/weights.ts`) za Overview, League table, SOL ETF in Degen Index. |
-| **Utež** | Vsak pool v vzorcu šteje za *indeksirana lansiranja / vzorčeni pooli* svojega launchpada v svojem oknu. Glavne številke so utežene, zato pump.fun šteje toliko, kolikor dejansko lansira (okoli 37.000 od 41.000 na dan). Število poolov (n) je vedno neuteženo. |
+| **Utež** | Od 4. 12.: vsak pool šteje za *strani okna / vzorčene strani okna* svojega launchpada (sistematično vzorčenje po straneh), krat shranjeni / merjeni pooli skupine. Dnevno okno: vzorčene strani = različne `sample_page` tistega dne; obnova in catch-up: ⌈vzorec / 20⌉ strani, največ vse (pump.fun 3, PumpSwap 2, ostali 1 pri obnovi). Prej (do 3. 12.): *indeksirana lansiranja / shranjeni pooli*; rez obnove, prerezan ob polnoči, je obema deloma dal vsa lansiranja, zato sta 2 LaunchLab tokena (od 20 na strani, ostali že shranjeni) nosila po 360 lansiranj in en sam je naredil točko pri 3 d (7,1 % strict v produkciji). Glavne številke so utežene, zato pump.fun šteje toliko, kolikor dejansko lansira (okoli 37.000 od 41.000 na dan). Število poolov (n) je vedno neuteženo. |
 | **Živ (na minuti s trgovanjem)** | V 24 h do te minute: promet ≥ V in ≥ T minut s trgovanjem; v uri do te minute promet ≥ V/24. Privzeta: V = 500 $, T = 10. Stroga: V = 5.000 $, T = 25. Kupcev v minutnih svečah ni videti. |
 | **Zadnje pravo trgovanje** | Zadnja minuta, ko velja »živ« (+60 s). Če je bila v zadnjih 6 h pred branjem, je token še živ (cenzuriran). |
 | **Ever alive** | Token je bil vsaj enkrat živ. Utežen delež. |
 | **Median lifetime** (en izraz, ena definicija) | Med tokeni, ki so bili kdaj živi: starost, pri kateri jih je polovica mrtvih, po Kaplan–Meierju (še živi štejejo kot živi do branja), uteženo. Isto na Survival, Overview (Insight), League table in Weekly. |
 | **Meja merjenja** | Ker se posli štejejo kot minute s trgovanjem, mora token imeti vsaj T minut s trgovanjem, preden šteje za živega. Smrti pred približno T minutami (10 oz. 25 min) ni mogoče videti; take tokene štejemo za »nikoli živ«. |
 | **Interval** | Wilson 95 %; pri uteženih deležih na efektivnem n (Kish: (Σw)²/Σw²). |
+| **»Best launchpad«** (pravilo 4. 12., `lib/core/best.ts`) | Launchpad je imenovan kot najboljši samo, če za deležem stoji ≥ 5 tokenov (živih v tisti uri oz. kdaj živih), je stanje znano za ≥ 20 tokenov (umrli prej ali opazovani vsaj toliko časa) in nobeno okno zajema ne nosi več kot polovice uteži živih tokenov. Razvrščeni so samo launchpadi, ki pogoj izpolnijo; če ga noben, stavek pove, da je tokenov premalo. Velja za Survival (3 d), Highlights (Launchpad of the day; eno okno), Weekly (Best launchpad; štetje k od n) in Launchpads (največ kdaj živih). |
 
 ## Plošče
 
@@ -37,10 +38,10 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 ### Survival
 | Plošča | Kaj prikazuje | Formula, n | Omejitve |
 |---|---|---|---|
-| Ever alive, Alive 1 h/24 h/7 d | Lansiranja, utežena | Ever alive 2,86 % (strict) / 10,39 % (default); KM 1 h 2,44 % / 6,78 %; 24 h 0,44 % / 1,35 %; n = 2.466 lansiranj | 7 d: premalo opazovanih (prikazano »–«) |
-| Median lifetime | KM mediana med kdaj živimi, utežena | 5,1 h (strict, 85 kdaj živih, 69 smrti) / 1,9 h (default, 352 / 312) | Stara številka (1,4 h) je bila mediana samo med umrlimi z vključenim PumpSwapom |
-| Alive 1 h → alive 24 h (naslov) | P(živ 24 h \| živ 1 h) = S(24 h) / S(1 h), uteženo | 18,1 % (strict) / 19,9 % (default); tabela za 1, 3, 6, 12 h | Množitelj (÷ P(živ 24 h)) je po definiciji 1/S(1 h): 41,0× / 14,7×; zato je samo še siv stolpec »vs launch«, ne naslov |
-| Krivulje po launchpadih | KM na launchpad (utežen po dnevih) | – | PumpSwap: ura od diplome |
+| Ever alive, Alive 1 h/24 h/7 d | Lansiranja, utežena | Ever alive 2,2 % (strict) / 8,8 % (default); KM 1 h 1,76 % / 5,46 %; 24 h 0,17 % / 1,04 %; n = 2.466 lansiranj (prej, stara utež: 2,86 / 10,39; 2,44 / 6,78; 0,44 / 1,35) | 7 d: premalo opazovanih (prikazano »–«) |
+| Median lifetime | KM mediana med kdaj živimi, utežena | 3,1 h (strict) / 1,4 h (default); prej 5,1 h / 1,9 h | Stara številka (1,4 h) je bila mediana samo med umrlimi z vključenim PumpSwapom |
+| Alive 1 h → alive 24 h (naslov) | P(živ 24 h \| živ 1 h) = S(24 h) / S(1 h), uteženo | 9,6 % (strict) / 19,1 % (default), prej 18,1 % / 19,9 %; tabela za 1, 3, 6, 12 h | Množitelj (÷ P(živ 24 h)) je po definiciji 1/S(1 h): 41,0× / 14,7×; zato je samo še siv stolpec »vs launch«, ne naslov |
+| Krivulje po launchpadih | KM na launchpad (utežen po oknih) | Raydium LaunchLab strict: ever 6,1 %, 1 h 4,5 %, 24 h 1,6 %, 3 d 1,3 % (prej 13,1 / 11,1 / 8,3 / 7,8 %). Stavek o najboljšem pri 3 d po pravilu »best launchpad«: zdaj noben (»too few tokens are still observed«) | PumpSwap: ura od diplome. Krivulja pri 1 h nikoli nad ever alive (nikoli živi štejejo kot mrtvi pri 0 h); audit.ts to preveri za vsak launchpad |
 | Kill zone | Čas smrti kdaj živih, utežen delež na koš | Koši pod mejo merjenja so šrafirani (»below floor«), delno pod mejo zbledeli | Strict: < 5 min in 5–15 min sta pod mejo |
 | Token life funnel | Na launchpad | Deleži uteženi po dnevih, n neutežen | Diploma ni stopnja |
 
@@ -62,7 +63,7 @@ dveh dnevnih zajemov (1. in 2. 12.). Številke spodaj so iz predpomnilnika (`wor
 ### Highlights
 | Plošča | Formula, n | Omejitve |
 |---|---|---|
-| Longest-living, Launchpad of the day, Fastest death | Samo lansiranja iz zadnjega dnevnega okna (n = 727) | Fastest death: meja merjenja prikazana |
+| Longest-living, Launchpad of the day, Fastest death | Samo lansiranja iz zadnjega dnevnega okna (n = 727). Launchpad of the day po pravilu »best launchpad« (≥ 5 živih pri 1 h, ≥ 20 opazovanih) | Fastest death: meja merjenja prikazana |
 | Gainers / Losers | `/coins/markets`, isti posnetek kot Overview, »as of« | – |
 | Pools | `/onchain/networks/solana/trending_pools`, `/onchain/networks/solana/pools` (h24 volume). Stavek: skupni promet top 10 in DEX, ki ima največ teh poolov | Živo |
 
@@ -97,7 +98,12 @@ samo kot ticker z velikimi črkami), pump.fun, PumpSwap, Raydium, Meteora, Jupit
 ### Weekly report
 Okno: 7 zaprtih dni UTC pred dnem zadnjega dnevnega zajema (zdaj 25. 11.–1. 12.). Vse številke, tudi SOL in
 memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, memecoini iz dnevnega zapisa pred tem
-časom). Primerjava s tednom prej samo, ko sta oba tedna vsaj 80 % iz dnevnega zajema.
+časom). Primerjava s tednom prej samo, ko sta oba tedna vsaj 80 % iz dnevnega zajema. »Best launchpad« po pravilu (štetje k od n, okno ≤ 50 % kdaj živih); sicer »too few tokens this week to name one«.
+
+## Znane omejitve
+
+- **Okna dnevnega zajema niso zaporedna** (dogovor 4. 12., popravek po hackathonu). Vsak zajem vzame zadnjih 24 h pred zagonom. Ker GitHub zagon zamakne (npr. 18:17 → 20:59), se okna na dan razmaknejo ali prekrijejo za do ~1 h (redko več): pri razmiku 24–30 h ure med 24 h in razmikom niso v vzorcu (2.→3. 12.: razmik 25,1 h, ~1,1 h lansiranj manjka), pri razmiku pod 24 h je nekaj ur vzorčenih dvakrat. Nad 30 h jih pokrije catch-up. Natančna zaporedna okna niso mogoča, ker CoinGecko filtrira po celih urah; popravek bi zahteval stolpec z dolžino okna, ključ po zagonu in normalizacijo »launches per day« na 24 h.
+- **Catch-up okna** dobijo število vzorčenih strani iz trenutne velikosti dnevnega vzorca (`sample.ts`); če se vzorec spremeni, je treba to upoštevati za stare catch-up zajeme (doslej jih ni bilo).
 
 ### Token report
 Živo po istem pravilu kot krivulje (`lib/core/survival-rules.ts`). Pasovi lastnosti: pump.fun za pump.fun token,
@@ -113,57 +119,59 @@ sta okoli 55 %, ker je bila cena pred letom skoraj na vrhu. Stavek zdaj navaja t
 napisani znova s preprostimi zankami (predpone vsot, binarno iskanje) neposredno iz tabel `pools`, `lifetime_fetch`
 in `ohlcv_minutes`, nato primerjani s tem, kar kaže stran.
 
-Izpis 3. 12. 2026 (`npx tsx scripts/pulse/audit.ts --page http://localhost:3001`; krog 2: loterija, kartice, vrstica »All launches« in Weekly, povprečja lastnosti po skupinah; krog 3–4: besedilo loterije (kartice, vse vrstice ladderja, Weekly) in lastnosti na živih straneh):
+Izpis 4. 12. 2026 (`npx tsx scripts/pulse/audit.ts --page http://localhost:3001`; krog 2: loterija, kartice, vrstica »All launches« in Weekly, povprečja lastnosti po skupinah; krog 3–4: besedilo loterije in lastnosti na živih straneh; krog 5: utež po straneh, napisana znova, ever alive in krivulja pri 1 h ter 3 d (živi, opazovani, največje okno) za vsak launchpad, pravilo »best launchpad« na Survival, Launchpads, Highlights in Weekly):
+
+1 h ≤ ever alive for every launchpad and both definitions (page and independent)
 
 | Number | Page | Independent | Difference |
 |---|---:|---:|---:|
-| strict: ever alive, new launches, weighted (%) | 2.86% | 2.86% | -0.000 |
-| strict: alive at 1 h (KM, %) | 2.44% | 2.44% | -0.000 |
-| strict: alive at 24 h (KM, %) | 0.44% | 0.44% | -0.000 |
-| strict: alive at 24 h if alive at 1 h (%, Survival headline) | 18.10% | 18.10% | -0.000 |
-| strict: (small column) vs launch (×) | 41.00× | 41.00× | 0.000 |
-| strict: median lifetime, ever alive (KM, h) | 5.14 h | 5.14 h | 0.000 |
+| strict: ever alive, new launches, weighted (%) | 2.19% | 2.19% | -0.000 |
+| strict: alive at 1 h (KM, %) | 1.76% | 1.76% | 0.000 |
+| strict: alive at 24 h (KM, %) | 0.17% | 0.17% | 0.000 |
+| strict: alive at 24 h if alive at 1 h (%, Survival headline) | 9.64% | 9.64% | 0.000 |
+| strict: (small column) vs launch (×) | 56.79× | 56.79× | -0.000 |
+| strict: median lifetime, ever alive (KM, h) | 3.08 h | 3.08 h | 0.000 |
 | strict: (info) plain median among dead only (h) | – | 1.40 h | – |
 | strict: deaths observed, new launches | 69 | 69 | 0 |
 | strict: ever alive, new launches (pools) | 85 | 85 | 0 |
 | strict: pump.fun never alive (%) | 97.13% | 97.13% | 0.000 |
 | strict: sample today, n (Overview) | 727 | 727 | 0 |
 | strict: sample today, alive 1 h (pools) | 22 | 22 | 0 |
-| strict: sample today, alive 1 h weighted (%) | 2.06% | 2.06% | 0.000 |
-| default: ever alive, new launches, weighted (%) | 10.39% | 10.39% | -0.000 |
-| default: alive at 1 h (KM, %) | 6.78% | 6.78% | 0.000 |
-| default: alive at 24 h (KM, %) | 1.35% | 1.35% | 0.000 |
-| default: alive at 24 h if alive at 1 h (%, Survival headline) | 19.91% | 19.91% | 0.000 |
-| default: (small column) vs launch (×) | 14.74× | 14.74× | -0.000 |
-| default: median lifetime, ever alive (KM, h) | 1.95 h | 1.95 h | 0.000 |
+| strict: sample today, alive 1 h weighted (%) | 2.06% | 2.06% | -0.000 |
+| default: ever alive, new launches, weighted (%) | 8.83% | 8.83% | -0.000 |
+| default: alive at 1 h (KM, %) | 5.46% | 5.46% | 0.000 |
+| default: alive at 24 h (KM, %) | 1.04% | 1.04% | 0.000 |
+| default: alive at 24 h if alive at 1 h (%, Survival headline) | 19.10% | 19.10% | -0.000 |
+| default: (small column) vs launch (×) | 18.33× | 18.33× | -0.000 |
+| default: median lifetime, ever alive (KM, h) | 1.42 h | 1.42 h | 0.000 |
 | default: (info) plain median among dead only (h) | – | 0.81 h | – |
 | default: deaths observed, new launches | 312 | 312 | 0 |
 | default: ever alive, new launches (pools) | 352 | 352 | 0 |
 | default: pump.fun never alive (%) | 90.47% | 90.47% | 0.000 |
 | default: sample today, n (Overview) | 727 | 727 | 0 |
 | default: sample today, alive 1 h (pools) | 60 | 60 | 0 |
-| default: sample today, alive 1 h weighted (%) | 6.61% | 6.61% | 0.000 |
+| default: sample today, alive 1 h weighted (%) | 6.61% | 6.61% | -0.000 |
 | launches indexed, latest daily capture (Overview) | 41,180 | 41,180 | 0 |
 | launches indexed / day, mean of daily captures (League sum) | 42,280 | 42,280 | 0 |
 | launches indexed / day, mean (SOL ETF page) | 42,280 | 42,280 | 0 |
 | lottery: with prices, new launches (pools) | 749 | 749 | 0 |
 | lottery: measured (traded in minutes 5–15) | 225 | 225 | 0 |
 | lottery 2×: tokens that got there | 11 | 11 | 0 |
-| lottery 2×: 1 in N (weighted) | 1 in 22.8 | 1 in 22.8 | 0.000 |
-| lottery 2×: best case 1 in N (CI end) | 1 in 10.6 | 1 in 10.6 | 0.000 |
+| lottery 2×: 1 in N (weighted) | 1 in 22.8 | 1 in 22.8 | -0.000 |
+| lottery 2×: best case 1 in N (CI end) | 1 in 10.6 | 1 in 10.6 | -0.000 |
 | lottery 10×: tokens that got there | 1 | 1 | 0 |
-| lottery 10×: 1 in N (weighted) | 1 in 949.0 | 1 in 949.0 | 0.000 |
-| lottery 10×: best case 1 in N (CI end) | 1 in 32.2 | 1 in 32.2 | 0.000 |
+| lottery 10×: 1 in N (weighted) | 1 in 948.5 | 1 in 948.5 | -0.000 |
+| lottery 10×: best case 1 in N (CI end) | 1 in 32.2 | 1 in 32.2 | -0.000 |
 | lottery 100×: tokens that got there | 0 | 0 | 0 |
 | lottery 100×: 1 in N (weighted) | – | – | – |
-| lottery 100×: best case 1 in N (CI end) | 1 in 34.5 | 1 in 34.5 | 0.000 |
+| lottery 100×: best case 1 in N (CI end) | 1 in 34.4 | 1 in 34.4 | -0.000 |
 | lottery 1000×: tokens that got there | 0 | 0 | 0 |
 | lottery 1000×: 1 in N (weighted) | – | – | – |
-| lottery 1000×: best case 1 in N (CI end) | 1 in 34.5 | 1 in 34.5 | 0.000 |
+| lottery 1000×: best case 1 in N (CI end) | 1 in 34.4 | 1 in 34.4 | -0.000 |
 | weekly lottery: measured | 74 | 74 | 0 |
 | weekly lottery 10×: tokens that got there | 1 | 1 | 0 |
-| lottery: effective n of the weights | 128.6 | 128.6 | 0.000 |
-| lottery: default page equals strict page (10× 1 in N) | 1 in 949.0 | 1 in 949.0 | 0.000 |
+| lottery: effective n of the weights | 128.5 | 128.5 | -0.000 |
+| lottery: default page equals strict page (10× 1 in N) | 1 in 948.5 | 1 in 948.5 | 0.000 |
 | strict: traits pump.fun, average ever alive (%) | 1.66% | 1.66% | 0.000 |
 | strict: traits pump.fun, n | 241 | 241 | 0 |
 | strict: traits pump.fun, top10 Under 30% (%) | – | – | – |
@@ -200,7 +208,7 @@ Izpis 3. 12. 2026 (`npx tsx scripts/pulse/audit.ts --page http://localhost:3001`
 | strict: traits all launches, dev Over 5% (n) | 41 | 41 | 0 |
 | strict: traits all launches, gt Under 40 (%) | 0.53% | 0.53% | 0.000 |
 | strict: traits all launches, gt Under 40 (n) | 313 | 313 | 0 |
-| strict: traits all launches, gt 40–70 (%) | 10.65% | 10.65% | 0.000 |
+| strict: traits all launches, gt 40–70 (%) | 10.68% | 10.68% | 0.000 |
 | strict: traits all launches, gt 40–70 (n) | 131 | 131 | 0 |
 | strict: traits all launches, gt 70 or higher (%) | – | – | – |
 | strict: traits all launches, gt 70 or higher (n) | 0 | 0 | 0 |
@@ -232,7 +240,7 @@ Izpis 3. 12. 2026 (`npx tsx scripts/pulse/audit.ts --page http://localhost:3001`
 | default: traits all launches, top10 30–60% (n) | 1 | 1 | 0 |
 | default: traits all launches, top10 Over 60% (%) | 8.39% | 8.39% | 0.000 |
 | default: traits all launches, top10 Over 60% (n) | 424 | 424 | 0 |
-| default: traits all launches, dev 0% (%) | 9.22% | 9.22% | 0.000 |
+| default: traits all launches, dev 0% (%) | 9.23% | 9.23% | 0.000 |
 | default: traits all launches, dev 0% (n) | 298 | 298 | 0 |
 | default: traits all launches, dev 0–5% (%) | 5.55% | 5.55% | -0.000 |
 | default: traits all launches, dev 0–5% (n) | 55 | 55 | 0 |
@@ -240,15 +248,79 @@ Izpis 3. 12. 2026 (`npx tsx scripts/pulse/audit.ts --page http://localhost:3001`
 | default: traits all launches, dev Over 5% (n) | 41 | 41 | 0 |
 | default: traits all launches, gt Under 40 (%) | 5.10% | 5.10% | 0.000 |
 | default: traits all launches, gt Under 40 (n) | 313 | 313 | 0 |
-| default: traits all launches, gt 40–70 (%) | 27.27% | 27.27% | 0.000 |
+| default: traits all launches, gt 40–70 (%) | 27.35% | 27.35% | 0.000 |
 | default: traits all launches, gt 40–70 (n) | 131 | 131 | 0 |
 | default: traits all launches, gt 70 or higher (%) | – | – | – |
 | default: traits all launches, gt 70 or higher (n) | 0 | 0 | 0 |
+| strict: bags-fm ever alive (%, League) | 0.85% | 0.85% | 0.000 |
+| strict: bags-fm alive at 1 h (%, curve) | 0.85% | 0.85% | 0.000 |
+| strict: bags-fm 3 d, tokens alive | 0 | 0 | 0 |
+| strict: bags-fm 3 d, tokens observed | 277 | 277 | 0 |
+| strict: bags-fm 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| strict: letsbonk-fun ever alive (%, League) | 4.62% | 4.62% | 0.000 |
+| strict: letsbonk-fun alive at 1 h (%, curve) | 2.91% | 2.91% | 0.000 |
+| strict: letsbonk-fun 3 d, tokens alive | 0 | 0 | 0 |
+| strict: letsbonk-fun 3 d, tokens observed | 251 | 251 | 0 |
+| strict: letsbonk-fun 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| strict: meteora-dbc ever alive (%, League) | 6.64% | 6.64% | 0.000 |
+| strict: meteora-dbc alive at 1 h (%, curve) | 3.56% | 3.56% | -0.000 |
+| strict: meteora-dbc 3 d, tokens alive | 0 | 0 | 0 |
+| strict: meteora-dbc 3 d, tokens observed | 338 | 338 | 0 |
+| strict: meteora-dbc 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| strict: moonit ever alive (%, League) | 0.00% | 0.00% | 0.000 |
+| strict: moonit alive at 1 h (%, curve) | 0.00% | 0.00% | 0.000 |
+| strict: moonit 3 d, tokens alive | 0 | 0 | 0 |
+| strict: moonit 3 d, tokens observed | 69 | 69 | 0 |
+| strict: moonit 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| strict: pump-fun ever alive (%, League) | 1.94% | 1.94% | 0.000 |
+| strict: pump-fun alive at 1 h (%, curve) | 1.65% | 1.65% | 0.000 |
+| strict: pump-fun 3 d, tokens alive | 0 | 0 | 0 |
+| strict: pump-fun 3 d, tokens observed | 1,215 | 1,215 | 0 |
+| strict: pump-fun 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| strict: pumpswap ever alive (%, League) | 35.07% | 35.07% | 0.000 |
+| strict: pumpswap alive at 1 h (%, curve) | 22.42% | 22.42% | 0.000 |
+| strict: raydium-launchlab ever alive (%, League) | 6.06% | 6.06% | 0.000 |
+| strict: raydium-launchlab alive at 1 h (%, curve) | 4.48% | 4.48% | 0.000 |
+| strict: raydium-launchlab 3 d, tokens alive | 1 | 1 | 0 |
+| strict: raydium-launchlab 3 d, tokens observed | 301 | 301 | 0 |
+| strict: raydium-launchlab 3 d, largest window's weight (%) | 100.00% | 100.00% | 0.000 |
+| default: bags-fm ever alive (%, League) | 37.20% | 37.20% | 0.000 |
+| default: bags-fm alive at 1 h (%, curve) | 2.10% | 2.10% | 0.000 |
+| default: bags-fm 3 d, tokens alive | 0 | 0 | 0 |
+| default: bags-fm 3 d, tokens observed | 273 | 273 | 0 |
+| default: bags-fm 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| default: letsbonk-fun ever alive (%, League) | 9.40% | 9.40% | 0.000 |
+| default: letsbonk-fun alive at 1 h (%, curve) | 7.31% | 7.31% | 0.000 |
+| default: letsbonk-fun 3 d, tokens alive | 0 | 0 | 0 |
+| default: letsbonk-fun 3 d, tokens observed | 247 | 247 | 0 |
+| default: letsbonk-fun 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| default: meteora-dbc ever alive (%, League) | 38.98% | 38.98% | 0.000 |
+| default: meteora-dbc alive at 1 h (%, curve) | 14.02% | 14.02% | 0.000 |
+| default: meteora-dbc 3 d, tokens alive | 0 | 0 | 0 |
+| default: meteora-dbc 3 d, tokens observed | 334 | 334 | 0 |
+| default: meteora-dbc 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| default: moonit ever alive (%, League) | 0.00% | 0.00% | 0.000 |
+| default: moonit alive at 1 h (%, curve) | 0.00% | 0.00% | 0.000 |
+| default: moonit 3 d, tokens alive | 0 | 0 | 0 |
+| default: moonit 3 d, tokens observed | 69 | 69 | 0 |
+| default: moonit 3 d, largest window's weight (%) | 0.00% | 0.00% | 0.000 |
+| default: pump-fun ever alive (%, League) | 7.36% | 7.36% | 0.000 |
+| default: pump-fun alive at 1 h (%, curve) | 5.05% | 5.05% | 0.000 |
+| default: pump-fun 3 d, tokens alive | 1 | 1 | 0 |
+| default: pump-fun 3 d, tokens observed | 1,203 | 1,203 | 0 |
+| default: pump-fun 3 d, largest window's weight (%) | 100.00% | 100.00% | 0.000 |
+| default: pumpswap ever alive (%, League) | 56.89% | 56.89% | 0.000 |
+| default: pumpswap alive at 1 h (%, curve) | 25.90% | 25.90% | 0.000 |
+| default: raydium-launchlab ever alive (%, League) | 11.96% | 11.96% | 0.000 |
+| default: raydium-launchlab alive at 1 h (%, curve) | 7.93% | 7.93% | 0.000 |
+| default: raydium-launchlab 3 d, tokens alive | 2 | 2 | 0 |
+| default: raydium-launchlab 3 d, tokens observed | 301 | 301 | 0 |
+| default: raydium-launchlab 3 d, largest window's weight (%) | 83.72% | 83.72% | 0.000 |
 
 all compared numbers match (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)
 
 ```
-Lottery wording (fewer than 5 tokens: no "1 in N"):
+Wording on the pages (lottery: fewer than 5 tokens, no "1 in N"; best launchpad: named only under the rule):
   /odds 2×: point estimate: expect "1 in 23" → on the page
   /odds 10×: 1 token(s), no point estimate: expect "1 token of 225 measured" + "at best about 1 in 32" → on the page
   /odds 100×: none: expect "none of 225" + "at best 1 in 34" → on the page
@@ -285,6 +357,10 @@ Lottery wording (fewer than 5 tokens: no "1 in N"):
   /odds traits all launches top10: one band, one sentence: expect "At launch almost every new token has its top 10 holders above 60%, so this trait cannot separate survivors (n=424)" → on the page
   /odds traits all launches dev: compared by band: expect  → on the page
   /odds traits all launches gt: compared by band: expect  → on the page
+  /survival best at 3 d: too few to name: expect "after 3 days too few tokens are still observed to name a best launchpad" → on the page
+  /launchpads most ever alive: meteora-dbc: expect "6.6%, 27 of 340; ranked" → on the page
+  /highlights launchpad of the day: meteora-dbc: expect "(9 of 100, 95% CI" → on the page
+  /weekly best launchpad of the week: meteora-dbc: expect "% ever alive (17 of 260)." → on the page
   the pages say exactly this
 ```
 

@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { callCount, cg } from "../cg.ts";
 import { BudgetExhausted, DAILY_LIMIT, meter, usedToday } from "./budget.ts";
 import { finishRun, openDb, startRun, utcDay } from "./db.ts";
+import { BACKFILL_SAMPLE, DAILY_SAMPLE } from "./sample.ts";
 
 /**
  * Solana Pulse: capture a cohort of new Solana pools per launchpad, as a sample, with their token's properties.
@@ -16,24 +17,7 @@ import { finishRun, openDb, startRun, utcDay } from "./db.ts";
  * time span and checked at the end of the list.
  */
 
-/**
- * Daily sample per launchpad (raised 2 December 2026 for the hackathon key, about 1,950 pools a day). Measured cost
- * per sampled pool at steady state: capture 1.10 + minute candles 1.18 + 22 days of snapshots 0.87 ≈ 3.2 calls a day,
- * so about 6,300 calls a day against the jobs' limit of 8,000 (limitFromQuota keeps 2,500 a day for the app).
- * Priority to pump.fun and PumpSwap; the small launchpads are taken whole (they have fewer pools than the cap).
- */
-const DAILY_SAMPLE: Record<string, number> = {
-  "pump-fun": 900,
-  pumpswap: 550,
-  "meteora-dbc": 150,
-  "raydium-launchlab": 150,
-  "bags-fm": 150,
-  "letsbonk-fun": 100,
-  heaven: 100,
-  moonit: 100,
-  "boop-fun": 100,
-};
-const BACKFILL_SAMPLE: Record<string, number> = { "pump-fun": 50, pumpswap: 30, "letsbonk-fun": 10, "raydium-launchlab": 10, "meteora-dbc": 10, "bags-fm": 10, heaven: 10, moonit: 10, "boop-fun": 10 };
+/* Sample sizes per launchpad (daily, catch-up, backfill): sample.ts, which weights.ts reads too. */
 
 const args = process.argv.slice(2);
 const backfill = args.includes("--backfill");

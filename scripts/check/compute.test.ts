@@ -86,11 +86,22 @@ await test("weights: equal weights give the plain Kaplan–Meier, median and sha
   const share = weightedShare([true, false, false, true].map((x) => ({ x, w: 2 })));
   assert.equal(share.pct, 50); assert.equal(share.nEff, 4); assert.ok(Math.abs(share.low - wilson(2, 4).low) < 1e-9);
 });
-await test("weights: a pool counts launches / sampled of its launchpad and capture window; PumpSwap is no launch", () => {
-  const p = (address: string, launchpad: string, pages: number, day = "2026-12-02") => ({ address, launchpad, capture_kind: "daily", cohort_day: "2026-12-01", captured_at: `${day}T18:00:00Z`, sample_pages_total: pages });
-  const pools = [p("a", "pump-fun", 100), p("b", "pump-fun", 100), p("c", "bags-fm", 2), p("d", "pumpswap", 10), p("e", "pump-fun", 50, "2026-12-03")];
+await test("weights: a pool counts pages indexed / pages sampled of its launchpad and capture window; PumpSwap is no launch", () => {
+  const p = (address: string, launchpad: string, pages: number, day = "2026-12-02", page = 1, kind = "daily", cohort = "2026-12-01") => ({ address, launchpad, capture_kind: kind, cohort_day: cohort, captured_at: `${day}T18:00:00Z`, sample_pages_total: pages, sample_page: page });
+  const pools = [p("a", "pump-fun", 100), p("b", "pump-fun", 100, "2026-12-02", 51), p("c", "bags-fm", 2), p("d", "pumpswap", 10), p("e", "pump-fun", 50, "2026-12-03")];
   const w = launchWeights(pools);
-  assert.equal(w.get("a"), 1000); assert.equal(w.get("c"), 40); assert.equal(w.get("e"), 1000);
+  /* 100 pages, 2 sampled: each pool stands for 50; Bags 2 pages, 1 sampled: 2 */
+  assert.equal(w.get("a"), 50); assert.equal(w.get("b"), 50); assert.equal(w.get("c"), 2); assert.equal(w.get("e"), 50);
+  /* a backfill window cut at midnight: the 2 pools of the second day weigh the same as the 18 of the first (36 pages, 1 sampled) */
+  const cut = [...Array.from({ length: 18 }, (_, i) => p(`x${i}`, "raydium-launchlab", 36, "2026-12-01", 7, "backfill", "2026-11-27")), p("y1", "raydium-launchlab", 36, "2026-12-01", 7, "backfill", "2026-11-28"), p("y2", "raydium-launchlab", 36, "2026-12-01", 7, "backfill", "2026-11-28")];
+  const wc = launchWeights(cut);
+  assert.equal(wc.get("x0"), 36); assert.equal(wc.get("y1"), 36);
+  /* two backfill windows on one creation day (7 and 31 pages, 1 sampled each) keep their own weights */
+  const two = launchWeights([p("s1", "raydium-launchlab", 7, "2026-12-01", 1, "backfill", "2026-11-24"), p("s2", "raydium-launchlab", 31, "2026-12-01", 31, "backfill", "2026-11-24")]);
+  assert.equal(two.get("s1"), 7); assert.equal(two.get("s2"), 31);
+  /* a pool without candles yet: the measured pools of its group stand in for it */
+  const wm = launchWeights([p("m1", "pump-fun", 100), p("m2", "pump-fun", 100)], (address) => address === "m1");
+  assert.equal(wm.get("m1"), 200); assert.equal(wm.has("m2"), false);
   const windows = launchWindows(pools);
   assert.deepEqual(windows.map((x) => [x.key, x.launches, x.sampled]), [["daily|2026-12-02", 2040, 3], ["daily|2026-12-03", 1000, 1]]);
 });

@@ -8,8 +8,10 @@ import { openDb } from "./db.ts";
  *   alive at a traded minute   in the 24 h up to it: volume >= V and traded minutes >= T, and in the hour up to it
  *                              volume >= V/24
  *   last real trade            the last such minute (+ 60 s); still alive (censored) if within 6 h of the last read
- *   weight                     launches indexed (pages × 20) / sampled pools, per launchpad and capture window
- *                              (daily: UTC day of capture; backfill: creation day); PumpSwap left out of launches
+ *   weight                     pages of the window / pages sampled from it (daily: distinct pages of the UTC day of
+ *                              capture; backfill and catch-up: ceil(sample / 20), at most all pages, of the pool's own
+ *                              window), × stored / measured pools of the group (daily: day of capture; backfill: creation
+ *                              day); PumpSwap left out of launches (4 December 2026)
  *
  * Then it compares with what the pages show (workspace_cache) and prints: page | independent | difference. It also
  * prints 15 sampled tokens (5 never alive, 5 dead, 5 alive, strict) with GeckoTerminal links to check by hand.
@@ -20,8 +22,8 @@ const RULES = { default: { v: 500, t: 10 }, strict: { v: 5_000, t: 25 } } as con
 type Def = keyof typeof RULES;
 
 const db = await openDb();
-const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; migrated_pool: string | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
-  `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_kind, p.cohort_day, p.sample_pages_total, p.migrated_pool,
+const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
+  `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_kind, p.cohort_day, p.sample_pages_total, p.sample_page, p.migrated_pool,
           p.info_status, p.gt_score, p.top10_pct, p.dev_holding_pct, p.has_developer,
           f.observed_at, f.pools AS fetched_pools
      FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address`
@@ -65,14 +67,29 @@ function life(address: string, created: number, observed: number, def: Def): Lif
 /* ---------- weights ---------- */
 const measured = pools.filter((p) => p.observed_at);
 const windowOf = (p: (typeof pools)[number]) => (p.capture_kind === "daily" ? `daily|${p.captured_at.slice(0, 10)}` : `${p.capture_kind}|${p.cohort_day}`);
-const groups = new Map<string, { n: number; pages: number }>();
-for (const p of measured) {
-  const g = groups.get(windowOf(p) + "|" + p.launchpad) ?? { n: 0, pages: 0 };
-  g.n += 1;
+/* every stored pool counts for the pages sampled; measured pools stand in for the not yet measured ones */
+const groups = new Map<string, { stored: number; measured: number; pages: number; sampled: Set<number> }>();
+for (const p of pools) {
+  const key = windowOf(p) + "|" + p.launchpad;
+  const g = groups.get(key) ?? { stored: 0, measured: 0, pages: 0, sampled: new Set<number>() };
+  g.stored += 1;
+  if (p.observed_at) g.measured += 1;
   g.pages = Math.max(g.pages, p.sample_pages_total ?? 0);
-  groups.set(windowOf(p) + "|" + p.launchpad, g);
+  if (p.sample_page !== null) g.sampled.add(Number(p.sample_page));
+  groups.set(key, g);
 }
-const weight = (p: (typeof pools)[number]) => { const g = groups.get(windowOf(p) + "|" + p.launchpad)!; return Math.max(g.pages * 20, g.n) / g.n; };
+/* pools sampled per window, written again from capture.ts: backfill (1 December 2026) and daily/catch-up */
+const SAMPLE_BACKFILL: Record<string, number> = { "pump-fun": 50, pumpswap: 30 };
+const SAMPLE_DAILY: Record<string, number> = { "pump-fun": 900, pumpswap: 550, "meteora-dbc": 150, "raydium-launchlab": 150, "bags-fm": 150 };
+const weight = (p: (typeof pools)[number]) => {
+  const g = groups.get(windowOf(p) + "|" + p.launchpad)!;
+  const own = p.sample_pages_total ?? 0;
+  /* a daily window: its distinct pages; a backfill or catch-up window: ceil(sample / 20) pages, at most all of them */
+  const wanted = p.capture_kind === "backfill" ? SAMPLE_BACKFILL[p.launchpad] ?? 10 : SAMPLE_DAILY[p.launchpad] ?? 100;
+  const sampled = p.capture_kind === "daily" ? g.sampled.size : Math.min(own, Math.ceil(wanted / 20));
+  const each = sampled ? Math.max(1, (p.capture_kind === "daily" ? g.pages : own) / sampled) : Math.max(g.pages * 20, g.stored) / g.stored;
+  return (each * g.stored) / g.measured;
+};
 
 /* ---------- Kaplan–Meier, weighted, written again ---------- */
 function km(items: Array<{ l: Life; w: number }>, at: number) {
@@ -146,7 +163,7 @@ for (const def of ["strict", "default"] as Def[]) {
   for (const [key, g] of groups) {
     const [kind, day, lp] = key.split("|");
     if (lp === "pumpswap") continue;
-    sums.set(`${kind}|${day}`, (sums.get(`${kind}|${day}`) ?? 0) + Math.max(g.pages * 20, g.n));
+    sums.set(`${kind}|${day}`, (sums.get(`${kind}|${day}`) ?? 0) + Math.max(g.pages * 20, g.measured));
   }
   const daily = [...sums.entries()].filter(([k]) => k.startsWith("daily|")).sort();
   const latest = daily.at(-1);
@@ -320,6 +337,81 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   }
 }
 
+/* ---------- best launchpad, written again (rule of 4 December 2026) ----------
+ * A launchpad is named "best" only with >= 5 tokens behind the share, >= 20 tokens whose state at that hour is known
+ * (died earlier, or observed at least that long), and no capture window carrying more than half of the alive tokens'
+ * weight; only launchpads that pass are ranked. Also: no launchpad's curve at 1 h may lie above its ever-alive share. */
+const RULE = { alive: 5, known: 20, window: 0.5 };
+const passes = (b: { alive: number; known: number; top: number | null }) => b.alive >= RULE.alive && b.known >= RULE.known && (b.top === null || b.top <= RULE.window);
+const backed = (items: Array<{ alive: boolean; known: boolean; w: number; window: string }>, oneWindow = false) => {
+  const a = items.filter((i) => i.alive && i.known);
+  const sum = a.reduce((s, i) => s + i.w, 0);
+  const by = new Map<string, number>();
+  for (const i of a) by.set(i.window, (by.get(i.window) ?? 0) + i.w);
+  return { alive: a.length, known: items.filter((i) => i.known).length, top: oneWindow ? null : sum ? Math.max(...by.values()) / sum : 0 };
+};
+const aliveAt = (l: Life, t: number) => l.ever && (l.hours > t || (l.alive && l.hours >= t));
+const knownAt = (l: Life, t: number) => !l.alive || l.hours >= t;
+const above: string[] = [];
+for (const def of ["strict", "default"] as Def[]) {
+  const s = cache.get(`survival:${def}`);
+  const lg = cache.get(`league:${def}`);
+  const d3: Array<{ lp: string; s72: number; b: ReturnType<typeof backed> }> = [];
+  const ever: Array<{ lp: string; pct: number; n: number; b: ReturnType<typeof backed> }> = [];
+  for (const lp of [...new Set(measured.map((p) => p.launchpad))].sort()) {
+    const items = measured.filter((p) => p.launchpad === lp).map((p) => ({ p, w: weight(p), l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
+    const curve = s?.curves.find((c: { launchpad: string }) => c.launchpad === lp);
+    const pt = (h: number) => curve?.points.find((x: { hours: number }) => x.hours === h);
+    const sw = items.reduce((a, x) => a + x.w, 0);
+    const everPct = (items.filter((x) => x.l.ever).reduce((a, x) => a + x.w, 0) / sw) * 100;
+    const s1 = km(items, 1) * 100;
+    add(`${def}: ${lp} ever alive (%, League)`, lg?.rows.find((r: { launchpad: string }) => r.launchpad === lp)?.everAlivePct, everPct, "%");
+    add(`${def}: ${lp} alive at 1 h (%, curve)`, pt(1) ? pt(1).survival * 100 : null, s1, "%");
+    if (s1 > everPct + 1e-9) above.push(`${def} ${lp} independent: 1 h ${s1.toFixed(2)}% > ever ${everPct.toFixed(2)}%`);
+    if (curve && pt(1) && pt(1).survival * 100 > curve.everAlivePct + 1e-9) above.push(`${def} ${lp} page: 1 h ${(pt(1).survival * 100).toFixed(2)}% > ever ${curve.everAlivePct.toFixed(2)}%`);
+    if (lp === "pumpswap") continue;
+    const b72 = backed(items.map((x) => ({ alive: aliveAt(x.l, 72), known: knownAt(x.l, 72), w: x.w, window: windowOf(x.p) })));
+    add(`${def}: ${lp} 3 d, tokens alive`, pt(72)?.backing?.alive, b72.alive, "");
+    add(`${def}: ${lp} 3 d, tokens observed`, pt(72)?.backing?.known, b72.known, "");
+    add(`${def}: ${lp} 3 d, largest window's weight (%)`, pt(72)?.backing ? pt(72).backing.topWindowShare * 100 : null, b72.top! * 100, "%");
+    d3.push({ lp, s72: km(items, 72), b: b72 });
+    ever.push({ lp, pct: everPct, n: items.length, b: backed(items.map((x) => ({ alive: x.l.ever, known: true, w: x.w, window: windowOf(x.p) }))) });
+  }
+  if (def !== "strict") continue;
+  /* the sentences the strict pages must say */
+  const n3 = d3.filter((x) => passes(x.b)).sort((a, b) => b.s72 - a.s72);
+  if (n3.length) expect.push({ path: "/survival", what: `best at 3 d: ${n3[0].lp}`, must: ["after 3 days the best launchpad", `${n3[0].b.alive} tokens alive of ${n3[0].b.known} observed)`], mustNot: [] });
+  else if (d3.every((x) => x.s72 === 0)) expect.push({ path: "/survival", what: "best at 3 d: none alive", must: ["after 3 days no sampled token is alive"], mustNot: ["after 3 days the best launchpad"] });
+  else expect.push({ path: "/survival", what: "best at 3 d: too few to name", must: ["after 3 days too few tokens are still observed to name a best launchpad"], mustNot: ["after 3 days the best launchpad"] });
+  const ne = ever.filter((x) => passes(x.b)).sort((a, b) => b.pct - a.pct);
+  if (ne.length) expect.push({ path: "/launchpads", what: `most ever alive: ${ne[0].lp}`, must: [`${ne[0].pct.toFixed(1)}%, ${ne[0].b.alive} of ${big(ne[0].n)}; ranked`], mustNot: [] });
+  else expect.push({ path: "/launchpads", what: "most ever alive: too few to name", must: ["too few tokens to name the launchpad"], mustNot: ["has the most new tokens"] });
+  /* Highlights: latest daily sample, new launches observed >= 1 h, alive past 1 h; one window by design */
+  const latest = [...new Set(measured.filter((p) => p.capture_kind === "daily" && p.launchpad !== "pumpswap").map((p) => p.captured_at.slice(0, 10)))].sort().at(-1);
+  const cohort = measured.filter((p) => p.launchpad !== "pumpswap" && p.capture_kind === "daily" && p.captured_at.slice(0, 10) === latest && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 3_600_000);
+  const hl = [...new Set(cohort.map((p) => p.launchpad))].map((lp) => {
+    const g = cohort.filter((p) => p.launchpad === lp);
+    const k = g.filter((p) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).hours > 1).length;
+    return { lp, k, n: g.length };
+  }).filter((x) => passes({ alive: x.k, known: x.n, top: null })).sort((a, b) => b.k / b.n - a.k / a.n);
+  if (hl.length) expect.push({ path: "/highlights", what: `launchpad of the day: ${hl[0].lp}`, must: [`(${hl[0].k} of ${hl[0].n}, 95% CI`], mustNot: [] });
+  else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in the latest daily sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
+  /* Weekly: the report's week (dates from the page data), plain counts k of n, each token weighing 1 */
+  const wk = cache.get("weekly:strict")?.current;
+  if (wk) {
+    const from = Date.parse(wk.from), to = Date.parse(wk.to);
+    const g = measured.filter((p) => p.launchpad !== "pumpswap" && Date.parse(p.created_at) >= from && Date.parse(p.created_at) < to);
+    const wb = [...new Set(g.map((p) => p.launchpad))].map((lp) => {
+      const x = g.filter((p) => p.launchpad === lp).map((p) => ({ p, ever: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever }));
+      return { lp, k: x.filter((y) => y.ever).length, n: x.length, b: backed(x.map((y) => ({ alive: y.ever, known: true, w: 1, window: windowOf(y.p) }))) };
+    }).filter((x) => passes(x.b)).sort((a, b) => b.k / b.n - a.k / a.n);
+    if (wb.length) expect.push({ path: "/weekly", what: `best launchpad of the week: ${wb[0].lp}`, must: [`% ever alive (${wb[0].k} of ${wb[0].n}).`], mustNot: [] });
+    else if (g.length) expect.push({ path: "/weekly", what: "best launchpad of the week: too few to name", must: ["Best launchpad: too few tokens this week to name one"], mustNot: [] });
+  }
+}
+console.log(above.length ? `\n1 h above ever alive: ${above.join("; ")}\n` : "\n1 h ≤ ever alive for every launchpad and both definitions (page and independent)\n");
+if (above.length) process.exitCode = 1;
+
 const fmt = (v: number | null, unit: string) => (v === null || !Number.isFinite(v) ? "–" : unit === "%" ? `${v.toFixed(2)}%` : unit === "×" ? `${v.toFixed(2)}×` : unit === "h" ? `${v.toFixed(2)} h` : unit === "1in" ? `1 in ${v.toFixed(1)}` : unit === "n" ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 console.log("| Number | Page | Independent | Difference |\n|---|---:|---:|---:|");
 let bad = 0;
@@ -338,7 +430,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
 {
   const argv = process.argv.slice(2);
   const base = argv.includes("--page") ? argv[argv.indexOf("--page") + 1] : null;
-  console.log(`\nLottery wording (fewer than ${MIN_POINT} tokens: no "1 in N"):`);
+  console.log(`\nWording on the pages (lottery: fewer than ${MIN_POINT} tokens, no "1 in N"; best launchpad: named only under the rule):`);
   const html = new Map<string, string>();
   let wrong = 0;
   for (const e of expect) {

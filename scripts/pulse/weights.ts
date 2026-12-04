@@ -1,9 +1,10 @@
 import type { Lifetime } from "./lifetimes.ts";
+import { pagesWanted } from "./sample.ts";
 
 /**
  * Launch weighting (3 December 2026). The sample takes a fixed number of pages per launchpad and day, so a sampled
  * Bags token stands for a handful of launches and a sampled pump.fun token for dozens. Numbers about "new tokens" are
- * therefore weighted: each pool counts launches / sampled pools of its launchpad in its capture window. PumpSwap pools
+ * therefore weighted: each pool counts pages indexed / pages sampled of its launchpad in its capture window. PumpSwap pools
  * are graduated pump.fun tokens, not launches: they are left out of every launch number and shown only "after
  * graduation".
  *
@@ -14,7 +15,7 @@ import type { Lifetime } from "./lifetimes.ts";
 export const GRADUATED = "pumpswap";
 export const isLaunch = (launchpad: string) => launchpad !== GRADUATED;
 
-type WindowPool = { address: string; launchpad: string; capture_kind: string; cohort_day: string; captured_at: string; sample_pages_total: number | null };
+type WindowPool = { address: string; launchpad: string; capture_kind: string; cohort_day: string; captured_at: string; sample_pages_total: number | null; sample_page?: number | null };
 
 export const windowKey = (p: WindowPool) => (p.capture_kind === "daily" ? `daily|${p.captured_at.slice(0, 10)}` : `${p.capture_kind}|${p.cohort_day}`);
 
@@ -46,20 +47,42 @@ export function launchWindows(pools: WindowPool[]): LaunchWindow[] {
   return [...map.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.kind < b.kind ? -1 : 1));
 }
 
-/** Weight of each pool: launches / sampled of its launchpad in its window. PumpSwap pools are weighted the same way
- * among themselves (graduations indexed / sampled), so a PumpSwap-only number is still per graduation. */
-export function launchWeights(pools: WindowPool[]): Map<string, number> {
-  const groups = new Map<string, { n: number; total: number }>();
+/**
+ * Weight of each pool (4 December 2026): the pages of its launchpad's window ÷ the pages sampled from them, i.e. the
+ * launches one sampled pool stands for under systematic page sampling, times stored ÷ measured pools of the group
+ * (pools without minute candles yet are left out, the others stand in for them). PumpSwap pools are weighted the
+ * same way among themselves, so a PumpSwap-only number is still per graduation.
+ *
+ * Pages sampled: a daily window is one per UTC day, so its distinct page numbers count them. A backfill or catch-up
+ * run holds several windows that the stored pools cannot tell apart (they are keyed by creation day, which cuts a
+ * window at midnight and puts two windows on one day), so the pages come from the sample size (sample.ts) and the
+ * window's own page total, which every pool carries.
+ *
+ * Until 4 December the weight was launches ÷ pools stored in the group. A backfill window cut in two at midnight then
+ * gave each part the whole window's launches, and a part with 1 or 2 pools (the rest of the page already stored from an
+ * earlier window) weighed hundreds of launches each: one LaunchLab token alone made the 3-day point.
+ *
+ * `pools` are all stored pools (sampled pages are counted from them); `measured` says which have candles (default all).
+ */
+export function launchWeights(pools: WindowPool[], measured: (address: string) => boolean = () => true): Map<string, number> {
+  const groups = new Map<string, { stored: number; measured: number; total: number; pages: Set<number> }>();
   for (const p of pools) {
     const g = `${windowKey(p)}|${p.launchpad}`;
-    const x = groups.get(g) ?? { n: 0, total: 0 };
-    x.n += 1;
-    x.total = Math.max(x.total, (p.sample_pages_total ?? 0) * 20);
+    const x = groups.get(g) ?? { stored: 0, measured: 0, total: 0, pages: new Set<number>() };
+    x.stored += 1;
+    if (measured(p.address)) x.measured += 1;
+    x.total = Math.max(x.total, p.sample_pages_total ?? 0);
+    if (p.sample_page != null) x.pages.add(Number(p.sample_page));
     groups.set(g, x);
   }
-  return new Map(pools.map((p) => {
+  return new Map(pools.filter((p) => measured(p.address)).map((p) => {
     const x = groups.get(`${windowKey(p)}|${p.launchpad}`)!;
-    return [p.address, Math.max(x.total, x.n) / x.n];
+    const total = p.sample_pages_total ?? 0;
+    /* daily: distinct pages of the day; backfill and catch-up: the sample's pages of this pool's own window */
+    const sampled = p.capture_kind === "daily" ? x.pages.size : pagesWanted(p.capture_kind, p.launchpad, total);
+    /* without page numbers (none so far): launches ÷ stored pools, as before */
+    const perPool = sampled ? Math.max(1, (p.capture_kind === "daily" ? x.total : total) / sampled) : Math.max(x.total * 20, x.stored) / x.stored;
+    return [p.address, perPool * (x.stored / x.measured)];
   }));
 }
 

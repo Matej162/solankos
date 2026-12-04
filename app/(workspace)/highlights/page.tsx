@@ -7,6 +7,7 @@ import { cached } from "@/lib/server/db";
 import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
 import { asOf, defFrom, memeMovers } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
+import { BEST_RULE_TEXT } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Highlights" };
 export const revalidate = 300;
@@ -76,8 +77,8 @@ export default async function HighlightsPage() {
               <span className="kicker">Launchpad of the day</span>
               {h.launchpadOfDay ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700 }}>{launchpadName(h.launchpadOfDay.launchpad)} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
-                <span className="section-note">Best 1 h survival in the latest daily sample ({h.launchpadOfDay.k} of {h.launchpadOfDay.n}, 95% CI {h.launchpadOfDay.low.toFixed(0)}–{h.launchpadOfDay.high.toFixed(0)}%); launchpads with at least 20 sampled tokens.</span>
-              </>) : <span className="section-note">Not enough tokens in the latest sample.</span>}
+                <span className="section-note">{`Best 1 h survival in the latest daily sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%); ranked: launchpads with ${BEST_RULE_TEXT}.`}</span>
+              </>) : <span className="section-note">{`Too few tokens in the latest daily sample to name a launchpad (${BEST_RULE_TEXT}).`}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day</span>

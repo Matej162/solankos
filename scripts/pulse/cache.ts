@@ -1,3 +1,4 @@
+import { backing, canName } from "../../lib/core/best.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
@@ -112,7 +113,9 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
     const g = cohort.filter((p) => p.launchpad === launchpad);
     const k = g.filter((p) => life.get(p.address)!.hours > 1).length;
     return { launchpad, n: g.length, k, ...wilson(k, g.length) };
-  }).filter((x) => x.n >= 20).sort((a, b) => b.pct - a.pct);
+  }).sort((a, b) => b.pct - a.pct);
+  /* named only under the best-launchpad rule (lib/core/best.ts); the latest daily sample is one window by design */
+  const named = byLp.filter((x) => canName({ alive: x.k, known: x.n, topWindowShare: null }));
   const deaths = cohort.filter((p) => life.get(p.address)!.everAlive && !life.get(p.address)!.censored).sort((a, b) => life.get(a.address)!.hours - life.get(b.address)!.hours);
   /* Measurement floor (3 December 2026): trades are counted as traded minutes, so a token needs minTrades traded
    * minutes before it can count as alive, and no death before about minTrades minutes after launch is visible (faster
@@ -123,7 +126,7 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
     floorMinutes, deathsAtFloor,
     cohortSize: cohort.length, windowEnd: latest?.window.capturedFrom ?? null,
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
-    launchpadOfDay: byLp[0] ?? null, launchpadRanking: byLp,
+    launchpadOfDay: named[0] ?? null, launchpadRanking: byLp,
     fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,
   };
 }
@@ -159,8 +162,12 @@ function week(pools: Pool[], definition: Definition, from: number, to: number) {
   const byLp = [...new Set(g.map((p) => p.launchpad))].map((launchpad) => {
     const x = g.filter((p) => p.launchpad === launchpad);
     const k = x.filter((p) => lives.get(p.address)!.everAlive).length;
-    return { launchpad, n: x.length, k, ...wilson(k, x.length) };
-  }).filter((x) => x.n >= 30).sort((a, b) => b.pct - a.pct);
+    /* the share is a plain count (k of n), so each token weighs 1 in the window check too */
+    const b = backing(x.map((p) => ({ alive: lives.get(p.address)!.everAlive, known: true, w: 1, window: p.window_key })));
+    return { launchpad, n: x.length, k, ...wilson(k, x.length), backing: b };
+  }).sort((a, b) => b.pct - a.pct);
+  /* named only under the best-launchpad rule (lib/core/best.ts) */
+  const named = byLp.filter((x) => canName(x.backing));
   const lot = lottery(g, LAUNCH_PADS);
   return {
     from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
@@ -169,7 +176,7 @@ function week(pools: Pool[], definition: Definition, from: number, to: number) {
     alive1h: { k: alive1h.k, n: alive1h.n, pct: alive1h.pct, low: alive1h.low, high: alive1h.high },
     /* median lifetime among ever alive (weighted Kaplan–Meier), as on Survival */
     medianLifeHours: curve.medianAliveHours, deaths: kz.deathsObserved,
-    bestLaunchpad: byLp[0] ?? null, launchpads: byLp,
+    bestLaunchpad: named[0] ?? null, launchpads: byLp,
     lottery: { measured: lot.measured, reached: lot.reached },
   };
 }

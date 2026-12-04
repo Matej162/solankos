@@ -7,12 +7,13 @@ import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { survival } from "@/lib/server/survival";
 import { launchpadName } from "@/lib/launchpads";
+import { BEST_RULE_TEXT, canName, type Backing } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Launchpads" };
 export const revalidate = 600;
 
 type LeagueData = {
-  rows: Array<{ launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null; alive24h: { survival: number; atRisk: number }; graduated: { k: number; n: number } | null }>;
+  rows: Array<{ launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; everBacking?: Backing; medianAliveHours: number | null; alive24h: { survival: number; atRisk: number }; graduated: { k: number; n: number } | null }>;
   dots: Array<{ launchpad: string; reserve: number }>;
   pump: { pGraduate: { pct: number; low: number; high: number; graduated: number; eligible: number }; afterGraduation: Array<{ hours: number; survival: number; atRisk: number }>; perLaunchAfterGraduation: Array<{ hours: number; survival: number }> };
 };
@@ -28,7 +29,9 @@ export default async function LaunchpadsPage() {
   /* PumpSwap (graduated pump.fun tokens, clock from graduation) is listed last and never ranked against launchpads */
   const rows = [...l.rows].sort((a, b) => (a.launchpad === "pumpswap" ? 1 : b.launchpad === "pumpswap" ? -1 : b.sampled - a.sampled));
   const launchRows = rows.filter((r) => r.launchpad !== "pumpswap");
-  const best = launchRows.filter((r) => r.sampled >= 50).reduce((a, b) => (b.everAlivePct > a.everAlivePct ? b : a));
+  /* named only under the best-launchpad rule (lib/core/best.ts) */
+  const named = launchRows.filter((r) => canName(r.everBacking));
+  const best = named.length ? named.reduce((a, b) => (b.everAlivePct > a.everAlivePct ? b : a)) : null;
   const none = launchRows.filter((r) => r.everAlivePct === 0);
   const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
@@ -46,7 +49,9 @@ export default async function LaunchpadsPage() {
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">League table</h2><span className="kicker">Sample n={s.pools.toLocaleString("en-US")} pools · {def} · click a row</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          Under the {def} definition, {launchpadName(best.launchpad)} has the most new tokens that ever had a real market ({best.everAlivePct.toFixed(1)}%, n={best.sampled.toLocaleString("en-US")}; launchpads with at least 50 sampled).
+          {best
+            ? `Under the ${def} definition, ${launchpadName(best.launchpad)} has the most new tokens that ever had a real market (${best.everAlivePct.toFixed(1)}%, ${best.everBacking!.alive} of ${best.sampled.toLocaleString("en-US")}; ranked: launchpads with ${BEST_RULE_TEXT}).`
+            : `Under the ${def} definition, too few tokens to name the launchpad with the most tokens that ever had a real market (${BEST_RULE_TEXT}).`}
           {none.length ? ` None of ${none.map((r) => `${launchpadName(r.launchpad)}'s ${r.sampled}`).join(", ")} sampled tokens did.` : ""}
         </p>
         <League rows={rows} curves={s.curves} all={s.all} indexed={indexed} />

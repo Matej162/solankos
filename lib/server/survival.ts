@@ -1,8 +1,9 @@
 import { cached } from "./db";
 import { launchpadName } from "../launchpads";
+import { BEST_RULE_TEXT, canName, type Backing } from "../core/best";
 import type { Def } from "./overview";
 
-type Point = { hours: number; survival: number; atRisk: number };
+type Point = { hours: number; survival: number; atRisk: number; backing?: Backing };
 type Curve = { launchpad: string; pools: number; everAlivePct: number; medianHours: number | null; medianAliveHours: number | null; points: Point[]; afterGraduation?: boolean };
 export type Bin = { label: string; k: number; share?: number; belowFloor?: boolean; partlyBelowFloor?: boolean };
 type KillZone = {
@@ -31,10 +32,16 @@ export function curvesSentence(d: SurvivalData) {
   const parts: string[] = [];
   if (swap && pump && pump.survival > 0) parts.push(`Graduated pump.fun tokens (PumpSwap, clock from graduation) are ${(swap.survival / pump.survival).toFixed(1)}× likelier than fresh pump.fun launches to be alive at 24 h (${pct(swap.survival)} vs ${pct(pump.survival)})`);
   /* launchpads only: PumpSwap's clock starts at graduation */
-  const d3 = d.curves.filter((c) => c.launchpad !== "pumpswap").map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p && (x.p.atRisk > 0 || x.p.survival === 0));
+  /* a launchpad is named only under the best-launchpad rule (lib/core/best.ts) */
+  const d3 = d.curves.filter((c) => c.launchpad !== "pumpswap").map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p);
   if (d3.length) {
-    const best = d3.reduce((a, b) => (b.p!.survival > a.p!.survival ? b : a));
-    parts.push(best.p!.survival > 0 ? `after 3 days the best launchpad, ${launchpadName(best.c.launchpad)}, keeps ${pct(best.p!.survival)} alive (1 in ${Math.round(1 / best.p!.survival)})` : "after 3 days no sampled token is alive on any launchpad");
+    const named = d3.filter((x) => canName(x.p!.backing));
+    if (named.length) {
+      const best = named.reduce((a, b) => (b.p!.survival > a.p!.survival ? b : a));
+      const b = best.p!.backing!;
+      parts.push(`after 3 days the best launchpad, ${launchpadName(best.c.launchpad)}, keeps ${pct(best.p!.survival)} alive (1 in ${Math.round(1 / best.p!.survival)}; ${b.alive} tokens alive of ${b.known} observed)`);
+    } else if (d3.every((x) => x.p!.survival === 0)) parts.push("after 3 days no sampled token is alive on any launchpad");
+    else parts.push(`after 3 days too few tokens are still observed to name a best launchpad (${BEST_RULE_TEXT})`);
   }
   return parts.length ? parts.join("; ") + "." : null;
 }
