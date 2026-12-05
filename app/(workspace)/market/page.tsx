@@ -5,6 +5,7 @@ import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { EmbedButton } from "@/components/EmbedButton";
 import { MoversTable } from "@/components/MoversTable";
 import { SolPriceChart } from "@/components/SolPriceChart";
+import { TokenLogo } from "@/components/TokenLogo";
 import { Info } from "@/components/Tooltip";
 import { tooFew } from "@/lib/core/best";
 import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
@@ -56,7 +57,7 @@ export default async function MarketPage() {
         </div>
         <div className="panel">
           <div className="grid-kpi">
-            <div className="kpi" id="sol"><span className="kicker">SOL price</span><span className="kpi-value">{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h{solW !== null && <> · {change(solW)} w/w</>}</span></div>
+            <div className="kpi" id="sol"><span className="kicker">SOL price</span><span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h{solW !== null && <> · {change(solW)} w/w</>}</span></div>
             <div className="kpi"><span className="kicker">SOL market cap</span><span className="kpi-value">{usd(o.sol?.usd_market_cap)}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
             <div className="kpi" id="memecoins"><span className="kicker">Solana memecoins</span><span className="kpi-value">{usd(o.meme?.market_cap)}</span><span className="kpi-sub">{change(o.meme?.market_cap_change_24h)} 24h</span></div>
             <div className="kpi">
@@ -66,7 +67,7 @@ export default async function MarketPage() {
             </div>
             <div className="kpi" id="stablecoins">
               <span className="kicker">Stablecoins on Solana<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
-              <span className="kpi-value">{usd(o.supply)}</span>
+              <span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</span>
               <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : `daily record from ${o.measuredFrom ?? "–"}`}</span>
             </div>
             <div className="kpi">

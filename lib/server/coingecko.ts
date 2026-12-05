@@ -35,4 +35,6 @@ export async function solChart(range: Range) {
   return data ? { prices: data.prices, caps: data.market_caps } : null;
 }
 
+/* Wrapped SOL: read in the same tokens/multi call as the stablecoins, only for SOL's logo (image_url; 5 December 2026) */
+export const WSOL_MINT = "So11111111111111111111111111111111111111112";
 export const SOLANA_STABLE_MINTS = { USDC: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", USDT: "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB" };

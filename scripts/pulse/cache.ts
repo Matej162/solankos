@@ -163,6 +163,25 @@ async function league(db: Store, pools: Pool[], definition: Definition) {
   return { rows, dots };
 }
 
+/**
+ * Hours of [from, to) (seconds) that the daily capture covered (5 December 2026): a daily capture samples the 24 h before
+ * it starts (its earliest captured_at), a catch-up the span of its pools' creation times. Overlaps count once. The
+ * Weekly report shows the whole days: "1 of 7 days captured".
+ */
+export function coveredHours(pools: Pool[], from: number, to: number) {
+  const spans: Array<[number, number]> = [];
+  for (const w of launchWindows(pools)) {
+    if (w.kind === "daily" && w.capturedFrom) { const end = Date.parse(w.capturedFrom) / 1000; spans.push([end - 86_400, end]); }
+  }
+  const catchup = new Map<string, [number, number]>();
+  for (const p of pools.filter((x) => x.capture_kind === "catchup")) { const s = catchup.get(p.cohort_day) ?? [Infinity, -Infinity]; catchup.set(p.cohort_day, [Math.min(s[0], p.createdAt), Math.max(s[1], p.createdAt)]); }
+  spans.push(...catchup.values());
+  const clipped = spans.map(([a, b]) => [Math.max(a, from), Math.min(b, to)] as [number, number]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+  let total = 0, end = -Infinity;
+  for (const [a, b] of clipped) { if (b <= end) continue; total += b - Math.max(a, end); end = b; }
+  return total / 3600;
+}
+
 /** One week of the sample (tokens launched in [from, to)), for the Weekly report. Week-over-week only makes sense
  * when both weeks come from the daily capture: `daily` says which share of the week's tokens did. */
 function week(pools: Pool[], definition: Definition, from: number, to: number) {
@@ -186,6 +205,8 @@ function week(pools: Pool[], definition: Definition, from: number, to: number) {
   const lot = lottery(g, LAUNCH_PADS);
   return {
     from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
+    /* the days of the week the daily capture covered (whole days of covered hours) */
+    capturedHours: coveredHours(pools, from, to), capturedDays: Math.floor(coveredHours(pools, from, to) / 24 + 1e-9),
     sampled: g.length, daily: g.length ? g.filter((p) => p.capture_kind === "daily").length / g.length : 0,
     everAlive: { k: ever.k, n: ever.n, pct: ever.pct, low: ever.low, high: ever.high },
     /* shown: at least MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */

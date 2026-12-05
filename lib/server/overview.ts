@@ -1,5 +1,5 @@
 import { cached, query } from "./db";
-import { cg, solChart, SOLANA_STABLE_MINTS, type Category, type MarketCoin } from "./coingecko";
+import { cg, solChart, SOLANA_STABLE_MINTS, WSOL_MINT, type Category, type MarketCoin } from "./coingecko";
 
 export type Def = "strict" | "default";
 /* today: the latest daily sample in three parts (never alive, died, still alive), weighted; pct null under MIN_ALIVE */
@@ -16,7 +16,7 @@ export async function overview(def: Def) {
   const [price, categories, stables, solYear, pulse, etf, degen, snapshots] = await Promise.all([
     cg<{ solana: { usd: number; usd_market_cap: number; usd_24h_change: number } }>("/simple/price", { ids: "solana", vs_currencies: "usd", include_market_cap: true, include_24hr_change: true }, 300),
     cg<Category[]>("/coins/categories", {}, 600),
-    cg<{ data: Array<{ attributes: { address: string; normalized_total_supply?: string; total_supply: string; decimals: number } }> }>(`/onchain/networks/solana/tokens/multi/${Object.values(SOLANA_STABLE_MINTS).join(",")}`, {}, 900),
+    cg<{ data: Array<{ attributes: { address: string; normalized_total_supply?: string; total_supply: string; decimals: number; image_url?: string | null } }> }>(`/onchain/networks/solana/tokens/multi/${[...Object.values(SOLANA_STABLE_MINTS), WSOL_MINT].join(",")}`, {}, 900),
     solChart("1Y"),
     cached<{ cohort: Cohort; insights: Insight[] }>(`overview:${def}`),
     cached<{ days: EtfDay[] }>("etf"),
@@ -30,7 +30,11 @@ export async function overview(def: Def) {
   const meme = categories?.find((c) => c.id === "solana-meme-coins") ?? null;
 
   /* Stablecoins on Solana: SPL supply of USDC + USDT (live), and the change since the last daily snapshot before today */
-  const supply = (stables?.data ?? []).reduce((s, t) => s + Number(t.attributes.normalized_total_supply ?? Number(t.attributes.total_supply) / 10 ** t.attributes.decimals), 0);
+  /* stablecoins only: the same call also returns Wrapped SOL, read for SOL's logo */
+  const stableMints = new Set<string>(Object.values(SOLANA_STABLE_MINTS));
+  const supply = (stables?.data ?? []).filter((t) => stableMints.has(t.attributes.address)).reduce((s, t) => s + Number(t.attributes.normalized_total_supply ?? Number(t.attributes.total_supply) / 10 ** t.attributes.decimals), 0);
+  const logo = (mint: string) => (stables?.data ?? []).find((t) => t.attributes.address === mint)?.attributes.image_url ?? null;
+  const logos = { sol: logo(WSOL_MINT), usdc: logo(SOLANA_STABLE_MINTS.USDC), usdt: logo(SOLANA_STABLE_MINTS.USDT) };
   const today = new Date().toISOString().slice(0, 10);
   const stableByDay = new Map<string, number>();
   for (const r of snapshots.filter((r) => r.key.startsWith("stable:"))) stableByDay.set(r.day, (stableByDay.get(r.day) ?? 0) + Number(r.value));
@@ -66,7 +70,7 @@ export async function overview(def: Def) {
   const recon = reconMatch ? { top: Number(reconMatch[1]), date: reconMatch[2], coveragePct: Number(reconMatch[3]) } : null;
   const measuredFrom = snapshots.find((r) => r.key === "category:solana-meme-coins:market_cap")?.day ?? null;
 
-  return { sol, meme, supply: supply || null, stableChange, memeDom, memeDomYesterday, stableDom, etfLatest, pulse, degen, memeSeries, solPoints, recon, measuredFrom };
+  return { logos, sol, meme, supply: supply || null, stableChange, memeDom, memeDomYesterday, stableDom, etfLatest, pulse, degen, memeSeries, solPoints, recon, measuredFrom };
 }
 
 /* ---------- sentences built from numbers ---------- */

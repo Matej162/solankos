@@ -131,6 +131,20 @@ Okno: 7 zaprtih dni UTC pred dnem zadnjega dnevnega zajema (zdaj 25. 11.–1. 12
 memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, memecoini iz dnevnega zapisa pred tem
 časom). Vse iz dnevnega zajema; primerjava s tednom prej samo, ko imata oba tedna vsaj 100 vzorčenih lansiranj in prikazan »alive at 1 h« (prvič okoli 15. 12.). Prazen prejšnji teden nikoli ne pokaže »NaN«. »Alive at 1 h« in median lifetime po pravilu najmanj 5 živih. »Best launchpad« po pravilu (štetje k od n, okno ≤ 50 % kdaj živih, najvišji med tistimi s ≥ 5); zdaj »too few tokens this week to name one«.
 
+## Dopolnitve 5. 12.
+- **Kartica Launchpads (Overview)** sama preklopi: dokler noben launchpad (brez PumpSwapa) nima ≥ 5 živih pri 24 h, kaže
+  »ever had a real market« po launchpadih (uteženo, k of n, enako kot League table), sicer »alive at 24 h«. Ime najboljšega
+  samo po pravilu `pickBest`. audit.ts preveri način, vrstico pump.fun in stavek.
+- **Weekly (kartica in stran)**: »k of 7 days captured« = celi dnevi tedna, ki jih je pokril dnevni zajem (dnevni zajem:
+  24 h pred začetkom; catch-up: razpon nastankov njegovih poolov; prekrivanja enkrat). Pod 7 dni oznaka »Partial week«.
+  audit.ts ure in dneve izračuna neodvisno.
+- **Catch-up prag 25 h** (prej 30 h): zamuda GitHubovega urnika 6,7 h je pustila 3. 12. 21:00 – 4. 12. 01:00 brez vzorca.
+- **Vercel Cron** (`vercel.json`, `app/api/cron/daily/route.ts`): ob 18:17 UTC pokliče `workflow_dispatch` za daily.yml
+  (mode daily) z `GITHUB_DISPATCH_TOKEN` (fine-grained, samo Actions na solana-pulse); klic brez `Bearer CRON_SECRET` dobi 401.
+  GitHubov cron ostane rezerva (concurrency in pravilo B).
+- **Logotip SOL**: Wrapped SOL je dodan v klic `tokens/multi`, ki ga že delamo za USDC/USDT (brez novega klica); vsota
+  stablecoinov šteje samo USDC in USDT.
+
 ## Ročni preračun (`mode: cache-only`, 4. 12.)
 `daily.yml` ima ročni način `workflow_dispatch` z vhodom `mode`: `daily` (ves posel) ali `cache-only` (samo
 `scripts/pulse/cache.ts` prek `daily.ts --cache-only`: preračuna `workspace_cache` v bazi s kodo tega commita, brez
@@ -140,7 +154,7 @@ mode = cache-only, ali `gh workflow run daily.yml -f mode=cache-only`. Preverjen
 
 ## Znane omejitve
 
-- **Okna dnevnega zajema niso zaporedna** (dogovor 4. 12., popravek po hackathonu). Vsak zajem vzame zadnjih 24 h pred zagonom. Ker GitHub zagon zamakne (npr. 18:17 → 20:59), se okna na dan razmaknejo ali prekrijejo za do ~1 h (redko več): pri razmiku 24–30 h ure med 24 h in razmikom niso v vzorcu (2.→3. 12.: razmik 25,1 h, ~1,1 h lansiranj manjka), pri razmiku pod 24 h je nekaj ur vzorčenih dvakrat. Nad 30 h jih pokrije catch-up. Natančna zaporedna okna niso mogoča, ker CoinGecko filtrira po celih urah; popravek bi zahteval stolpec z dolžino okna, ključ po zagonu in normalizacijo »launches per day« na 24 h.
+- **Okna dnevnega zajema niso zaporedna** (dogovor 4. 12., popravek po hackathonu). Vsak zajem vzame zadnjih 24 h pred zagonom. Ker GitHub zagon zamakne (npr. 18:17 → 20:59), se okna na dan razmaknejo ali prekrijejo za do ~1 h (redko več): pri razmiku 24–25 h ure med 24 h in razmikom niso v vzorcu (2.→3. 12.: razmik 25,1 h, ~1,1 h lansiranj manjka), pri razmiku pod 24 h je nekaj ur vzorčenih dvakrat. Nad 25 h (od 5. 12.; prej 30 h) jih pokrije catch-up. Natančna zaporedna okna niso mogoča, ker CoinGecko filtrira po celih urah; popravek bi zahteval stolpec z dolžino okna, ključ po zagonu in normalizacijo »launches per day« na 24 h.
 - **Catch-up okna** dobijo število vzorčenih strani iz trenutne velikosti dnevnega vzorca (`sample.ts`); če se vzorec spremeni, je treba to upoštevati za stare catch-up zajeme (doslej jih ni bilo).
 
 ### Token report

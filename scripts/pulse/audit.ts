@@ -557,12 +557,55 @@ for (const def of ["strict", "default"] as Def[]) {
     add(`${def}: Overview launchpads card, ${lp} "so far" at 24 h`, c?.aliveSoFar?.[24], a24, "");
     if (a24 >= MIN_ALIVE) lp24.push({ lp, s24: km(items, 24), b: backed(items.map((x) => ({ alive: aliveAt(x.l, 24), known: knownAt(x.l, 24), w: x.w, window: windowOf(x.p) }))) });
   }
-  if (def === "strict") {
-    const named = top(lp24, (x) => x.s24);
+  /* Launchpads card (5 December 2026): alive at 24 h once a launchpad has >= MIN_ALIVE alive at 24 h, until then "ever
+   * had a real market" (weighted, k of n, as the League table); best only under the rule; both definitions */
+  {
     const name = (id: string) => ({ "pump-fun": "pump.fun", "meteora-dbc": "Meteora DBC", "raydium-launchlab": "Raydium LaunchLab", "bags-fm": "Bags", "letsbonk-fun": "LetsBonk", moonit: "Moonit" } as Record<string, string>)[id] ?? id;
-    if (named.named) expect.push({ path: "/", what: `launchpads card: best ${named.named.lp}`, must: [`${name(named.named.lp)} keeps the most of its sampled tokens alive at 24 h`, `(${named.named.b.alive} alive of ${named.named.b.known} observed)`], mustNot: [] });
-    else if (!named.contenders) expect.push({ path: "/", what: "launchpads card: none with 5 alive", must: ["No launchpad has 5 sampled tokens alive at 24 h yet, so none is named."], mustNot: ["keeps the most of its sampled tokens"] });
-    else expect.push({ path: "/", what: "launchpads card: too few to name", must: ["Too few tokens alive at 24 h to name a best launchpad"], mustNot: ["keeps the most of its sampled tokens"] });
+    const pctText = (v: number) => (v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
+    if (lp24.length) {
+      const named = top(lp24, (x) => x.s24);
+      expect.push({ path: "/", def, what: `launchpads card (${def}): mode alive at 24 h`, must: ["alive at 24 h · "], mustNot: ["no launchpad has 5 tokens alive at 24 h yet"] });
+      if (named.named) expect.push({ path: "/", def, what: `launchpads card (${def}): best ${named.named.lp}`, must: [`${name(named.named.lp)} keeps the most of its sampled tokens alive at 24 h`, `(${named.named.b.alive} alive of ${named.named.b.known} observed)`], mustNot: [] });
+      else expect.push({ path: "/", def, what: `launchpads card (${def}): too few to name`, must: ["Too few tokens alive at 24 h to name a best launchpad"], mustNot: ["keeps the most of its sampled tokens"] });
+    } else {
+      const everRows = [...new Set(launches.map((p) => p.launchpad))].map((lp) => {
+        const items = itemsOf(lp);
+        const sw = items.reduce((a, x) => a + x.w, 0);
+        return { lp, pct: (items.filter((x) => x.l.ever).reduce((a, x) => a + x.w, 0) / sw) * 100, k: items.filter((x) => x.l.ever).length, n: items.length, b: backed(items.map((x) => ({ alive: x.l.ever, known: true, w: x.w, window: windowOf(x.p) }))) };
+      });
+      const named = top(everRows, (x) => x.pct);
+      const pf = everRows.find((x) => x.lp === "pump-fun");
+      const must = [`ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`, ...everRows.filter((x) => x.lp === "pump-fun").map((x) => `${pctText(x.pct)} · ${x.k} of ${big(x.n)}`)];
+      if (named.named) must.push(`${name(named.named.lp)}: ${pctText(named.named.pct)} of tokens ever had a real market, the most of any launchpad`);
+      else if (pf) must.push(`pump.fun: ${pctText(pf.pct)} of tokens ever had a real market; too few tokens to name the launchpad with the most`);
+      expect.push({ path: "/", def, what: `launchpads card (${def}): mode ever alive${named.named ? `, best ${named.named.lp}` : ", none named"}`, must, mustNot: ["keeps the most of its sampled tokens alive at 24 h"] });
+    }
+  }
+  /* Weekly: the days of the week the daily capture covered (daily capture: the 24 h before its earliest captured_at;
+   * catch-up: the span of its pools' creation times), whole days */
+  {
+    const wkc = cache.get(`weekly:${def}`)?.current;
+    if (wkc) {
+      const from = Date.parse(wkc.from) / 1000, to = Date.parse(wkc.to) / 1000;
+      const spans: Array<[number, number]> = [];
+      const startOf = new Map<string, number>();
+      for (const p of used.filter((x) => x.capture_kind === "daily" && x.launchpad !== "pumpswap")) { const d = p.captured_at.slice(0, 10), t = Date.parse(p.captured_at) / 1000; startOf.set(d, Math.min(startOf.get(d) ?? Infinity, t)); }
+      for (const t of startOf.values()) spans.push([t - 86_400, t]);
+      const cu = new Map<string, [number, number]>();
+      for (const p of used.filter((x) => x.capture_kind === "catchup")) { const t = Date.parse(p.created_at) / 1000, r0 = cu.get(p.cohort_day) ?? [Infinity, -Infinity]; cu.set(p.cohort_day, [Math.min(r0[0], t), Math.max(r0[1], t)]); }
+      spans.push(...cu.values());
+      /* covered seconds: walk the clipped spans in order */
+      const cl = spans.map(([a, b]) => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+      let tot = 0, end = -Infinity;
+      for (const [a, b] of cl) { if (b <= end) continue; tot += b - Math.max(a, end); end = b; }
+      const hours = tot / 3600, daysCap = Math.floor(hours / 24 + 1e-9);
+      add(`${def}: weekly hours covered by the daily capture`, wkc.capturedHours ?? null, hours, "h");
+      add(`${def}: weekly days captured (of 7)`, wkc.capturedDays ?? null, daysCap, "");
+      expect.push({ path: "/", def, what: `weekly card (${def}): ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: [] });
+      if (def === "strict") expect.push({ path: "/weekly", what: `weekly page: ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: [] });
+    }
+  }
+  if (def === "strict") {
     /* Odds card: the 10× sentence under the "1 in N" rule */
     const items = lotterySet(-Infinity, Infinity);
     const r = share(items.map((i) => ({ hit: i.m >= 10, w: i.w })));

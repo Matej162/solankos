@@ -15,6 +15,8 @@ export const revalidate = 1800;
 /* pct is null (JSON of NaN) for an empty week; shown: at least MIN_ALIVE tokens behind an "alive at" share */
 type Share = { k: number; n: number; pct: number | null; low: number | null; high: number | null; shown?: boolean };
 type Week = {
+  /* hours and whole days of the week the daily capture covered (cache.ts coveredHours) */
+  capturedHours?: number; capturedDays?: number;
   from: string; to: string; sampled: number; daily: number; everAlive: Share; alive1h: Share; medianLifeHours: number | null; deaths: number;
   bestLaunchpad: (Share & { launchpad: string; pct: number }) | null; lottery: { measured: number; reached: Array<{ multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null }> };
 };
@@ -63,6 +65,9 @@ export default async function WeeklyPage() {
   const etfOther = etfWeek.filter((x) => x.total.flow.value === null).length - etfZero;
   const r10 = c.lottery.reached.find((x) => x.multiple === 10);
 
+  /* "1 of 7 days captured": whole days of the week the daily capture covered; under 7 the week is partial */
+  const days = c.capturedDays !== undefined ? ` · ${c.capturedDays} of 7 days captured` : "";
+  const partial = c.capturedDays !== undefined && c.capturedDays < 7;
   const lines = {
     pulse: c.sampled ? `${f1(c.everAlive.pct)}% of new Solana tokens ever had a real market (${def} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted)${shown1h(c) ? `; ${f1(c.alive1h.pct)}% were still alive 1 h after launch` : ""}.${wow ? ` A week earlier: ${f1(p.everAlive.pct)}% and ${f1(p.alive1h.pct)}%.` : ""}` : null,
     death: c.medianLifeHours !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(c.medianLifeHours)} (median lifetime, ${c.deaths} deaths observed).` : null,
@@ -74,7 +79,7 @@ export default async function WeeklyPage() {
     etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} days with flows` : "no day with flows"}${etfZero ? `; on ${etfZero} day${etfZero > 1 ? "s" : ""} all ${etf?.tickers.length ?? ""} funds reported 0 (shown as a gap)` : ""}${etfOther ? `; ${etfOther} not published` : ""} (SoSoValue).` : null,
   };
   const posts = [
-    `Solana Pulse weekly, ${range}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
+    `Solana Pulse weekly, ${range}${days}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
     lines.pulse, lines.death, lines.best, lines.odds, lines.market, lines.etf,
     `Data by @coingecko API and SoSoValue. Method and live curves on Solana Pulse.`,
   ].filter((x): x is string => !!x);
@@ -82,9 +87,10 @@ export default async function WeeklyPage() {
   return (
     <div className="content">
       <header className="page-head">
-        <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Composed from the data every day; tokens launched {range} (UTC), market read at the end of that day.</p></div>
+        <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Composed from the data every day; tokens launched {range} (UTC){days}, market read at the end of that day.</p></div>
         <DefinitionBadge value={def} />
       </header>
+      {partial && <p className="section-note" style={{ margin: 0 }}><span className="badge badge-warn" style={{ marginRight: 8 }}>Partial week</span>The daily capture covered {c.capturedDays} of these 7 days ({Math.round(c.capturedHours ?? 0)} h); every number describes only the captured hours, not the whole week.</p>}
       {!wow && <p className="section-note" style={{ margin: 0 }}>No week-over-week comparison yet: every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own. Comparisons appear once two weeks of daily capture exist.</p>}
       <section className="panel">
         <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>

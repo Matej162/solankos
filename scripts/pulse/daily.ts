@@ -55,7 +55,8 @@ ${result.stdout ?? ""}${result.stderr ?? ""}`;
   process.exit(result.status === 0 ? 0 : 1);
 }
 
-/* Hours since the last daily capture (or catch-up) started; more than 30 means at least one day was missed. A capture
+/* Hours since the last daily capture (or catch-up) started; more than 25 means hours were missed (5 December 2026: was 30,
+ * which left 3 Dec 21:00 – 4 Dec 01:00 unsampled when GitHub delivered the schedule 6.7 h late). A capture
  * that started less than 20 hours ago (a second run the same day, by hand, or the computer and the cloud on the same
  * database) is not repeated: the day's sample would be doubled. A capture still going counts too when it started less
  * than 6 hours ago (another writer on the same database); an older unfinished one was cut off and does not count. */
@@ -112,8 +113,9 @@ function step(script: string, args: string[] = []) {
 }
 
 step("scripts/pulse/refresh.ts");
-if (gapHours > 30) {
-  /* Each missed 24-hour window, newest first, up to 6 days back: older pools are already leaving the index. */
+if (gapHours > 25) {
+  /* Each missed window of up to 24 hours (whole hours; the last one may be shorter), newest first, up to 6 days back:
+   * older pools are already leaving the index. */
   const missedUntil = Math.min(Math.floor(gapHours), 6 * 24);
   for (let from = 24; from < missedUntil; from += 24) step("scripts/pulse/capture.ts", ["--window", `${from},${Math.min(from + 24, missedUntil)}`]);
 }

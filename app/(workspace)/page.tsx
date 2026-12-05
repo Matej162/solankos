@@ -24,7 +24,7 @@ type Reach = { multiple: number; k: number; n: number; oneIn: number | null; one
 type Odds = { lottery: Array<{ launchpads: string[]; measured: number; reached: Reach[] }> };
 type Life = { address: string | null; symbol: string; launchpad: string; hours: number; graduated?: boolean; image?: string | null };
 type Highlights = { floorMinutes: number; cohortSize: number; sampled: number; stillAlive: number; deathsInCohort: number; longest: Life | null; fastestDeath: Life | null; longestList?: Life[]; fastestList?: Life[] };
-type Week = { from: string; to: string; sampled: number; everAlive: Share; alive1h: Share & { shown?: boolean }; medianLifeHours: number | null; bestLaunchpad: { launchpad: string; k: number; n: number; pct: number } | null };
+type Week = { from: string; to: string; capturedDays?: number; capturedHours?: number; sampled: number; everAlive: Share; alive1h: Share & { shown?: boolean }; medianLifeHours: number | null; bestLaunchpad: { launchpad: string; k: number; n: number; pct: number } | null };
 type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
 
 /* shares: one decimal under 10 %, whole above */
@@ -98,17 +98,30 @@ export default async function OverviewPage() {
     : t10.kind === "few" ? `${t10.main} reached 10× their price in minutes 5–15: ${t10.sub}.`
       : `None of ${n(r10.n)} measured new tokens reached 10× their price in minutes 5–15 (${t10.sub}).`;
 
-  /* ---- Launchpads card: alive at 24 h per launchpad, PumpSwap out; best only under the rule ---- */
-  const lpRows = (surv?.curves ?? []).filter((c) => c.launchpad !== "pumpswap").map((c) => {
-    const p = c.points.find((x) => x.hours === 24) ?? null;
-    return { id: c.launchpad, pools: c.pools, p, so: c.aliveSoFar?.[24] ?? 0 };
-  }).sort((a, b) => (b.p?.survival ?? -1) - (a.p?.survival ?? -1) || b.pools - a.pools);
-  const withPoint = lpRows.filter((r) => r.p);
-  const best = pickBest(withPoint, (r) => r.p!.survival, (r) => r.p!.backing);
-  const lpMax = Math.max(1e-9, ...withPoint.map((r) => r.p!.survival));
-  const lpLead = best
-    ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.p!.survival * 100)} (${best.p!.backing!.alive} alive of ${best.p!.backing!.known} observed).`
-    : withPoint.length ? `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).` : `No launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h yet, so none is named.`;
+  /* ---- Launchpads card (5 December 2026), PumpSwap out (its clock starts at graduation), weighted by launches:
+   * alive at 24 h once at least one launchpad has MIN_ALIVE tokens alive at 24 h; until then "ever had a real
+   * market", as on the League table. A launchpad is named best only under the best-launchpad rule. ---- */
+  const curvesLp = (surv?.curves ?? []).filter((c) => c.launchpad !== "pumpswap");
+  const funnelOf = (id: string) => (surv?.funnel ?? []).find((f) => f.launchpad === id);
+  const at24 = curvesLp.some((c) => c.points.some((x) => x.hours === 24));
+  type LpRow = { id: string; pools: number; v: number | null; text: string; backing: { alive: number; known: number; topWindowShare: number | null } | null };
+  const lpRows: LpRow[] = curvesLp.map((c): LpRow => {
+    if (at24) {
+      const p = c.points.find((x) => x.hours === 24) ?? null;
+      return { id: c.launchpad, pools: c.pools, v: p ? p.survival : null, text: p ? pct(p.survival * 100) : `– (${c.aliveSoFar?.[24] ?? 0} so far)`, backing: p?.backing ?? null };
+    }
+    const f = funnelOf(c.launchpad);
+    return { id: c.launchpad, pools: c.pools, v: c.everAlivePct / 100, text: `${pct(c.everAlivePct)} · ${f?.everAlive?.k ?? "–"} of ${n(c.pools)}`, backing: f?.everBacking ?? null };
+  }).sort((a, b) => (b.v ?? -1) - (a.v ?? -1) || b.pools - a.pools);
+  const withValue = lpRows.filter((r) => r.v !== null);
+  const best = pickBest(withValue, (r) => r.v!, (r) => r.backing);
+  const lpMax = Math.max(1e-9, ...withValue.map((r) => r.v!));
+  const pumpRow = lpRows.find((r) => r.id === "pump-fun");
+  const lpLead = at24
+    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${best.backing!.alive} alive of ${best.backing!.known} observed).` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
+    : best
+      ? `${launchpadName(best.id)}: ${pct(best.v! * 100)} of tokens ever had a real market, the most of any launchpad${pumpRow && best.id !== "pump-fun" ? `; pump.fun: ${pct(pumpRow.v! * 100)}` : ""}.`
+      : `${pumpRow ? `pump.fun: ${pct(pumpRow.v! * 100)} of tokens ever had a real market` : "Ever had a real market, by launchpad"}; too few tokens to name the launchpad with the most (${BEST_RULE_TEXT}).`;
 
   /* ---- lifespans ---- */
   const longest = hl?.longestList ?? (hl?.longest ? [hl.longest] : []);
@@ -195,10 +208,10 @@ export default async function OverviewPage() {
       </section>
 
       <section className="ov-strip" aria-label="Market">
-        <Link href="/market#sol" className="ov-strip-cell"><span className="ov-strip-label">SOL price<span>→</span></span><b>{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</b>{change(o.sol?.usd_24h_change)}</Link>
+        <Link href="/market#sol" className="ov-strip-cell"><span className="ov-strip-label">SOL price<span>→</span></span><b className="ov-strip-val"><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</b>{change(o.sol?.usd_24h_change)}</Link>
         <Link href="/market#memecoins" className="ov-strip-cell"><span className="ov-strip-label">Solana memecoins<span>→</span></span><b>{usd(o.meme?.market_cap)}</b>{change(o.meme?.market_cap_change_24h)}</Link>
         <Link href="/etf" className="ov-strip-cell"><span className="ov-strip-label">SOL ETF net flow<span>→</span></span><b className={etfLast && etfLast.total.flow.value! >= 0 ? "up" : "down"}>{etfLast ? flow(etfLast.total.flow.value!) : "–"}</b><span className="ov-delta" style={{ color: "var(--muted)" }}>{etfLast ? `${day(etfLast.date)} · SoSoValue` : "no published day"}</span></Link>
-        <Link href="/market#stablecoins" className="ov-strip-cell"><span className="ov-strip-label">Stablecoins on Solana<span>→</span></span><b>{usd(o.supply)}</b>{o.stableChange !== null ? change(o.stableChange) : <span className="ov-delta" style={{ color: "var(--muted)" }}>USDC + USDT on Solana</span>}</Link>
+        <Link href="/market#stablecoins" className="ov-strip-cell"><span className="ov-strip-label">Stablecoins on Solana<span>→</span></span><b className="ov-strip-val"><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</b>{o.stableChange !== null ? change(o.stableChange) : <span className="ov-delta" style={{ color: "var(--muted)" }}>USDC + USDT on Solana</span>}</Link>
       </section>
 
       <div className="ov-explore-head"><h2>Explore</h2><span>Each card is a summary from the same data as its page. Open it for the full analysis.</span></div>
@@ -238,13 +251,13 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/launchpads" kicker="Launchpads" action="Compare" foot={`alive at 24 h · ${defName} · PumpSwap left out (its clock starts at graduation)`}>
+        <Card href="/launchpads" kicker="Launchpads" action="Compare" foot={`${at24 ? "alive at 24 h" : `ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`} · ${defName} · weighted · PumpSwap left out (its clock starts at graduation)`}>
           <p className="ex-lead">{lpLead}</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: "auto" }}>
             {lpRows.slice(0, 5).map((r) => (
               <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", font: "500 12.5px/1 var(--font-geist), sans-serif" }}><span>{launchpadName(r.id)}</span><span className="mono" style={{ color: r.p ? "var(--text)" : "var(--dim)" }}>{r.p ? pct(r.p.survival * 100) : `– (${r.so} so far)`}</span></div>
-                <div className="ex-track" style={{ height: 6, borderRadius: 3 }}>{r.p && <div style={{ width: `${Math.max(2, (r.p.survival / lpMax) * 100)}%`, background: launchpadColor(r.id), borderRadius: 3 }} />}</div>
+                <div style={{ display: "flex", justifyContent: "space-between", font: "500 12.5px/1 var(--font-geist), sans-serif" }}><span>{launchpadName(r.id)}</span><span className="mono" style={{ color: r.v !== null ? "var(--text)" : "var(--dim)" }}>{r.text}</span></div>
+                <div className="ex-track" style={{ height: 6, borderRadius: 3 }}>{r.v !== null && <div style={{ width: `${Math.max(2, (r.v / lpMax) * 100)}%`, background: launchpadColor(r.id), borderRadius: 3 }} />}</div>
               </div>
             ))}
           </div>
@@ -280,7 +293,8 @@ export default async function OverviewPage() {
         </Card>
 
         <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily · new launches, PumpSwap left out · weighted by launches">
-          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
+          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
+          {w && w.capturedDays !== undefined && w.capturedDays < 7 && <span className="ex-note"><span className="badge badge-warn" style={{ marginRight: 6 }}>Partial week</span>The daily capture covered {w.capturedDays} of the 7 days ({Math.round(w.capturedHours ?? 0)} h); the numbers describe only those hours.</span>}
           {w && (
             <div className="ex-tiles">
               <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
