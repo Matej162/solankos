@@ -8,7 +8,7 @@ import { cached } from "@/lib/server/db";
 import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
 import { asOf, defFrom, memeMovers } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
-import { BEST_RULE_TEXT } from "@/lib/core/best";
+import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Highlights" };
 export const revalidate = 300;
@@ -16,7 +16,7 @@ export const revalidate = 300;
 type Pick = { address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; alive: boolean; image?: string | null };
 type Highlights = {
   cohortSize: number; windowEnd: string | null; sampled: number; stillAlive: number; deathsInCohort: number; floorMinutes?: number; deathsAtFloor?: number;
-  longest: Pick | null; fastestDeath: Pick | null; launchpadOfDay: { launchpad: string; n: number; k: number; pct: number; low: number; high: number } | null;
+  longest: Pick | null; fastestDeath: Pick | null; launchpadOfDayWhy?: string; launchpadOfDay: { launchpad: string; n: number; k: number; pct: number; low: number; high: number } | null;
 };
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
 const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(0)}k` : `$${v.toFixed(0)}`);
@@ -79,7 +79,7 @@ export default async function HighlightsPage() {
               {h.launchpadOfDay ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700 }}>{launchpadName(h.launchpadOfDay.launchpad)} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
                 <span className="section-note">{`Best 1 h survival in the latest daily sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%); ranked: launchpads with ${BEST_RULE_TEXT}.`}</span>
-              </>) : <span className="section-note">{`Too few tokens in the latest daily sample to name a launchpad (${BEST_RULE_TEXT}).`}</span>}
+              </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? `Too few launchpads with enough tokens to compare yet: a launchpad of the day needs at least two that pass the rule (${BEST_RULE_TEXT}).` : `Too few tokens in the latest daily sample to name a launchpad (${BEST_RULE_TEXT}).`}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day</span>

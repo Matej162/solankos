@@ -396,13 +396,17 @@ const backed = (items: Array<{ alive: boolean; known: boolean; w: number; window
   for (const i of a) by.set(i.window, (by.get(i.window) ?? 0) + i.w);
   return { alive: a.length, known: items.filter((i) => i.known).length, top: oneWindow ? null : sum ? Math.max(...by.values()) / sum : 0 };
 };
-/* the top contender (>= MIN_ALIVE behind it), named only if it passes the whole rule */
+/* the top contender (>= MIN_ALIVE behind it), named only if it passes the whole rule and at least 2 launchpads pass it
+ * (5 December 2026: one passing launchpad is "best" only by sample size); few = the top one passes, but it is alone */
 const top = <T extends { b: { alive: number } }>(list: T[], share: (x: T) => number) => {
+  const passing = list.filter((x) => passes(x.b as never)).length;
   const c = list.filter((x) => x.b.alive >= MIN_ALIVE);
-  if (!c.length) return { named: null, contenders: 0 };
+  if (!c.length) return { named: null, contenders: 0, few: false, passing };
   const best = c.reduce((a, x) => (share(x) > share(a) ? x : a));
-  return { named: passes(best.b as never) ? best : null, contenders: c.length };
+  const ok = passes(best.b as never);
+  return { named: ok && passing >= 2 ? best : null, contenders: c.length, few: ok && passing < 2, passing };
 };
+const FEW = "too few launchpads with enough tokens to compare yet";
 const HOURS = [...Array.from({ length: 25 }, (_, h) => h), 48, 72, 96, 120, 144, 168];
 const above: string[] = [];
 for (const def of ["strict", "default"] as Def[]) {
@@ -445,10 +449,12 @@ for (const def of ["strict", "default"] as Def[]) {
   /* the sentences the strict pages must say */
   const n3 = top(d3, (x) => x.s72);
   if (n3.named) expect.push({ path: "/survival", what: `best at 3 d: ${n3.named.lp}`, must: ["after 3 days the best launchpad", `${n3.named.b.alive} tokens alive of ${n3.named.b.known} observed)`], mustNot: [] });
+  else if (n3.few) expect.push({ path: "/survival", what: "best at 3 d: one launchpad passes, none named", must: [`after 3 days, ${FEW}`], mustNot: ["after 3 days the best launchpad"] });
   else if (!n3.contenders) expect.push({ path: "/survival", what: "best at 3 d: no launchpad with 5 alive", must: [`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet`], mustNot: ["after 3 days the best launchpad"] });
   else expect.push({ path: "/survival", what: "best at 3 d: too few to name", must: ["after 3 days too few tokens are still observed to name a best launchpad"], mustNot: ["after 3 days the best launchpad"] });
   const ne = top(ever, (x) => x.pct);
   if (ne.named) expect.push({ path: "/launchpads", what: `most ever alive: ${ne.named.lp}`, must: [`${ne.named.pct.toFixed(1)}%, ${ne.named.b.alive} of ${big(ne.named.n)}; ranked`], mustNot: [] });
+  else if (ne.few) expect.push({ path: "/launchpads", what: "most ever alive: one launchpad passes, none named", must: [FEW], mustNot: ["has the most new tokens"] });
   else expect.push({ path: "/launchpads", what: "most ever alive: too few to name", must: ["too few tokens to name the launchpad"], mustNot: ["has the most new tokens"] });
   /* Highlights: latest daily sample, new launches observed >= 1 h, alive past 1 h; one window by design */
   const latest = [...new Set(measured.filter((p) => p.capture_kind === "daily" && p.launchpad !== "pumpswap").map((p) => p.captured_at.slice(0, 10)))].sort().at(-1);
@@ -458,8 +464,9 @@ for (const def of ["strict", "default"] as Def[]) {
     const k = g.filter((p) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).hours > 1).length;
     return { lp, k, n: g.length, b: { alive: k, known: g.length, top: null } };
   });
-  const hlTop = top(hl, (x) => x.k / x.n).named;
+  const hlR = top(hl, (x) => x.k / x.n), hlTop = hlR.named;
   if (hlTop) expect.push({ path: "/highlights", what: `launchpad of the day: ${hlTop.lp}`, must: [`(${hlTop.k} of ${hlTop.n}, 95% CI`], mustNot: [] });
+  else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in the latest daily sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
   /* Weekly: the report's week (dates from the page data), plain counts k of n, each token weighing 1 */
   const wk = cache.get("weekly:strict")?.current;
@@ -470,8 +477,9 @@ for (const def of ["strict", "default"] as Def[]) {
       const x = g.filter((p) => p.launchpad === lp).map((p) => ({ p, ever: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever }));
       return { lp, k: x.filter((y) => y.ever).length, n: x.length, b: backed(x.map((y) => ({ alive: y.ever, known: true, w: 1, window: windowOf(y.p) }))) };
     });
-    const wbTop = top(wb, (x) => x.k / x.n).named;
+    const wbR = top(wb, (x) => x.k / x.n), wbTop = wbR.named;
     if (wbTop) expect.push({ path: "/weekly", what: `best launchpad of the week: ${wbTop.lp}`, must: [`% ever alive (${wbTop.k} of ${wbTop.n}).`], mustNot: [] });
+    else if (wbR.few && g.length) expect.push({ path: "/weekly", what: "best launchpad of the week: one launchpad passes, none named", must: [`Best launchpad: ${FEW}`], mustNot: [] });
     else if (g.length) expect.push({ path: "/weekly", what: "best launchpad of the week: too few to name", must: ["Best launchpad: too few tokens this week to name one"], mustNot: [] });
   }
 }
@@ -566,6 +574,7 @@ for (const def of ["strict", "default"] as Def[]) {
       const named = top(lp24, (x) => x.s24);
       expect.push({ path: "/", def, what: `launchpads card (${def}): mode alive at 24 h`, must: ["alive at 24 h · "], mustNot: ["no launchpad has 5 tokens alive at 24 h yet"] });
       if (named.named) expect.push({ path: "/", def, what: `launchpads card (${def}): best ${named.named.lp}`, must: [`${name(named.named.lp)} keeps the most of its sampled tokens alive at 24 h`, `(${named.named.b.alive} alive of ${named.named.b.known} observed)`], mustNot: [] });
+      else if (named.few) expect.push({ path: "/", def, what: `launchpads card (${def}): one launchpad passes, none named`, must: [FEW], mustNot: ["keeps the most of its sampled tokens"] });
       else expect.push({ path: "/", def, what: `launchpads card (${def}): too few to name`, must: ["Too few tokens alive at 24 h to name a best launchpad"], mustNot: ["keeps the most of its sampled tokens"] });
     } else {
       const everRows = [...new Set(launches.map((p) => p.launchpad))].map((lp) => {
@@ -577,7 +586,7 @@ for (const def of ["strict", "default"] as Def[]) {
       const pf = everRows.find((x) => x.lp === "pump-fun");
       const must = [`ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`, ...everRows.filter((x) => x.lp === "pump-fun").map((x) => `${pctText(x.pct)} · ${x.k} of ${big(x.n)}`)];
       if (named.named) must.push(`${name(named.named.lp)}: ${pctText(named.named.pct)} of tokens ever had a real market, the most of any launchpad`);
-      else if (pf) must.push(`pump.fun: ${pctText(pf.pct)} of tokens ever had a real market; too few tokens to name the launchpad with the most`);
+      else if (pf) must.push(`pump.fun: ${pctText(pf.pct)} of tokens ever had a real market; ${named.few ? FEW : "too few tokens to name the launchpad with the most"}`);
       expect.push({ path: "/", def, what: `launchpads card (${def}): mode ever alive${named.named ? `, best ${named.named.lp}` : ", none named"}`, must, mustNot: ["keeps the most of its sampled tokens alive at 24 h"] });
     }
   }

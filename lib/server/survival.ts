@@ -1,6 +1,6 @@
 import { cached } from "./db";
 import { launchpadName } from "../launchpads";
-import { BEST_RULE_TEXT, MIN_ALIVE, observedFor, pickBest, type Backing } from "../core/best";
+import { BEST_RULE_TEXT, MIN_ALIVE, MIN_LAUNCHPADS, TOO_FEW_LAUNCHPADS, bestOf, observedFor, type Backing } from "../core/best";
 import type { Def } from "./overview";
 
 type Point = { hours: number; survival: number; atRisk: number; backing?: Backing };
@@ -45,11 +45,12 @@ export function curvesSentence(d: SurvivalData) {
   const d3 = d.curves.filter((c) => c.launchpad !== "pumpswap").map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p);
   if (!d3.length && d.curves.length) parts.push(`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet, so none is named`);
   if (d3.length) {
-    const best = pickBest(d3, (x) => x.p!.survival, (x) => x.p!.backing);
+    const { best, reason } = bestOf(d3, (x) => x.p!.survival, (x) => x.p!.backing);
     if (best) {
       const b = best.p!.backing!;
       parts.push(`after 3 days the best launchpad, ${launchpadName(best.c.launchpad)}, keeps ${pct(best.p!.survival)} alive (1 in ${Math.round(1 / best.p!.survival)}; ${b.alive} tokens alive of ${b.known} observed)`);
     } else if (d3.every((x) => x.p!.survival === 0)) parts.push("after 3 days no sampled token is alive on any launchpad");
+    else if (reason === "fewLaunchpads") parts.push(`after 3 days, ${TOO_FEW_LAUNCHPADS} (a best launchpad needs at least ${MIN_LAUNCHPADS} launchpads that pass the rule)`);
     else parts.push(`after 3 days too few tokens are still observed to name a best launchpad (${BEST_RULE_TEXT})`);
   }
   return parts.length ? parts.join("; ") + "." : null;

@@ -4,7 +4,7 @@ import { CheckToken } from "@/components/CheckToken";
 import { MiniBars, MiniCurve } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Info } from "@/components/Tooltip";
-import { BEST_RULE_TEXT, MIN_ALIVE, observedFor, pickBest, tooFew } from "@/lib/core/best";
+import { BEST_RULE_TEXT, MIN_ALIVE, TOO_FEW_LAUNCHPADS, bestOf, observedFor, tooFew } from "@/lib/core/best";
 import { lotteryText } from "@/lib/core/odds";
 import { CURVE_HOURS, countsText, gridLabel, pairShare } from "@/lib/core/outlook";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
@@ -24,7 +24,7 @@ type Reach = { multiple: number; k: number; n: number; oneIn: number | null; one
 type Odds = { lottery: Array<{ launchpads: string[]; measured: number; reached: Reach[] }> };
 type Life = { address: string | null; symbol: string; launchpad: string; hours: number; graduated?: boolean; image?: string | null };
 type Highlights = { floorMinutes: number; cohortSize: number; sampled: number; stillAlive: number; deathsInCohort: number; longest: Life | null; fastestDeath: Life | null; longestList?: Life[]; fastestList?: Life[] };
-type Week = { from: string; to: string; capturedDays?: number; capturedHours?: number; sampled: number; everAlive: Share; alive1h: Share & { shown?: boolean }; medianLifeHours: number | null; bestLaunchpad: { launchpad: string; k: number; n: number; pct: number } | null };
+type Week = { bestWhy?: string; from: string; to: string; capturedDays?: number; capturedHours?: number; sampled: number; everAlive: Share; alive1h: Share & { shown?: boolean }; medianLifeHours: number | null; bestLaunchpad: { launchpad: string; k: number; n: number; pct: number } | null };
 type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
 
 /* shares: one decimal under 10 %, whole above */
@@ -114,14 +114,15 @@ export default async function OverviewPage() {
     return { id: c.launchpad, pools: c.pools, v: c.everAlivePct / 100, text: `${pct(c.everAlivePct)} · ${f?.everAlive?.k ?? "–"} of ${n(c.pools)}`, backing: f?.everBacking ?? null };
   }).sort((a, b) => (b.v ?? -1) - (a.v ?? -1) || b.pools - a.pools);
   const withValue = lpRows.filter((r) => r.v !== null);
-  const best = pickBest(withValue, (r) => r.v!, (r) => r.backing);
+  const { best, reason: bestWhy } = bestOf(withValue, (r) => r.v!, (r) => r.backing);
+  const few = bestWhy === "fewLaunchpads";
   const lpMax = Math.max(1e-9, ...withValue.map((r) => r.v!));
   const pumpRow = lpRows.find((r) => r.id === "pump-fun");
   const lpLead = at24
-    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${best.backing!.alive} alive of ${best.backing!.known} observed).` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
+    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${best.backing!.alive} alive of ${best.backing!.known} observed).` : few ? `${pumpRow?.v != null ? `pump.fun: ${pct(pumpRow.v * 100)} alive at 24 h; ` : ""}${TOO_FEW_LAUNCHPADS}.` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
     : best
       ? `${launchpadName(best.id)}: ${pct(best.v! * 100)} of tokens ever had a real market, the most of any launchpad${pumpRow && best.id !== "pump-fun" ? `; pump.fun: ${pct(pumpRow.v! * 100)}` : ""}.`
-      : `${pumpRow ? `pump.fun: ${pct(pumpRow.v! * 100)} of tokens ever had a real market` : "Ever had a real market, by launchpad"}; too few tokens to name the launchpad with the most (${BEST_RULE_TEXT}).`;
+      : `${pumpRow ? `pump.fun: ${pct(pumpRow.v! * 100)} of tokens ever had a real market` : "Ever had a real market, by launchpad"}; ${few ? TOO_FEW_LAUNCHPADS : `too few tokens to name the launchpad with the most (${BEST_RULE_TEXT})`}.`;
 
   /* ---- lifespans ---- */
   const longest = hl?.longestList ?? (hl?.longest ? [hl.longest] : []);
@@ -300,7 +301,7 @@ export default async function OverviewPage() {
               <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
               <div><b>{w.alive1h.shown !== false && w.alive1h.pct !== null ? pct(w.alive1h.pct) : "–"}</b><span>{w.alive1h.shown !== false && w.alive1h.pct !== null ? "alive at 1 h" : `alive at 1 h: ${tooFew(w.alive1h.k)}`}</span></div>
               <div><b>{w.medianLifeHours !== null ? fmtHours(w.medianLifeHours) : "–"}</b><span>median lifetime, ever alive</span></div>
-              <div><b>{w.bestLaunchpad ? launchpadName(w.bestLaunchpad.launchpad) : "–"}</b><span>{w.bestLaunchpad ? `best launchpad, ${pct(w.bestLaunchpad.pct)} ever alive` : "best launchpad: too few tokens to name one"}</span></div>
+              <div><b>{w.bestLaunchpad ? launchpadName(w.bestLaunchpad.launchpad) : "–"}</b><span>{w.bestLaunchpad ? `best launchpad, ${pct(w.bestLaunchpad.pct)} ever alive` : (w.bestWhy === "fewLaunchpads" ? `best launchpad: ${TOO_FEW_LAUNCHPADS}` : "best launchpad: too few tokens to name one")}</span></div>
             </div>
           )}
         </Card>

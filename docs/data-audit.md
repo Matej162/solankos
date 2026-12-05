@@ -138,6 +138,10 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
 - **Weekly (kartica in stran)**: »k of 7 days captured« = celi dnevi tedna, ki jih je pokril dnevni zajem (dnevni zajem:
   24 h pred začetkom; catch-up: razpon nastankov njegovih poolov; prekrivanja enkrat). Pod 7 dni oznaka »Partial week«.
   audit.ts ure in dneve izračuna neodvisno.
+- **»Best launchpad« potrebuje vsaj dva launchpada** (`MIN_LAUNCHPADS`, `bestOf` v `lib/core/best.ts`): najboljši se imenuje
+  samo, če celotno pravilo izpolnjujeta vsaj dva launchpada; sicer »too few launchpads with enough tokens to compare yet«
+  (Survival, Highlights, Weekly, Launchpads, kartica na Overviewu). Povod: na produkciji (strict) je bil pump.fun z 0,3 % pri
+  24 h »najboljši« samo zato, ker je imel kot edini 5 živih (največji vzorec). audit.ts in test preverita oba primera.
 - **Catch-up prag 25 h** (prej 30 h): zamuda GitHubovega urnika 6,7 h je pustila 3. 12. 21:00 – 4. 12. 01:00 brez vzorca.
 - **Vercel Cron** (`vercel.json`, `app/api/cron/daily/route.ts`): ob 18:17 UTC pokliče `workflow_dispatch` za daily.yml
   (mode daily) z `GITHUB_DISPATCH_TOKEN` (fine-grained, samo Actions na solana-pulse); klic brez `Bearer CRON_SECRET` dobi 401.

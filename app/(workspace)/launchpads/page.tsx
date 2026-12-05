@@ -7,7 +7,7 @@ import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { survival } from "@/lib/server/survival";
 import { launchpadName } from "@/lib/launchpads";
-import { BEST_RULE_TEXT, pickBest, type Backing } from "@/lib/core/best";
+import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS, bestOf, type Backing } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Launchpads" };
 export const revalidate = 600;
@@ -30,7 +30,7 @@ export default async function LaunchpadsPage() {
   const rows = [...l.rows].sort((a, b) => (a.launchpad === "pumpswap" ? 1 : b.launchpad === "pumpswap" ? -1 : b.sampled - a.sampled));
   const launchRows = rows.filter((r) => r.launchpad !== "pumpswap");
   /* named only under the best-launchpad rule (lib/core/best.ts) */
-  const best = pickBest(launchRows, (r) => r.everAlivePct, (r) => r.everBacking);
+  const { best, reason: bestWhy } = bestOf(launchRows, (r) => r.everAlivePct, (r) => r.everBacking);
   const none = launchRows.filter((r) => r.everAlivePct === 0);
   const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
@@ -50,7 +50,7 @@ export default async function LaunchpadsPage() {
         <p className="section-note" style={{ margin: 0 }}>
           {best
             ? `Under the ${def} definition, ${launchpadName(best.launchpad)} has the most new tokens that ever had a real market (${best.everAlivePct.toFixed(1)}%, ${best.everBacking!.alive} of ${best.sampled.toLocaleString("en-US")}; ranked: launchpads with ${BEST_RULE_TEXT}).`
-            : `Under the ${def} definition, too few tokens to name the launchpad with the most tokens that ever had a real market (${BEST_RULE_TEXT}).`}
+            : bestWhy === "fewLaunchpads" ? `Under the ${def} definition, ${TOO_FEW_LAUNCHPADS} (naming the launchpad with the most needs at least two that pass: ${BEST_RULE_TEXT}).` : `Under the ${def} definition, too few tokens to name the launchpad with the most tokens that ever had a real market (${BEST_RULE_TEXT}).`}
           {none.length ? ` None of ${none.map((r) => `${launchpadName(r.launchpad)}'s ${r.sampled}`).join(", ")} sampled tokens did.` : ""}
         </p>
         <League rows={rows} curves={s.curves} all={s.all} indexed={indexed} />

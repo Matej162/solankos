@@ -45,15 +45,32 @@ export const tooFew = (k: number) => `too few tokens observed this long yet (${k
 /** "observed for 3.5 days so far": the oldest sampled token's age at its last read. */
 export const observedFor = (hours: number) => `observed for ${hours < 48 ? `${Math.floor(hours)} hours` : `${(hours / 24).toFixed(1)} days`} so far`;
 
+/** At least this many launchpads must pass the whole rule before one is named best (5 December 2026): with a single
+ * one passing, it is "best" only because it has the largest sample (pump.fun 0.3% at 24 h, strict), not the best
+ * survival. */
+export const MIN_LAUNCHPADS = 2;
+export const TOO_FEW_LAUNCHPADS = "too few launchpads with enough tokens to compare yet";
+
 /**
- * The launchpad a sentence may name "best" (4 December 2026): the highest share among launchpads with at least
- * MIN_ALIVE tokens behind it, and only if that one passes the whole rule. A launchpad that fails the rule is not passed
- * over for a lower one: with two daily windows in a week, Meteora DBC (33% ever alive, most of it from one day) failed
- * the window check and LetsBonk (9%) would have been named best. Null: the sentence says there are too few tokens.
+ * The launchpad a sentence may name "best" (4–5 December 2026): the highest share among launchpads with at least
+ * MIN_ALIVE tokens behind it, and only if that one passes the whole rule and at least MIN_LAUNCHPADS launchpads pass it.
+ * A launchpad that fails the rule is not passed over for a lower one: with two daily windows in a week, Meteora DBC
+ * (33% ever alive, most of it from one day) failed the window check and LetsBonk (9%) would have been named best.
+ *   reason  named | fewLaunchpads (the top one passes, fewer than MIN_LAUNCHPADS do) | tooFew (the top one fails) |
+ *           none (no launchpad has MIN_ALIVE tokens behind its share)
  */
-export function pickBest<T>(items: T[], share: (t: T) => number, back: (t: T) => Backing | null | undefined): T | null {
+export function bestOf<T>(items: T[], share: (t: T) => number, back: (t: T) => Backing | null | undefined) {
+  const passing = items.filter((t) => canName(back(t))).length;
   const contenders = items.filter((t) => enoughAlive(back(t)?.alive));
-  if (!contenders.length) return null;
+  if (!contenders.length) return { best: null, reason: "none" as const, passing };
   const top = contenders.reduce((a, b) => (share(b) > share(a) ? b : a));
-  return canName(back(top)) ? top : null;
+  if (!canName(back(top))) return { best: null, reason: "tooFew" as const, passing };
+  if (passing < MIN_LAUNCHPADS) return { best: null, reason: "fewLaunchpads" as const, passing };
+  return { best: top, reason: "named" as const, passing };
+}
+export type BestReason = ReturnType<typeof bestOf>["reason"];
+
+/** The launchpad to name best, or null (bestOf says why). */
+export function pickBest<T>(items: T[], share: (t: T) => number, back: (t: T) => Backing | null | undefined): T | null {
+  return bestOf(items, share, back).best;
 }

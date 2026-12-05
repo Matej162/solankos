@@ -6,7 +6,7 @@ import { etfPanel } from "../pulse/etf-panel.ts";
 import { wilson } from "../pulse/insights.ts";
 import { kaplanMeier, medianHours } from "../pulse/survival.ts";
 import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare } from "../pulse/weights.ts";
-import { pickBest } from "../../lib/core/best.ts";
+import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
 
@@ -120,9 +120,13 @@ await test("best launchpad: the top contender is named only if it passes; a lowe
   /* Meteora 33% fails the window check: LetsBonk 9% must not be named best */
   const week = [{ lp: "meteora-dbc", pct: 32.9, b: b(46, 140, 0.74) }, { lp: "letsbonk-fun", pct: 9.2, b: b(6, 65, 0.5) }];
   assert.equal(pickBest(week, (x) => x.pct, (x) => x.b), null);
-  /* fewer than 5 alive is no contender: the next one is named */
-  const day = [{ lp: "bags-fm", pct: 50, b: b(2, 4, null) }, { lp: "meteora-dbc", pct: 9, b: b(9, 100, null) }];
+  /* fewer than 5 alive is no contender: the next one is named (a second launchpad passes the rule too) */
+  const day = [{ lp: "bags-fm", pct: 50, b: b(2, 4, null) }, { lp: "meteora-dbc", pct: 9, b: b(9, 100, null) }, { lp: "pump-fun", pct: 2, b: b(18, 900, null) }];
   assert.equal(pickBest(day, (x) => x.pct, (x) => x.b)?.lp, "meteora-dbc");
+  /* only one launchpad passes (5 December 2026): "best" only by sample size, so none is named */
+  const alone = [{ lp: "pump-fun", pct: 0.3, b: b(5, 2591, 0.4) }, { lp: "meteora-dbc", pct: 0, b: b(0, 300, 0) }];
+  assert.equal(pickBest(alone, (x) => x.pct, (x) => x.b), null);
+  assert.equal(bestOf(alone, (x) => x.pct, (x) => x.b).reason, "fewLaunchpads");
 });
 
 await test("outlook: plain k of n from the token's grid hour, Wilson on the same counts, too few past the end", () => {
