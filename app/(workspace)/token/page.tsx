@@ -6,10 +6,11 @@ import { CopyButton } from "@/components/CopyButton";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { MiniCurve } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
+import { Faq } from "@/components/Faq";
 import { SurvivalChart } from "@/components/SurvivalChart";
 import { Info } from "@/components/Tooltip";
 import { query } from "@/lib/server/db";
-import { MIN_ALIVE, observedFor, tooFew } from "@/lib/core/best";
+import { MIN_ALIVE, observedFor } from "@/lib/core/best";
 import { countsText, gridLabel } from "@/lib/core/outlook";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
@@ -38,7 +39,7 @@ async function Search({ message }: { message?: string }) {
     return true;
   }).slice(0, 8);
   return (
-    <div className="content">
+    <div className="content dz">
       <header className="page-head"><div><h1 className="page-title">Token report</h1><p className="page-sub">Paste any Solana token address: we measure it live by the same rules as the survival curves and place it on its launchpad&apos;s curve.</p></div></header>
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <CheckToken large />
@@ -88,8 +89,16 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       : { big: `Died at ${hrs(s.lifetimeHours)}`, text: `Its last real trade came ${hrs(s.lifetimeHours)} after ${r.graduated ? "graduation" : "launch"}${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.share)} of ${cohortName} were still alive at that age` : ""}.` };
   const share = `${r.symbol}: ${headline.big} ${headline.text} (${def} definition). Data by CoinGecko API, via Solana Pulse`;
 
+  const faq = [
+    { q: "How is “X% were still alive later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours${sinceGrad}) that were read long enough after creation to reach the later age, the share that was still alive then: k of n, with a 95% Wilson interval on the same counts. One launchpad, so no weights. A later age is shown only with at least ${MIN_ALIVE} tokens alive.`}</p> },
+    { q: "Is this a forecast?", a: <p>No. It is a record of what happened to tokens like this one in our sample, with no adjustment for this token&apos;s own holders, developer or traits.</p> },
+    { q: "Why does a graduated pump.fun token count from graduation?", a: <p>When a pump.fun token graduates it moves to a PumpSwap pool and starts a second life there. It is compared with other PumpSwap pools, and its age is counted from the PumpSwap pool&apos;s creation, not from the pump.fun launch.</p> },
+    { q: "Why does it say “too few tokens observed this long yet”?", a: <p>{`A share needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${r.cohort?.observedHours ? ` (${observedFor(r.cohort.observedHours)})` : ""}.`}</p> },
+    { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the curves. Buyers are not visible in candles, so the buyer condition is not checked here.`}</p> },
+    { q: "How fresh is the report?", a: <p>Each report costs a few CoinGecko calls and is cached for 5 minutes.</p> },
+  ];
   return (
-    <div className="content">
+    <div className="content dz">
       <header className="page-head">
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
           <TokenLogo src={r.image} symbol={r.symbol} size={44} />
@@ -112,7 +121,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           ) : (
             <div className="kpi"><span className="kicker">Launch</span><span className="kpi-value" style={{ fontSize: 17 }}>{lp ?? r.launch.dex}</span><span className="kpi-sub">{new Date(r.launch.createdAt * 1000).toUTCString().slice(5, 22)} UTC{!lp ? " · not a sampled launchpad" : ""}</span></div>
           )}
-          <div className="kpi"><span className="kicker">{r.graduated ? "Age since graduation" : "Age"}</span><span className="kpi-value">{hrs(r.launch.ageHours)}</span><span className="kpi-sub">{s.tradedMinutes.toLocaleString("en-US")} traded minutes{s.complete ? "" : " (recent part only)"}</span></div>
+          <div className="kpi"><span className="kicker">{r.graduated ? "Age since graduation" : "Age"}{r.graduated && <Info text="A graduated pump.fun token is compared with PumpSwap pools, and its age counts from the PumpSwap pool's creation, not from the pump.fun launch." />}</span><span className="kpi-value">{hrs(r.launch.ageHours)}</span><span className="kpi-sub">{s.tradedMinutes.toLocaleString("en-US")} traded minutes{s.complete ? "" : " (recent part only)"}</span></div>
           <div className="kpi"><span className="kicker">Status · {def}<Info text="Alive: a real trade (definition met in 24 h, still trading at its hourly pace) within the last 6 hours." /></span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive"}</span><span className="kpi-sub">{s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition"}</span></div>
           <div className="kpi"><span className="kicker">Cohort alive at this age</span><span className="kpi-value">{r.cohort?.atAge ? pct(r.cohort.atAge.share) : "–"}</span><span className="kpi-sub">{r.cohort?.atAge?.n !== undefined ? `${r.cohort.atAge.k} of ${r.cohort.atAge.n} ${cohortName} read this long after ${r.graduated ? "graduation" : "launch"}` : r.cohort ? `${cohortName}, sample n=${r.cohort.pools.toLocaleString("en-US")}` : "launchpad not sampled"}</span></div>
           <div className="kpi"><span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span><span className="kpi-value">{r.multiple ? `${r.multiple.toFixed(1)}×` : "–"}</span><span className="kpi-sub">{r.multiple ? "from the minute 5–15 price" : s.complete ? "no trade in minutes 5–15" : "history too long to read here"}</span></div>
@@ -127,7 +136,6 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </p>
         <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{headline.text}</p>
         {!lp && (s.everAlive && !s.alive || !s.everAlive) && <span className="kpi-sub">We don&apos;t sample this launchpad yet, so there is no cohort to compare with.</span>}
-        {r.graduated && <span className="kpi-sub">Graduated pump.fun token: compared with PumpSwap pools, and its age is counted from graduation (the PumpSwap pool&apos;s creation), not from the pump.fun launch.</span>}
         {ol?.kind === "ok" && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18, marginTop: 6 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 1, background: "var(--line)", border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>
@@ -144,35 +152,35 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
                 <span className="kicker">Half of the cohort gone after</span>
                 <span style={{ fontSize: 17, fontWeight: 600 }}>{ol.halfGone ? later(ol.halfGone.after) : "–"}</span>
               </div>
-              <div style={{ background: "var(--panel)", padding: "8px 16px" }} className="kpi-sub">{ol.halfGone ? `By ${gridLabel(ol.halfGone.at)}${sinceGrad}, at most half of those alive at ${gridLabel(ol.from)} were still alive.` : `More than half were still alive at ${gridLabel(ol.to)}${sinceGrad}, the last age with ${MIN_ALIVE}+ tokens alive.`} Only ages with at least {MIN_ALIVE} tokens alive are shown; n counts the tokens alive at {gridLabel(ol.from)} that had time to reach the later age.</div>
+              <div style={{ background: "var(--panel)", padding: "8px 16px" }} className="kpi-sub">{ol.halfGone ? `By ${gridLabel(ol.halfGone.at)}${sinceGrad}, at most half of those alive at ${gridLabel(ol.from)} were still alive.` : `More than half were still alive at ${gridLabel(ol.to)}${sinceGrad}, the last age with ${MIN_ALIVE}+ tokens alive.`}</div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <b style={{ fontSize: 14 }}>The cohort from this age on</b>
-              <span className="kpi-sub">Every token on this line was alive at {gridLabel(ol.from)}{sinceGrad}; the line is the share still alive after each extra hour.</span>
+              <b style={{ fontSize: 14, display: "inline-flex", alignItems: "center" }}>The cohort from this age on<Info text={`Every token on this line was alive at ${gridLabel(ol.from)}${sinceGrad}; each point is the share still alive at a later hour (k of n), shown with at least ${MIN_ALIVE} alive.`} /></b>
               <MiniCurve label="Share of the cohort still alive after the token's current age" height={190} xMax={ol.to - ol.from}
                 points={[{ x: 0, y: 1, tip: `At ${gridLabel(ol.from)}: ${ol.aliveAtA} tokens alive` }, ...ol.forward.map((p) => ({ x: p.after, y: p.share, tip: `${later(p.after)} later (at ${gridLabel(p.hours)}): ${pct(p.share)} still alive · ${countsText(p)}` }))]}
                 xTicks={[{ x: 0, label: "now" }, ...ol.horizons.map((h) => ({ x: h.after, label: `+${h.after < 48 ? `${h.after}h` : `${+(h.after / 24).toFixed(1)}d`}` }))]} />
-              <span className="kpi-sub mono">{r.cohort?.observedHours ? `${observedFor(r.cohort.observedHours)} · ` : ""}a record of what happened to the sample, not a forecast</span>
+              <span className="src">{r.cohort?.observedHours ? `${observedFor(r.cohort.observedHours)} · ` : ""}a record, not a forecast</span>
             </div>
           </div>
         )}
-        {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length < 2 && <span className="kpi-sub">The {cohortName} curve stops at {gridLabel(r.cohort.points.at(-1)?.hours ?? 0)}: fewer than {MIN_ALIVE} sampled tokens are alive later{r.cohort.observedHours ? ` (${observedFor(r.cohort.observedHours)})` : ""}.</span>}
+        {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length < 2 && <span className="src">The {cohortName} curve stops at {gridLabel(r.cohort.points.at(-1)?.hours ?? 0)}: fewer than {MIN_ALIVE} sampled tokens are alive later{r.cohort.observedHours ? ` (${observedFor(r.cohort.observedHours)})` : ""}.</span>}
         {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length >= 2 && (
           <SurvivalChart curves={[{ launchpad: r.launch.launchpadId ?? "all", pools: r.cohort.pools, everAlivePct: r.cohort.everAlivePct, points: r.cohort.points }]} height={260}
             marker={{ hours: Math.max(1, s.alive ? r.launch.ageHours : s.everAlive ? s.lifetimeHours : 1), label: `$${r.symbol} · ${s.alive ? hrs(r.launch.ageHours) : s.everAlive ? `died ${hrs(s.lifetimeHours)}` : "never alive"}` }} />
         )}
-        {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length >= 2 && <span className="kpi-sub">Same curve as the Survival page (Kaplan–Meier): {cohortName} in our sample, {def} definition; the line marks this token. {r.sampleDays ? `Sample launched ${r.sampleDays.first.slice(0, 10)} to ${r.sampleDays.last.slice(0, 10)}.` : ""}</span>}
+        {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length >= 2 && <span className="src">Same curve as the Survival page (Kaplan–Meier) · {cohortName} · {def}{r.sampleDays ? ` · launched ${r.sampleDays.first.slice(0, 10)} to ${r.sampleDays.last.slice(0, 10)}` : ""}</span>}
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title">Pools</h2><span className="kicker">Top pools on CoinGecko</span></div>
+          <div className="section-head"><h2 className="section-title">Pools</h2></div>
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
             <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={r.image} symbol={r.symbol} size={18} />{p.name}</span></td><td style={{ textAlign: "left" }}>{p.dex}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
           </table>
-          <span className="kpi-sub">Measured from minute candles of the launch pool{r.pools.length > 1 ? " and the most liquid pool" : ""}; buyers are not visible in candles, so the buyer condition is not checked here (see Method).</span>
+          <span className="src">top pools on CoinGecko · live</span>
       </section>
-      <footer className="kpi-sub">Data by CoinGecko API (on-chain token, pools, minute OHLCV, Token Info). Live, cached 5 minutes.</footer>
+      <Faq items={faq} />
+      <footer className="src">Data by CoinGecko API (on-chain token, pools, minute OHLCV, Token Info) · live, cached 5 minutes.</footer>
     </div>
   );
 }

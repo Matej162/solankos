@@ -6,6 +6,7 @@ import { EmbedButton } from "@/components/EmbedButton";
 import { MoversTable } from "@/components/MoversTable";
 import { SolPriceChart } from "@/components/SolPriceChart";
 import { TokenLogo } from "@/components/TokenLogo";
+import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { tooFew } from "@/lib/core/best";
 import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence } from "@/lib/server/overview";
@@ -41,7 +42,7 @@ export default async function MarketPage() {
   const shareText = insight ? `${insight.highlight} ${insight.text} (${insight.note}). Data by CoinGecko API, via Solana Pulse` : "";
 
   return (
-    <div className="content">
+    <div className="content dz">
       <header className="page-head">
         <div>
           <h1 className="page-title">Market</h1>
@@ -79,7 +80,6 @@ export default async function MarketPage() {
               <span className="kicker">Sampled today / alive 1h<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
               <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
               <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h, weighted by launches · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
-              {cohort && <span className="kpi-sub">of ~{Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed in the 24 h before the capture of {cohort.window.split("|")[1]}</span>}
             </div>
             <div className="kpi" style={{ background: "var(--acc-tint)" }}>
               <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>Degen index <span className="badge badge-warn">Calibrating</span></span>
@@ -108,15 +108,13 @@ export default async function MarketPage() {
 
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Degen Index</h3><span className="badge badge-warn">Calibrating</span></div>
-              <p className="section-note" style={{ margin: 0 }}>
-                The index needs {minDays} days of daily data to rank each day against the last 30; we have {degenDays}. Until then we show its parts{indexFrom ? `; the first value appears on ${indexFrom}` : ""}.
-              </p>
+              <p className="section-note" style={{ margin: 0 }}>{`The index needs ${minDays} days of daily data; we have ${degenDays}, so these are its parts.`}</p>
               {latestWindow && (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 12px", fontSize: 13 }}>
                   <span style={{ color: "var(--text2)" }}>Launches indexed per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
                   <span style={{ color: "var(--text2)" }}>Alive at 24 h ({def}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
                   <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
-                  <span className="kpi-sub" style={{ gridColumn: "1 / -1" }}>Daily capture of {latestWindow.window.split("|")[1]} (24 h before it) · sample n={latestWindow.sampled} launches, PumpSwap left out, weighted by launches per launchpad</span>
+                  <span className="src" style={{ gridColumn: "1 / -1" }}>capture of {latestWindow.window.split("|")[1]} · n={latestWindow.sampled} launches · PumpSwap left out · weighted</span>
                 </div>
               )}
             </div>
@@ -157,13 +155,20 @@ export default async function MarketPage() {
             </div>
             {memeSentence(o.memeSeries) && <p className="section-note" style={{ margin: 0 }}>{memeSentence(o.memeSeries)}</p>}
             <AreaChart points={o.memeSeries} label="Solana memecoins market cap" />
-            <span className="kpi-sub">{o.recon ? `Dashed: reconstructed from the top ${o.recon.top} memecoins of ${o.recon.date} (${o.recon.coveragePct}% of the category that day). ` : "Dashed: reconstructed. "}{o.measuredFrom ? `Solid: measured daily from ${o.measuredFrom}.` : ""}</span>
+            <span className="src">dashed: reconstructed · solid: measured daily{o.measuredFrom ? ` from ${o.measuredFrom}` : ""} · CoinGecko</span>
           </div>
         </div>
       </section>
 
       <MoversTable movers={movers} asOf={asOf(movers)} />
-      <footer className="kpi-sub">Data by CoinGecko API (market, on-chain), SoSoValue (SOL ETF). Pulse figures from our daily sample; see Method.</footer>
+      <Faq items={[
+        { q: "What is meme dominance?", a: <p>The market cap of CoinGecko&apos;s “Solana Meme” category divided by SOL&apos;s market cap. Stablecoin dominance is USDC + USDT issued on Solana divided by SOL&apos;s market cap.</p> },
+        { q: "Why is part of the memecoin chart dashed?", a: <p>{o.recon ? `Before our daily record started, the history is rebuilt from today's top ${o.recon.top} memecoins (${o.recon.date}; they were ${o.recon.coveragePct}% of the category that day), so it understates the past. From ${o.measuredFrom ?? "the first daily record"} the line is the category's own daily value.` : "Before our daily record started, the history is rebuilt from today's largest memecoins and understates the past."}</p> },
+        { q: "What is the Degen Index?", a: <p>{`A daily score of launch activity, first-hour buying and survival, each ranked against the last 30 days. It needs ${minDays} days of daily data and we have ${degenDays}${indexFrom ? `; the first value appears on ${indexFrom}` : ""}. Until then the page shows its parts.`}</p> },
+        { q: "What is “sampled today”?", a: <p>{cohort ? `Our latest daily random sample of new launches (every launchpad except PumpSwap): ${cohort.eligible1h} tokens at least an hour old, of about ${Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed in the 24 h before the capture of ${cohort.window.split("|")[1]}. The share alive at 1 h is weighted by launches per launchpad.` : "Our latest daily random sample of new launches; none yet."}</p> },
+        { q: "Where does the data come from?", a: <p>Market data from the CoinGecko API (prices, categories, on-chain supply), SOL ETF flows from SoSoValue, and survival figures from our own daily sample.</p> },
+      ]} />
+      <footer className="src">Data by CoinGecko API (market, on-chain) · SoSoValue (SOL ETF) · Pulse figures from our daily sample.</footer>
     </div>
   );
 }

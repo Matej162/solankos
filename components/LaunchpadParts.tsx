@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { SurvivalChart, type Curve } from "./SurvivalChart";
-import { MIN_ALIVE } from "@/lib/core/best";
 
 type Row = {
   launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null;
@@ -37,7 +36,6 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
           <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>Launches indexed / day</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>mean of the daily captures, PumpSwap not counted</td></tr></tfoot>
         </table>
       </div>
-      <span className="kpi-sub">* Median lifetime: among tokens that ever had a real market, the age by which half were dead (Kaplan–Meier, tokens still alive count as alive), the same measure as on Survival. Alive 24h: Kaplan–Meier, after the slash the tokens still observed and alive; “–” when fewer than {MIN_ALIVE} are (how many so far in brackets), and the median likewise. Shares weighted by launches per capture day. † Graduated: weighted share among the sampled tokens whose graduation status was read at 24 h or older (k/n after it); the Graduation theater table below counts every sampled token, read at any age, unweighted, so its numbers differ. PumpSwap pools are graduated pump.fun tokens counted from graduation, so they are not compared with launchpads.</span>
       {curve && (
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
           <b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b>

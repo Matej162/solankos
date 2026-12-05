@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE, tooFew } from "@/lib/core/best";
 
@@ -10,13 +10,16 @@ import { MIN_ALIVE, tooFew } from "@/lib/core/best";
 type Point = { hours: number; survival: number; atRisk: number; backing?: { alive: number } };
 export type DCurve = { launchpad: string; pools: number; everAlivePct: number; points: Point[]; aliveSoFar?: Record<number, number> };
 
-/* standard horizons; a point only where the curve has one (MIN_ALIVE alive, lib/core/best.ts) */
-const HORIZONS = [1, 6, 24, 72, 168, 336];
-const label = (h: number) => (h < 24 ? `${h}h` : h % 24 === 0 && h < 168 ? (h === 24 ? "24h" : `${h / 24}d`) : `${h / 24}d`);
+/* the time axis: logarithmic and fixed from 1 h to 7 d, whatever the data reach (5 December 2026) */
+const TICKS: Array<[number, string]> = [[1, "1h"], [3, "3h"], [6, "6h"], [12, "12h"], [24, "1d"], [72, "3d"], [168, "7d"]];
+/* marked points; the line itself runs through every hour the curve has (each with MIN_ALIVE alive, lib/core/best.ts) */
+const MARKS = [1, 6, 24, 72, 168];
+const END = 168;
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 const name = (id: string) => (id === "pumpswap" ? "PumpSwap (graduated pump.fun)" : launchpadName(id));
+const hrs = (h: number) => (h < 48 ? `${h} h` : `${h / 24} d`);
 
-/** Curves by launchpad: points on the standard horizons, chips under the chart, range buttons for horizons the data has. */
+/** Curves by launchpad: a line through every hour with MIN_ALIVE alive, marks at 1 h, 6 h, 1 d, 3 d, 7 d, a ring at the end. */
 export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1100);
@@ -30,43 +33,40 @@ export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const pts = (c: DCurve) => HORIZONS.map((h) => c.points.find((p) => p.hours === h)).filter((p): p is Point => !!p);
-  const maxHour = Math.max(1, ...curves.flatMap((c) => pts(c).map((p) => p.hours)));
-  /* range buttons: only horizons some curve already reaches */
-  const ranges = [24, 72, 168, 336].filter((h) => h <= maxHour);
-  const [range, setRange] = useState<number>(ranges.at(-1) ?? maxHour);
-  const end = Math.max(6, ranges.includes(range) ? range : maxHour);
-  const hs = HORIZONS.filter((h) => h <= end);
+  const line = (c: DCurve) => c.points.filter((p) => p.hours >= 1 && p.hours <= END);
   const value = (c: DCurve, p: Point) => (mode === "alive" ? (c.everAlivePct > 0 ? p.survival / (c.everAlivePct / 100) : 0) : p.survival);
-  const shown = curves.filter((c) => !hidden.includes(c.launchpad) && pts(c).length);
-  const max = Math.max(0.02, ...shown.flatMap((c) => pts(c).filter((p) => p.hours <= end).map((p) => Math.min(1, value(c, p)))));
-  const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((s) => max / s <= 6) ?? 0.25;
+  const shown = curves.filter((c) => !hidden.includes(c.launchpad) && line(c).length);
+  const max = Math.max(0.02, ...shown.flatMap((c) => line(c).map((p) => Math.min(1, value(c, p)))));
+  const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((x) => max / x <= 6) ?? 0.25;
   const top = Math.min(1, Math.ceil(max / step) * step);
   const H = 380, pad = { l: 44, r: 18, t: 14, b: 26 };
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(end)) * (width - pad.l - pad.r));
+  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(END)) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (H - pad.t - pad.b));
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
-  const hx = hover !== null ? hs[hover] : null;
+  const hoverHours = [...new Set(shown.flatMap((c) => line(c).map((p) => p.hours)))].sort((a, b) => a - b);
+  const hx = hover !== null ? hoverHours[hover] ?? null : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <div className="dz-seg"><button data-on={mode === "launched"} onClick={() => setMode("launched")}>% of launched</button><button data-on={mode === "alive"} onClick={() => setMode("alive")}>% of ever alive</button></div>
-        {ranges.length > 1 && <div className="dz-seg">{ranges.map((h) => (<button key={h} data-on={end === h} onClick={() => setRange(h)}>{label(h).toUpperCase()}</button>))}</div>}
       </div>
       <div ref={ref} style={{ position: "relative" }}>
         <svg className="chart-svg" viewBox={`0 0 ${width} ${H}`} height={H} role="img" aria-label="Survival curves by launchpad"
-          onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * width; let b = 0; hs.forEach((h, i) => { if (Math.abs(x(h) - px) < Math.abs(x(hs[b]) - px)) b = i; }); setHover(b); }}
+          onMouseMove={(e) => { if (!hoverHours.length) return; const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * width; let b = 0; hoverHours.forEach((h, i) => { if (Math.abs(x(h) - px) < Math.abs(x(hoverHours[b]) - px)) b = i; }); setHover(b); }}
           onMouseLeave={() => setHover(null)}>
           {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 10} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-          {hs.map((h) => (<text key={h} className="chart-axis" x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === end ? "end" : "middle"}>{label(h)}</text>))}
+          {TICKS.map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
           {shown.map((c) => {
-            const p = pts(c).filter((q) => q.hours <= end);
-            const last = pts(c).at(-1)!;
+            const p = line(c), last = p.at(-1)!;
+            const col = launchpadColor(c.launchpad);
             return (
               <g key={c.launchpad}>
-                {p.length > 1 && <path d={p.map((q, i) => `${i ? "L" : "M"}${x(q.hours)},${y(Math.min(1, value(c, q)))}`).join("")} fill="none" stroke={launchpadColor(c.launchpad)} strokeWidth={2} strokeLinejoin="round" />}
-                {p.map((q) => <circle key={q.hours} cx={x(q.hours)} cy={y(Math.min(1, value(c, q)))} r={q === last ? 4.5 : 3.5} fill={q === last ? "var(--panel)" : launchpadColor(c.launchpad)} stroke={launchpadColor(c.launchpad)} strokeWidth={q === last ? 2 : 0} />)}
+                {p.length > 1 && <path d={p.map((q, i) => `${i ? "L" : "M"}${x(q.hours)},${y(Math.min(1, value(c, q)))}`).join("")} fill="none" stroke={col} strokeWidth={2} strokeLinejoin="round" />}
+                {p.filter((q) => MARKS.includes(q.hours) && q !== last).map((q) => <circle key={q.hours} cx={x(q.hours)} cy={y(Math.min(1, value(c, q)))} r={3.5} fill={col} />)}
+                {/* the end: a ring (a launchpad with a single point is a dot in a ring) */}
+                <circle cx={x(last.hours)} cy={y(Math.min(1, value(c, last)))} r={5} fill="var(--panel)" stroke={col} strokeWidth={2} />
+                {p.length === 1 && <circle cx={x(last.hours)} cy={y(Math.min(1, value(c, last)))} r={2} fill={col} />}
               </g>
             );
           })}
@@ -74,24 +74,22 @@ export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
         </svg>
         {hx !== null && (
           <div className="chart-tip" style={{ left: `${(x(hx) / width) * 100}%`, top: 10, transform: "translate(-50%, 0)" }}>
-            <div style={{ fontWeight: 600, marginBottom: 4 }}>{label(hx)} after launch</div>
-            {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = pts(c).at(-1); return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{name(c.launchpad)}</span><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : last && hx > last.hours ? "observed so far: ends earlier" : "–"}</span></div>); })}
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>{hrs(hx)} after launch</div>
+            {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = line(c).at(-1)!; return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{name(c.launchpad)}</span><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : hx > last.hours ? `observed so far: to ${hrs(last.hours)}` : "–"}</span></div>); })}
           </div>
         )}
       </div>
       <div className="dz-chips">
         {curves.map((c) => {
-          const none = !pts(c).length;
+          const none = !line(c).length;
           return (
             <button key={c.launchpad} className="dz-chip" data-off={none || hidden.includes(c.launchpad)} disabled={none} title={none ? `Fewer than ${MIN_ALIVE} sampled tokens alive at 1 h yet (${c.aliveSoFar?.[1] ?? 0} so far)` : undefined}
-              onClick={() => setHidden((h) => (h.includes(c.launchpad) ? h.filter((x) => x !== c.launchpad) : [...h, c.launchpad]))} aria-pressed={!hidden.includes(c.launchpad)}>
+              onClick={() => setHidden((h) => (h.includes(c.launchpad) ? h.filter((v) => v !== c.launchpad) : [...h, c.launchpad]))} aria-pressed={!hidden.includes(c.launchpad)}>
               <span style={{ width: 12, height: 3, borderRadius: 2, background: launchpadColor(c.launchpad) }} />
               <b>{name(c.launchpad)}</b><span className="mono">n={c.pools.toLocaleString("en-US")}</span>
-              {none && <span className="dz-chip-why">fewer than {MIN_ALIVE} alive at 1 h yet</span>}
             </button>
           );
         })}
-        <span className="dz-chip-key"><span className="dz-ring" />end of a line: observed so far</span>
       </div>
     </div>
   );

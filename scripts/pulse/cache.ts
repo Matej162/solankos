@@ -203,20 +203,6 @@ function funnelAll(pools: Pool[], definition: Definition) {
   ] };
 }
 
-/**
- * "Survive the first hour" (5 December 2026): among new launches read at least 24 h after creation (time to reach 24 h,
- * whatever happened), the share alive at 24 h of those alive at 1 h against that of all the others, weighted by
- * launches, k of n tokens and the interval of each. The multiplier only when both groups have MIN_ALIVE alive at 24 h.
- */
-function firstHour(pools: Pool[], definition: Definition) {
-  const g = pools.filter((p) => isLaunch(p.launchpad) && p.observedAt - p.createdAt >= 86_400);
-  const rows = g.map((p) => ({ l: lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: p.w }));
-  const at = (l: (typeof rows)[number]["l"], t: number) => l.everAlive && (l.hours > t || (l.censored && l.hours >= t));
-  const group = (inGroup: (l: (typeof rows)[number]["l"]) => boolean) => { const s = weightedShare(rows.filter((r) => inGroup(r.l)).map((r) => ({ x: at(r.l, 24), w: r.w }))); return { k: s.k, n: s.n, pct: s.n ? s.pct : null, low: s.n ? s.low : null, high: s.n ? s.high : null }; };
-  const alive1h = group((l) => at(l, 1)), rest = group((l) => !at(l, 1));
-  return { alive1h, rest, times: enoughAlive(alive1h.k) && enoughAlive(rest.k) && rest.pct ? alive1h.pct! / rest.pct : null };
-}
-
 /** One week of the sample (tokens launched in [from, to)), for the Weekly report. Week-over-week only makes sense
  * when both weeks come from the daily capture: `daily` says which share of the week's tokens did. */
 function week(pools: Pool[], definition: Definition, from: number, to: number) {
@@ -276,7 +262,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
       funnel: funnel(pools, definition),
       killZone: { all: killZone(pools, definition, LAUNCH_PADS), pumpFun: killZone(pools, definition, ["pump-fun"]), pumpSwap: killZone(pools, definition, ["pumpswap"]) },
       neverAlive: neverAlive(pools, definition),
-      funnelAll: funnelAll(pools, definition), firstHour: firstHour(pools, definition),
+      funnelAll: funnelAll(pools, definition),
       pump: pumpConditional(pools, definition),
     });
     await write(db, `odds:${def}`, {

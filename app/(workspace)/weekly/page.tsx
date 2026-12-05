@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { ThreadCopy } from "@/components/ThreadCopy";
+import { Faq } from "@/components/Faq";
+import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { solChart } from "@/lib/server/coingecko";
 import { defFrom, overview } from "@/lib/server/overview";
@@ -85,13 +87,11 @@ export default async function WeeklyPage() {
   ].filter((x): x is string => !!x);
 
   return (
-    <div className="content">
+    <div className="content dz">
       <header className="page-head">
-        <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Composed from the data every day; tokens launched {range} (UTC){days}, market read at the end of that day.</p></div>
+        <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Tokens launched {range} (UTC){days}.{partial && <> <span className="badge badge-warn">Partial week</span><Info text={`The daily capture covered ${c.capturedDays} of these 7 days (${Math.round(c.capturedHours ?? 0)} h); every number describes only the captured hours.`} /></>}</p></div>
         <DefinitionBadge value={def} />
       </header>
-      {partial && <p className="section-note" style={{ margin: 0 }}><span className="badge badge-warn" style={{ marginRight: 8 }}>Partial week</span>The daily capture covered {c.capturedDays} of these 7 days ({Math.round(c.capturedHours ?? 0)} h); every number describes only the captured hours, not the whole week.</p>}
-      {!wow && <p className="section-note" style={{ margin: 0 }}>No week-over-week comparison yet: every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own. Comparisons appear once two weeks of daily capture exist.</p>}
       <section className="panel">
         <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
           <div className="kpi"><span className="kicker">Sampled launches</span><span className="kpi-value">{c.sampled.toLocaleString("en-US")}</span><span className="kpi-sub">{(c.daily * 100).toFixed(0)}% from the daily capture · no PumpSwap</span></div>
@@ -103,10 +103,17 @@ export default async function WeeklyPage() {
         </div>
       </section>
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">X thread</h2><span className="kicker">{posts.length} posts · every number from the data above</span></div>
+        <div className="section-head"><h2 className="section-title">X thread</h2><span className="src">{posts.length} posts · every number from the data above</span></div>
         <ThreadCopy posts={posts} />
       </section>
-      <footer className="kpi-sub">Sample figures from our daily random sample of new launches ({def} definition, weighted by launches per launchpad); market data by CoinGecko API at the end of the week; SOL ETF by SoSoValue.</footer>
+      <Faq items={[
+        { q: "Which week is this?", a: <p>{`The last 7 closed UTC days before the day of the latest daily capture: tokens launched ${range}. The report is composed again every day, and the market is read at the end of that week, never live.`}</p> },
+        { q: "What does “Partial week” mean?", a: <p>{`The daily capture samples the 24 hours before each run. This week it covered ${c.capturedDays ?? "–"} of the 7 days (${Math.round(c.capturedHours ?? 0)} h), so every survival number describes only those hours. A week is whole once the capture ran on all 7 days.`}</p> },
+        { q: "Why is there no week-over-week change?", a: <p>Every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own yet. Changes appear once two whole weeks of daily capture exist.</p> },
+        { q: "How is the best launchpad of the week chosen?", a: <p>{`The highest share of tokens ever alive among launchpads with at least 5 such tokens, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
+        { q: "Can I post the thread?", a: <p>Yes: every post is built from the numbers on this page, with the data sources named. Copy a post or the whole thread.</p> },
+      ]} />
+      <footer className="src">Daily random sample of new launches ({def}, weighted by launches) · market by CoinGecko API at the week&apos;s end · SOL ETF by SoSoValue.</footer>
     </div>
   );
 }

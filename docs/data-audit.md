@@ -152,6 +152,14 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
 - **Meteora DBC brez črte**: krivulja se je končala točno pri 1 h, star graf pa je risal črto šele iz dveh točk. Lokalno
   strict: 16 kdaj živih, vseh 16 diplomiranih, živih pri 25 min 16, pri 1 h 10, pri 3 h 2 (mediana 64 min). Nov graf pokaže
   tudi eno točko; pod grafom vrstica, kadar se črta konča do 3 h in je ≥ 80 % kdaj živih diplomiranih (`everK`, `everGraduated`).
+- **Čist izgled na vseh straneh** (6. 12.): vsaka plošča ima naslov, največ en kratek stavek, graf/tabelo in eno vrstico
+  vira (`.src`); kar je nujno za branje grafa, je v »i« (besedilo je tudi `aria-label`, zato ga audit bere v HTML), vse
+  ostalo v razdelku »Questions and answers« na dnu strani (`components/Faq.tsx`: harmonika, odprt en odgovor, vsi odgovori
+  so v HTML). Method je v celoti Q&A. Samodejna pojasnila (Meteora DBC, merilna meja, delni teden, »today's sample«, Odds)
+  so odgovori s številkami iz predpomnilnika; audit.ts jih preveri z neodvisnim izračunom.
+- **Survival**: okvir »Alive at 1 h → X% alive at 24 h« s tabelo 1/3/6/12 h (vrstica samo z ≥ 5 živimi pri 24 h, »vs launch«
+  siv z »i«); primerjava »vs the rest« odstranjena (po definiciji vedno 0). Graf: črta skozi vse ure, oznake na 1 h, 6 h,
+  1 d, 3 d, 7 d, os logaritemska in fiksna 1 h–7 d, obroček na koncu, ena sama točka kot točka v obročku.
 - **Catch-up prag 25 h** (prej 30 h): zamuda GitHubovega urnika 6,7 h je pustila 3. 12. 21:00 – 4. 12. 01:00 brez vzorca.
 - **Vercel Cron** (`vercel.json`, `app/api/cron/daily/route.ts`): ob 18:17 UTC pokliče `workflow_dispatch` za daily.yml
   (mode daily) z `GITHUB_DISPATCH_TOKEN` (fine-grained, samo Actions na solana-pulse); klic brez `Bearer CRON_SECRET` dobi 401.

@@ -283,6 +283,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   const page = cache.get("odds:strict")?.lottery?.[0];
   add("lottery: with prices, new launches (pools)", page?.priced, pricedPools, "");
   add("lottery: measured (traded in minutes 5–15)", page?.measured, items.length, "");
+  expect.push({ path: "/odds", what: "Q&A: how the odds are measured", must: [`${big(items.length)} tokens still traded in that window; ${big(pricedPools - items.length)} of ${big(pricedPools)} with prices did not`], mustNot: [] });
   for (const x of [2, 10, 100, 1000]) {
     const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
     const r = page?.reached.find((y: { multiple: number }) => y.multiple === x);
@@ -453,7 +454,7 @@ for (const def of ["strict", "default"] as Def[]) {
   else if (!n3.contenders) expect.push({ path: "/survival", what: "best at 3 d: no launchpad with 5 alive", must: [`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet`], mustNot: ["after 3 days the best launchpad"] });
   else expect.push({ path: "/survival", what: "best at 3 d: too few to name", must: ["after 3 days too few tokens are still observed to name a best launchpad"], mustNot: ["after 3 days the best launchpad"] });
   const ne = top(ever, (x) => x.pct);
-  if (ne.named) expect.push({ path: "/launchpads", what: `most ever alive: ${ne.named.lp}`, must: [`${ne.named.pct.toFixed(1)}%, ${ne.named.b.alive} of ${big(ne.named.n)}; ranked`], mustNot: [] });
+  if (ne.named) expect.push({ path: "/launchpads", what: `most ever alive: ${ne.named.lp}`, must: [`${ne.named.pct.toFixed(1)}%, ${ne.named.b.alive} of ${big(ne.named.n)})`], mustNot: [] });
   else if (ne.few) expect.push({ path: "/launchpads", what: "most ever alive: one launchpad passes, none named", must: [FEW], mustNot: ["has the most new tokens"] });
   else expect.push({ path: "/launchpads", what: "most ever alive: too few to name", must: ["too few tokens to name the launchpad"], mustNot: ["has the most new tokens"] });
   /* Highlights: latest daily sample, new launches observed >= 1 h, alive past 1 h; one window by design */
@@ -465,6 +466,11 @@ for (const def of ["strict", "default"] as Def[]) {
     return { lp, k, n: g.length, b: { alive: k, known: g.length, top: null } };
   });
   const hlR = top(hl, (x) => x.k / x.n), hlTop = hlR.named;
+  {
+    const floor = RULES[def].t;
+    const deaths = cohort.map((p) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def)).filter((l) => l.ever && !l.alive);
+    expect.push({ path: "/highlights", what: "Q&A: measurement floor", must: [`a token needs ${floor} traded minutes before it counts as alive`, `${deaths.filter((l) => l.hours * 60 < floor + 5).length} of ${deaths.length} deaths came within ${floor + 5} min`], mustNot: [] });
+  }
   if (hlTop) expect.push({ path: "/highlights", what: `launchpad of the day: ${hlTop.lp}`, must: [`(${hlTop.k} of ${hlTop.n}, 95% CI`], mustNot: [] });
   else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in the latest daily sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
@@ -552,6 +558,10 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: Overview today, still alive (%; "–" under ${MIN_ALIVE}: ${still.k})`, t?.alive.pct, gate(still.k, still.pct), "%");
   add(`${def}: Overview today, still alive (tokens)`, t?.alive.k, still.k, "");
   add(`${def}: Overview today, n`, t?.never.n, today.length, "");
+  if (def === "strict") {
+    const launchesLatest = [...groups.entries()].filter(([key]) => key.startsWith(`daily|${latest}|`) && !key.endsWith("|pumpswap")).reduce((a, [, g]) => a + Math.max(g.pages * 20, g.measured), 0);
+    expect.push({ path: "/", what: "Q&A: today's sample", must: [`${big(today.length)} tokens were at least an hour old at their last read, out of about ${big(launchesLatest)} launches indexed`], mustNot: [] });
+  }
   /* the three parts are every token once */
   if (t && t.never.k + t.died.k + t.alive.k !== t.never.n) rule.push(`${def} Overview today: ${t.never.k} + ${t.died.k} + ${t.alive.k} tokens is not n=${t.never.n}`);
   /* Launchpads card: alive at 24 h, curve point (PumpSwap left out), best only under the rule */
@@ -611,7 +621,8 @@ for (const def of ["strict", "default"] as Def[]) {
       add(`${def}: weekly hours covered by the daily capture`, wkc.capturedHours ?? null, hours, "h");
       add(`${def}: weekly days captured (of 7)`, wkc.capturedDays ?? null, daysCap, "");
       expect.push({ path: "/", def, what: `weekly card (${def}): ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: [] });
-      if (def === "strict") expect.push({ path: "/weekly", what: `weekly page: ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: [] });
+      if (def === "strict") expect.push({ path: "/weekly", what: `weekly page: ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week", `This week it covered ${daysCap} of the 7 days (${Math.round(hours)} h)`] : [])], mustNot: [] });
+      if (daysCap < 7) expect.push({ path: "/", def, what: `weekly card tooltip (${def})`, must: [`The daily capture covered ${daysCap} of the 7 days (${Math.round(hours)} h)`], mustNot: [] });
     }
   }
   if (def === "strict") {
@@ -640,8 +651,7 @@ for (const def of ["strict", "default"] as Def[]) {
 
 /* ---------- Survival page parts (5 December 2026), written again ----------
  * Funnel of new launches (PumpSwap out), weighted: ever traded (any minute candle), ever alive, alive at 1/24/168 h (KM,
- * shown with >= MIN_ALIVE alive). "Survive the first hour": tokens read >= 24 h after launch, alive at 24 h among those
- * alive at 1 h and among the rest, weighted, k of n. Early-ending lines: ever alive and graduated counts per launchpad.
+ * shown with >= MIN_ALIVE alive). Early-ending lines: ever alive and graduated counts per launchpad.
  * Week-over-week deltas only when both weeks have 7 captured days. */
 for (const def of ["strict", "default"] as Def[]) {
   const s = cache.get(`survival:${def}`);
@@ -659,21 +669,17 @@ for (const def of ["strict", "default"] as Def[]) {
     add(`${def}: Survival funnel, alive at ${h} h (%; "–" under ${MIN_ALIVE}: ${a})`, stage(id)?.pct ?? null, gate(a, km(L, h) * 100), "%");
     add(`${def}: Survival funnel, alive at ${h} h (tokens)`, stage(id)?.k, a, "");
   }
-  const old = L.filter((x) => Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 86_400_000);
-  const g1 = share(old.filter((x) => aliveAt(x.l, 1)).map((x) => ({ hit: aliveAt(x.l, 24), w: x.w })));
-  const g2 = share(old.filter((x) => !aliveAt(x.l, 1)).map((x) => ({ hit: aliveAt(x.l, 24), w: x.w })));
-  const fh = s?.firstHour;
-  add(`${def}: first hour, alive at 1 h group: k of n (k)`, fh?.alive1h?.k, g1.k, "");
-  add(`${def}: first hour, alive at 1 h group: n`, fh?.alive1h?.n, g1.n, "");
-  add(`${def}: first hour, alive at 1 h group: share (%)`, fh?.alive1h?.n ? fh.alive1h.pct : null, g1.n ? g1.pct : null, "%");
-  add(`${def}: first hour, rest: k`, fh?.rest?.k, g2.k, "");
-  add(`${def}: first hour, rest: n`, fh?.rest?.n, g2.n, "");
-  const both = g1.k >= MIN_ALIVE && g2.k >= MIN_ALIVE;
-  if ((fh?.times !== null && fh?.times !== undefined) !== both) rule.push(`${def} first hour: multiplier ${fh?.times ? "shown" : "hidden"}, independent ${both ? "both groups have 5 alive" : "too few"}`);
-  /* the rest can never be alive at 24 h: a lifetime ends at the last real trade */
-  if (g2.k !== 0) rule.push(`${def} first hour: ${g2.k} tokens of the rest alive at 24 h (expected 0 by the lifetime rule)`);
   for (const c of s?.curves ?? []) {
     const items = measured.filter((p) => p.launchpad === c.launchpad).map((p) => ({ p, l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
+    /* Q&A "Why do <launchpad> tokens die so fast?": a line that ends by 3 h, >= MIN_ALIVE ever alive, >= 80 % of them graduated */
+    if (def === "strict" && c.launchpad !== "pumpswap") {
+      const everN = items.filter((x) => x.l.ever).length;
+      const gradN = items.filter((x) => x.l.ever && (Number(x.p.curve_completed) === 1 || (!!x.p.migrated_pool && x.p.migrated_pool !== x.p.address))).length;
+      const lastShown = HOURS.filter((h) => aliveCount(items, h) >= MIN_ALIVE).at(-1) ?? -1;
+      const lpName = ({ "pump-fun": "pump.fun", "meteora-dbc": "Meteora DBC", "raydium-launchlab": "Raydium LaunchLab", "bags-fm": "Bags", "letsbonk-fun": "LetsBonk", moonit: "Moonit" } as Record<string, string>)[c.launchpad] ?? c.launchpad;
+      if (everN >= MIN_ALIVE && lastShown <= 3 && gradN / everN >= 0.8) expect.push({ path: "/survival", what: `Q&A: why ${lpName} dies fast`, must: [`Of ${lpName} tokens in our sample, ${everN} ever had a real market, and ${gradN} of them had graduated`, `${aliveCount(items, 1)} were still alive at 1 h and ${aliveCount(items, 3)} at 3 h`], mustNot: [] });
+      else expect.push({ path: "/survival", what: `Q&A: no early-death answer for ${lpName}`, must: [], mustNot: [`Why do ${lpName} tokens die so fast?`] });
+    }
     add(`${def}: ${c.launchpad} ever alive (tokens, line note)`, c.everK, items.filter((x) => x.l.ever).length, "");
     add(`${def}: ${c.launchpad} ever alive and graduated (tokens)`, c.everGraduated, items.filter((x) => x.l.ever && (Number(x.p.curve_completed) === 1 || (!!x.p.migrated_pool && x.p.migrated_pool !== x.p.address))).length, "");
   }
@@ -681,7 +687,6 @@ for (const def of ["strict", "default"] as Def[]) {
     const wkc = cache.get("weekly:strict");
     const whole = wkc?.current?.capturedDays === 7 && wkc?.previous?.capturedDays === 7;
     expect.push({ path: "/survival", what: `week over week ${whole ? "shown" : "hidden"} (${wkc?.current?.capturedDays} and ${wkc?.previous?.capturedDays} captured days)`, must: whole ? ["w/w"] : [], mustNot: whole ? [] : ["w/w"] });
-    if (g1.k < MIN_ALIVE || g2.k < MIN_ALIVE) expect.push({ path: "/survival", what: "first hour: too few yet", must: ["Survive the first hour → too few yet to compare", `(${g1.k} of ${g1.n}, 95% CI`, `(${g2.k} of ${g2.n}, 95% CI`], mustNot: [] });
   }
 }
 

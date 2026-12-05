@@ -28,7 +28,8 @@ export function Tooltip({ text, children }: { text: React.ReactNode; children: R
 export function Info({ text }: { text: React.ReactNode }) {
   return (
     <Tooltip text={text}>
-      <span className="info-dot" tabIndex={0} aria-label="More information">i</span>
+      {/* the text is also the label, so screen readers and the audit (server HTML) read it without hovering */}
+      <span className="info-dot" tabIndex={0} aria-label={typeof text === "string" ? text : "More information"}>i</span>
     </Tooltip>
   );
 }

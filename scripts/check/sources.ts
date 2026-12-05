@@ -43,7 +43,7 @@ function staticClaims() {
   for (const d of ["app", "components"]) walk(join(root, d));
   const claim = /\d[\d,.]*\s?(%|×)|\$\s?\d/;
   /* Labels that are not claims about the data: the confidence level and an axis scale. */
-  const notClaims = /95% (CI|Wilson)|0–100%/g;
+  const notClaims = /95% (CI|Wilson|interval)|0–100%/g;
   let found = 0;
   for (const file of files) {
     const src = readFileSync(file, "utf8");

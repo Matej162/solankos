@@ -2,29 +2,29 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { EmbedButton } from "@/components/EmbedButton";
+import { Faq } from "@/components/Faq";
 import { FunnelBars, KillZone, SurvivalCurves, type DCurve } from "@/components/SurvivalDesign";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
-import { atHours, curveEnd, curvesSentence, fmtHours, killZoneSentence, pct, survival } from "@/lib/server/survival";
+import { atHours, curveEnd, curvesSentence, fmtHours, pct, survival } from "@/lib/server/survival";
 import { MIN_ALIVE, observedFor, tooFew } from "@/lib/core/best";
+import { DEFINITIONS } from "@/lib/core/survival-rules";
 import { launchpadName } from "@/lib/launchpads";
 
 export const metadata: Metadata = { title: "Survival" };
 export const revalidate = 600;
 
 /*
- * Survival (5 December 2026): the look of Design's "SP Survival", the numbers and rules ours (daily captures only, a
- * number only with MIN_ALIVE tokens alive behind it, k of n, PumpSwap from graduation).
+ * Survival (5 December 2026): the look of Design's "SP Survival"; every panel is a title, at most one short sentence,
+ * the chart and one source line. What is needed to read a chart sits in an "i"; everything else is in the questions at
+ * the foot, with the numbers from the cache.
  */
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-type Share = { k: number; n: number; pct: number | null; low: number | null; high: number | null };
-type Extra = {
-  funnelAll?: { launched: number; stages: Array<{ id: string; label: string; k: number; pct: number | null }> };
-  firstHour?: { alive1h: Share; rest: Share; times: number | null };
-};
+type Extra = { funnelAll?: { launched: number; stages: Array<{ id: string; label: string; k: number; pct: number | null }> } };
 type Week = { capturedDays?: number; everAlive: { pct: number | null }; alive1h: { pct: number | null; shown?: boolean }; medianLifeHours: number | null };
+type EarlyCurve = { launchpad: string; everK?: number; everGraduated?: number; aliveByHour?: Record<number, number>; points: Array<{ hours: number }> };
 const sh = (v: number | null | undefined) => (v === null || v === undefined ? "–" : v >= 10 ? `${v.toFixed(0)}%` : `${v.toFixed(1)}%`);
 
 function Kpi({ label, value, sub, n, tone, info, delta }: { label: string; value: string; sub: string; n: string; tone?: "down" | "acc"; info?: string; delta?: React.ReactNode }) {
@@ -44,6 +44,7 @@ export default async function SurvivalPage() {
   if (!d) return <div className="content"><h1 className="page-title">Survival</h1><p className="section-note">No computed data yet: the daily job has not filled the cache.</p></div>;
   const x = d as typeof d & Extra;
   const k = d.killZone.all;
+  const rule = DEFINITIONS[def];
   /* null where fewer than MIN_ALIVE tokens are alive at that age (lib/core/best.ts): the card shows "–" and how many */
   const a1 = atHours(d.all, 1), a24 = atHours(d.all, 24), a7 = atHours(d.all, 168);
   const soFar = (h: number) => d.all.aliveSoFar?.[h] ?? 0;
@@ -51,21 +52,29 @@ export default async function SurvivalPage() {
   const median = k.deathQuartilesAmongAlive[1];
   const seen = d.all.observedHours !== undefined ? observedFor(d.all.observedHours) : null;
   const sentence = curvesSentence(d);
-  const kz = killZoneSentence(k, def);
   const n = (d.launches ?? d.pools).toLocaleString("en-US");
   /* week over week only when both weeks are whole weeks of daily capture; until then nothing is shown */
   const ww = wk && wk.current.capturedDays === 7 && wk.previous.capturedDays === 7 ? wk : null;
   const delta = (now: number | null | undefined, then: number | null | undefined, unit: "pts" | "h") => {
     if (!ww || now === null || now === undefined || then === null || then === undefined) return null;
     const dv = now - then;
-    return <span className={`dz-kpi-delta ${dv >= 0 ? "up" : "down"}`}>{dv >= 0 ? "▲" : "▼"} {Math.abs(dv).toFixed(unit === "pts" ? 1 : 1)} {unit === "pts" ? "pts" : "h"} w/w</span>;
+    return <span className={`dz-kpi-delta ${dv >= 0 ? "up" : "down"}`}>{dv >= 0 ? "▲" : "▼"} {Math.abs(dv).toFixed(1)} {unit} w/w</span>;
   };
-  /* launchpads whose line ends by 3 h although they have tokens that ever had a real market: say why */
-  const early = d.curves.filter((c) => c.launchpad !== "pumpswap").map((c) => c as typeof c & { everK?: number; everGraduated?: number })
-    .filter((c) => (c.everK ?? 0) >= MIN_ALIVE && (c.points.at(-1)?.hours ?? 0) <= 3 && (c.everGraduated ?? 0) / (c.everK ?? 1) >= 0.8);
-  const fh = x.firstHour;
-  const fa = fh?.alive1h, fr = fh?.rest;
-  const ci = (s?: Share) => (s && s.low !== null && s.high !== null ? `95% CI ${s.low.toFixed(0)}–${s.high.toFixed(0)}%` : "");
+  /* launchpads whose line ends by 3 h although they have tokens that ever had a real market, nearly all graduated */
+  const early = (d.curves as unknown as EarlyCurve[]).filter((c) => c.launchpad !== "pumpswap" && (c.everK ?? 0) >= MIN_ALIVE && (c.points.at(-1)?.hours ?? 0) <= 3 && (c.everGraduated ?? 0) / (c.everK ?? 1) >= 0.8);
+  const rows = k.conditional24h.filter((c) => c.p24GivenX !== null);
+  const fa = x.funnelAll;
+  const floor = k.floorMinutes ?? rule.minTrades;
+
+  const faq = [
+    { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has a real market: under the ${def} definition, at least $${rule.minVolumeUsd.toLocaleString("en-US")} of volume and ${rule.minTrades} traded minutes in the past 24 hours, still trading at its hourly pace. Its lifetime runs from launch to its last real trade. Switch the definition in the sidebar.`}</p> },
+    { q: "Why do some lines stop early?", a: <p>{`A point is drawn only where at least ${MIN_ALIVE} sampled tokens of that launchpad are still alive and observed at that age; fewer would make the share one token's luck. The daily capture started on 1 Dec 2026, so the lines grow every day (${seen ?? "only days of data"}). All launches: ${curveEnd(d.all) || "the full week is shown"}. The ring marks where a line ends.`}</p> },
+    ...early.map((c) => ({ q: `Why do ${launchpadName(c.launchpad)} tokens die so fast?`, a: <p>{`Of ${launchpadName(c.launchpad)} tokens in our sample, ${c.everK} ever had a real market, and ${c.everGraduated} of them had graduated. Trading peaks around graduation and stops soon after: ${c.aliveByHour?.[1] ?? 0} were still alive at 1 h and ${c.aliveByHour?.[3] ?? 0} at 3 h, so its line ends near 1 h.`}</p> })),
+    { q: "Why is PumpSwap not a launchpad here?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates, so its clock starts at graduation, not at launch. Its line is drawn for comparison, but it is never part of “all launches”, the funnel or the kill zone.</p> },
+    { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n). The 95% interval is the range the true share most likely sits in, given only n tokens; a small n gives a wide range. Shares that mix launchpads are weighted by how many tokens each launchpad launches, so pump.fun counts as much as it launches.</p> },
+    { q: "Why can no death in the first minutes be seen?", a: <p>{`Trades are counted as traded minutes, so a token needs ${floor} traded minutes before it can count as alive. A death before about ${floor} minutes therefore looks like “never alive”; those kill-zone bars are hatched.`}</p> },
+    { q: "Why only daily captures since 1 Dec?", a: <p>Every day we sample new tokens of the previous 24 hours at random, while they are young. An earlier one-off rebuild of 23–30 Nov read tokens days after launch, when CoinGecko&apos;s index no longer lists them the same way, so it is kept but used in no number.</p> },
+  ];
 
   return (
     <div className="content dz">
@@ -94,44 +103,47 @@ export default async function SurvivalPage() {
 
         <div className="dz-block">
           <div className="dz-block-head">
-            <h3>Survival curves by launchpad</h3><span className="mono">log time · Kaplan–Meier · n={d.pools.toLocaleString("en-US")}</span>
+            <h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. PumpSwap's clock starts at graduation.`} />
+            <span className="dz-embed"><EmbedButton path="/embed/survival" title="Survival curves by launchpad" /></span>
           </div>
           {sentence && <p className="dz-lead">{sentence}</p>}
           <SurvivalCurves curves={d.curves as unknown as DCurve[]} />
-          <div className="dz-notes">
-            <span>All launches: {curveEnd(d.all) || "the full week is shown"}. A point needs at least {MIN_ALIVE} sampled tokens alive and observed at that age; lines grow as the daily captures age. PumpSwap pools start at graduation, so their line is conditional on graduating.</span>
-            {early.map((c) => (
-              <span key={c.launchpad}>{launchpadName(c.launchpad)}: {c.everK} tokens ever had a real market and {c.everGraduated} of them graduated; {c.aliveByHour?.[1] ?? 0} were still alive at 1 h and {c.aliveByHour?.[3] ?? 0} at 3 h, so its line ends early: trading stops soon after graduation.</span>
-            ))}
-            <span className="dz-embed"><EmbedButton path="/embed/survival" title="Survival curves by launchpad" /></span>
-          </div>
+          <span className="src">n={d.pools.toLocaleString("en-US")} sampled tokens · {def} · daily captures · CoinGecko on-chain minute OHLCV</span>
         </div>
 
         <div className="dz-split">
           <div className="dz-block">
-            <div className="dz-block-head"><h3>Kill zone · time of death</h3><span className="mono">{k.deathsObserved} deaths · {def}</span></div>
-            {kz && <p className="dz-lead">{kz}</p>}
-            <KillZone bins={k.histogram} deaths={k.deathsObserved} median={median} medianLabel={fmtHours(median)} floorMinutes={k.floorMinutes} />
-            <div className="dz-first">
-              <span className="dz-first-big">{fh?.times ? `${fh.times.toFixed(0)}×` : "–"}</span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-                <b>{fh?.times ? `Survive the first hour → ${fh.times.toFixed(0)}× likelier to survive the day` : "Survive the first hour → too few yet to compare"}</b>
-                {fa && fr && (
-                  <span className="mono">{`alive at 1 h: ${fa.k >= MIN_ALIVE ? sh(fa.pct) : "–"} make the day (${fa.k} of ${fa.n}, ${ci(fa)}) vs ${fr.k >= MIN_ALIVE ? sh(fr.pct) : "–"} of the rest (${fr.k} of ${fr.n}, ${ci(fr)})`}</span>
-                )}
-                <span className="dz-first-note">Tokens read at least 24 h after launch, weighted by launches. A share needs {MIN_ALIVE} tokens alive at 24 h; the multiplier needs {MIN_ALIVE} in both groups. A lifetime runs from launch to the last real trade, so a token not alive at 1 h never is alive at 24 h: the rest stays at 0 and the multiplier cannot be shown.</span>
-              </div>
-            </div>
+            <div className="dz-block-head"><h3>Kill zone · time of death</h3><Info text={`Of the tokens that ever had a real market and died, the share that died at each age. The line marks the median lifetime; hatched: below the measurement floor of about ${floor} min; dashed: fewer than ${MIN_ALIVE} tokens alive at that age yet.`} /></div>
+            {median !== null && <p className="dz-lead">{`Half of the new tokens that ever had a real market were dead within ${fmtHours(median)}.`}</p>}
+            <KillZone bins={k.histogram} deaths={k.deathsObserved} median={median} medianLabel={fmtHours(median)} floorMinutes={floor} />
+            <span className="src">{k.deathsObserved} deaths of {k.everAlive} ever alive · {def} · weighted by launches · CoinGecko on-chain minute OHLCV</span>
           </div>
           <div className="dz-block">
-            <div className="dz-block-head"><h3>Token life funnel</h3><span className="mono">n={(x.funnelAll?.launched ?? 0).toLocaleString("en-US")} · {def}</span></div>
-            {x.funnelAll && <p className="dz-lead">Of {x.funnelAll.launched.toLocaleString("en-US")} new tokens sampled, {sh(x.funnelAll.stages.find((s) => s.id === "ever")?.pct)} ever had a real market and {sh(x.funnelAll.stages.find((s) => s.id === "h1")?.pct)} were still alive 1 h after launch.</p>}
-            {x.funnelAll && <FunnelBars launched={x.funnelAll.launched} stages={x.funnelAll.stages} />}
-            <span className="dz-note">Log-scale bars; numbers in the bars are tokens, shares are weighted by launches; right column: share of the previous stage. A stage needs {MIN_ALIVE} tokens alive. Graduation is not a stage (a graduated token can be dead): see Launchpads.</span>
+            <div className="dz-block-head"><h3>Token life funnel</h3><Info text={`Bars on a log scale; the numbers in them are tokens, the shares are weighted by launches. Right column: share of the previous stage. A stage needs ${MIN_ALIVE} tokens alive. Graduation is not a stage: a graduated token can be dead.`} /></div>
+            {fa && <p className="dz-lead">{`Of ${fa.launched.toLocaleString("en-US")} new tokens, ${sh(fa.stages.find((s) => s.id === "ever")?.pct)} ever had a real market.`}</p>}
+            {fa && <FunnelBars launched={fa.launched} stages={fa.stages} />}
+            <span className="src">n={(fa?.launched ?? 0).toLocaleString("en-US")} new launches · {def} · PumpSwap left out · CoinGecko on-chain</span>
           </div>
         </div>
       </div>
-      <footer className="kpi-sub">New launches on every launchpad except PumpSwap, weighted by launches indexed per launchpad and capture day. Daily captures only{seen ? `, ${seen}` : ""} (from 1 Dec 2026; the first-week rebuild is not used); definitions and limits on the Method page. Data by CoinGecko API.</footer>
+
+      <section className="dz-panel dz-hour">
+        <span className="dz-hour-big">{c1.p24GivenX !== null ? pct(c1.p24GivenX) : "–"}</span>
+        <div className="dz-hour-text">
+          <h3>{c1.p24GivenX !== null ? `Alive at 1 h → ${pct(c1.p24GivenX)} alive at 24 h` : "Alive at 1 h → alive at 24 h"}</h3>
+          <p className="dz-lead">{c1.p24GivenX !== null && k.p24 !== null ? `Of the new tokens still alive one hour after launch, ${pct(c1.p24GivenX)} are alive at 24 h, against ${pct(k.p24)} of all new tokens from launch.` : `Not shown yet: ${tooFew(k.alive24 ?? 0)} at 24 h.`}</p>
+          <span className="src">{c1.atRiskAtX} alive at 1 h · {def} · weighted by launches</span>
+        </div>
+        {rows.length > 0 && (
+          <table className="table" style={{ width: "auto", fontSize: 12.5 }}>
+            <thead><tr><th>If alive at</th><th>Alive at 24 h</th><th>n</th><th style={{ color: "var(--dim)", fontWeight: 400 }}>vs launch<Info text="Alive at 24 h if alive at that hour, divided by alive at 24 h from launch. Every token alive at 24 h was alive at that hour, so this is 1 ÷ the share alive then: it follows from the curve and is not a separate finding." /></th></tr></thead>
+            <tbody>{rows.map((c) => (<tr key={c.x} style={{ cursor: "default" }}><td>{c.x} h</td><td style={{ textAlign: "left" }}><b>{pct(c.p24GivenX!)}</b></td><td>{c.atRiskAtX}</td><td style={{ color: "var(--dim)" }}>{c.times !== null ? `${c.times.toFixed(1)}×` : "–"}</td></tr>))}</tbody>
+          </table>
+        )}
+      </section>
+
+      <Faq items={faq} />
+      <footer className="src">Data by CoinGecko API · daily random sample of new launches from 1 Dec 2026 · definitions on the Method page.</footer>
     </div>
   );
 }

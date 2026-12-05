@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
 import { MiniBars, MiniCurve } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
+import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { BEST_RULE_TEXT, MIN_ALIVE, TOO_FEW_LAUNCHPADS, bestOf, observedFor, tooFew } from "@/lib/core/best";
 import { lotteryText } from "@/lib/core/odds";
@@ -230,7 +231,6 @@ export default async function OverviewPage() {
                 bars={shownBins.map((b, i) => ({ key: b.label, v: b.share ?? 0, hatch: !!b.belowFloor, color: i <= medianBin ? "var(--down)" : "var(--seg)",
                   tip: b.belowFloor ? `${b.label}: below the measurement floor (about ${kz?.floorMinutes} min), a death this early cannot be seen` : `${b.label}: ${pct((b.share ?? 0) * 100)} of observed deaths (${b.k} tokens)${b.partlyBelowFloor ? `; partly below the measurement floor (about ${kz?.floorMinutes} min)` : ""}` }))} />
               <div className="mono ex-axis"><span>{shownBins[0]?.label}</span><span>{shownBins.at(-1)?.label}</span></div>
-              {hiddenBins > 0 && <span className="ex-note">Later ages not shown yet: fewer than {MIN_ALIVE} tokens alive past {shownBins.at(-1)?.label}{kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.</span>}
             </div>
           </div>
         </Card>
@@ -295,7 +295,7 @@ export default async function OverviewPage() {
 
         <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily · new launches, PumpSwap left out · weighted by launches">
           <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
-          {w && w.capturedDays !== undefined && w.capturedDays < 7 && <span className="ex-note"><span className="badge badge-warn" style={{ marginRight: 6 }}>Partial week</span>The daily capture covered {w.capturedDays} of the 7 days ({Math.round(w.capturedHours ?? 0)} h); the numbers describe only those hours.</span>}
+          {w && w.capturedDays !== undefined && w.capturedDays < 7 && <span className="ex-note" style={{ position: "relative", zIndex: 2 }}><span className="badge badge-warn">Partial week</span><Info text={`The daily capture covered ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h); the numbers describe only those hours.`} /></span>}
           {w && (
             <div className="ex-tiles">
               <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
@@ -306,6 +306,15 @@ export default async function OverviewPage() {
           )}
         </Card>
       </div>
+
+      <Faq items={[
+        { q: "What is “Today's sample”?", a: <p>{cohort ? `Every day we take a random sample of the new tokens launched in the previous 24 hours on every launchpad except PumpSwap. In the latest one, ${n(cohort.eligible1h)} tokens were at least an hour old at their last read, out of about ${n(cohort.launchesPerDay)} launches indexed; the three parts are weighted by how many tokens each launchpad launches.` : "Our daily random sample of new launches; none yet."}</p> },
+        { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has real volume and trades over the past 24 hours (the ${defName.toLowerCase()} definition; switch it in the sidebar). Its lifetime runs from launch to its last real trade.`}</p> },
+        { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n): on the pump.fun card, the tokens alive at the later age out of those alive at the first that had time to get there. The 95% interval is the range the true share most likely sits in, given only n tokens.</p> },
+        { q: "Why do the kill zone and the curves stop early?", a: <p>{`A number needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.${hiddenBins > 0 ? ` The kill zone shows ages up to ${shownBins.at(-1)?.label} so far.` : ""}`}</p> },
+        { q: "Why does the Launchpads card change what it shows?", a: <p>{`It shows the share alive at 24 h once at least one launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h; until then it shows the share that ever had a real market. A launchpad is named best only when at least two launchpads pass the rule (${BEST_RULE_TEXT}).`}</p> },
+        { q: "Why is PumpSwap left out?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates, so its clock starts at graduation, not at launch. It is compared separately and is never counted as a new launch.</p> },
+      ]} />
 
       <Link href="/method" className="ov-method">
         <span className="ex-kicker">Method</span>

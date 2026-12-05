@@ -3,12 +3,14 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { GainersLosers } from "@/components/Movers";
+import { Faq } from "@/components/Faq";
+import { Info } from "@/components/Tooltip";
 import { TokenLogo } from "@/components/TokenLogo";
 import { cached } from "@/lib/server/db";
 import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
 import { asOf, defFrom, memeMovers } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
-import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS } from "@/lib/core/best";
+import { BEST_RULE_TEXT } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Highlights" };
 export const revalidate = 300;
@@ -56,8 +58,14 @@ export default async function HighlightsPage() {
   const trendAges = trending.map((p) => p.ageHours).filter((x): x is number => x !== null).map((h) => h / 24).sort((a, b) => a - b);
   const medianAge = trendAges.length ? trendAges[Math.floor(trendAges.length / 2)] : null;
 
+  const faq = [
+    { q: "What is the longest-living sampled token?", a: <p>{`The token from our daily random sample that has kept a real market the longest so far, counted from launch.${h ? ` ${h.stillAlive} of ${h.sampled.toLocaleString("en-US")} sampled new tokens are alive now under the ${def} definition.` : ""}`}</p> },
+    { q: "How is the launchpad of the day chosen?", a: <p>{`The launchpad with the best share alive 1 h after launch in the latest daily sample, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
+    { q: "Why can the fastest death not be faster?", a: <p>{h ? `Trades are counted as traded minutes, so under the ${def} rule a token needs ${h.floorMinutes} traded minutes before it counts as alive, and no death before about ${h.floorMinutes} min can be seen; faster ones count as never alive. In the latest sample ${h.deathsAtFloor} of ${h.deathsInCohort} deaths came within ${(h.floorMinutes ?? 0) + 5} min.` : "Trades are counted as traded minutes, so a token needs a few traded minutes before it counts as alive."}</p> },
+    { q: "Where do the movers and pools come from?", a: <p>Movers are the 150 most-traded coins in CoinGecko&apos;s “Solana Meme” category; pools are CoinGecko&apos;s trending and highest-volume Solana pools, live. A pool is marked xStock only when CoinGecko names its base token an xStock.</p> },
+  ];
   return (
-    <div className="content">
+    <div className="content dz">
       <header className="page-head">
         <div><h1 className="page-title">Highlights</h1><p className="page-sub">Today&apos;s movers, pools and survival stories on Solana.</p></div>
         <DefinitionBadge value={def} />
@@ -65,40 +73,38 @@ export default async function HighlightsPage() {
 
       {h && (
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><span className="kicker">From our sample · {def} · new launches (no PumpSwap) · latest daily sample n={h.cohortSize.toLocaleString("en-US")}</span></div>
+          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><Info text="From our daily random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in the latest sample, and the fastest death in it." /></div>
           <div className="panel split">
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
               {h.longest ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.longest.image} symbol={h.longest.symbol} size={28} />{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
-                <span className="section-note">{launchpadName(h.longest.launchpad)} launch, still meeting the {def} rule; {h.stillAlive} of {h.sampled.toLocaleString("en-US")} sampled tokens are alive now.</span>
+                <span className="section-note">{launchpadName(h.longest.launchpad)} launch, still meeting the {def} rule.</span>
               </>) : <span className="section-note">No sampled token is alive now.</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Launchpad of the day</span>
               {h.launchpadOfDay ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700 }}>{launchpadName(h.launchpadOfDay.launchpad)} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
-                <span className="section-note">{`Best 1 h survival in the latest daily sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%); ranked: launchpads with ${BEST_RULE_TEXT}.`}</span>
-              </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? `Too few launchpads with enough tokens to compare yet: a launchpad of the day needs at least two that pass the rule (${BEST_RULE_TEXT}).` : `Too few tokens in the latest daily sample to name a launchpad (${BEST_RULE_TEXT}).`}</span>}
+                <span className="section-note">{`Best 1 h survival in the latest daily sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
+              </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? "Too few launchpads with enough tokens to compare yet." : "Too few tokens in the latest daily sample to name a launchpad."}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span className="kicker">Fastest death of the day</span>
+              <span className="kicker">Fastest death of the day<Info text={`Measurement floor: a token needs ${h.floorMinutes} traded minutes to count as alive, so no death before about ${h.floorMinutes} min can be seen.`} /></span>
               {h.fastestDeath ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
-                <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: had a real market, then its last real trade came {hrs(h.fastestDeath.hours)} after launch ({h.deathsInCohort} such deaths in the latest sample).</span>
-                {h.floorMinutes !== undefined && h.fastestDeath.hours * 60 < h.floorMinutes + 5 && (
-                  <span className="section-note"><span className="badge" style={{ marginRight: 6 }}>measurement floor</span>The {def} rule needs {h.floorMinutes} traded minutes, so no death before about {h.floorMinutes} min can be seen; faster ones count as never alive. {h.deathsAtFloor} of {h.deathsInCohort} deaths came within {h.floorMinutes + 5} min.</span>
-                )}
+                <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: its last real trade came {hrs(h.fastestDeath.hours)} after launch.</span>
               </>) : <span className="section-note">No death among tokens that had a market in the latest sample.</span>}
             </div>
           </div>
+          <span className="src">n={h.cohortSize.toLocaleString("en-US")} in the latest daily sample · {h.sampled.toLocaleString("en-US")} sampled in all · {def} · PumpSwap left out</span>
         </section>
       )}
 
       <GainersLosers movers={movers} asOf={asOf(movers)} />
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">Pools</h2><span className="kicker">Solana DEXes · 24h · live</span></div>
+        <div className="section-head"><h2 className="section-title">Pools</h2></div>
         <p className="section-note" style={{ margin: 0 }}>
           {top10.length ? `The ${top10.length} highest-volume Solana pools traded ${usd(top10Volume)} in 24 h${dexCount ? `; ${dexCount[1]} of them are on ${dexCount[0]}` : ""}${stocks ? `, ${stocks} trade a tokenized stock (xStock)` : ""}. ` : ""}
           {medianAge !== null ? `Half of today's ${trending.length} trending pools are under ${medianAge < 2 ? `${(medianAge * 24).toFixed(0)} hours` : `${medianAge.toFixed(0)} days`} old.` : ""}
@@ -107,8 +113,9 @@ export default async function HighlightsPage() {
           <PoolTable title="Trending pools" rows={trending.slice(0, 10)} />
           <PoolTable title="Highest-volume pools" rows={top10} />
         </div>
-        <span className="kpi-sub">A pool is marked xStock only when CoinGecko names its base token an xStock. Data by CoinGecko API.</span>
+        <span className="src">Solana DEXes · 24 h · live · CoinGecko on-chain</span>
       </section>
+      <Faq items={faq} />
     </div>
   );
 }
