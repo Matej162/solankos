@@ -526,11 +526,11 @@ for (const def of ["strict", "default"] as Def[]) {
     const ci = wilsonPct(mine.k / mine.n, mine.n), pctText = (v: number) => (v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
     expect.push({ path: "/", def, what: `hero (${def}): share, k of n and Wilson CI`, must: [pctText((mine.k / mine.n) * 100), `${mine.k} of ${mine.n} · 95% CI ${Math.round(ci.low)}–${Math.round(ci.high)}%`], mustNot: ["share weighted"] });
   }
-  /* the hero curve: of the tokens read >= t h after creation, alive at t (points shown with >= MIN_ALIVE alive) */
-  for (const t of HOURS.filter((x) => B !== null && x <= B)) {
-    const n = pfItems.filter((x) => span(x) >= t), k = n.filter((x) => aliveAt(x.l, t)).length;
-    const pg = pf?.plain?.[t];
-    if (!pg || pg[0] !== k || pg[1] !== n.length) rule.push(`${def} Overview hero curve at ${t} h: page ${pg?.[0]} of ${pg?.[1]}, independent ${k} of ${n.length}`);
+  /* the hero curve (5 December 2026): 100 % at A, then at each grid hour t up to B the share k / n of the tokens alive at
+   * A read >= t h after creation that were alive at t; a point only with k >= MIN_ALIVE */
+  if (mine) for (const t of HOURS.filter((x) => x > A! && x <= B!)) {
+    const c = pairK(pfItems, A!, t), pg = pf?.pairs?.[A!]?.[t];
+    if (c.k >= MIN_ALIVE && (!pg || pg[0] !== c.k || pg[1] !== c.n)) rule.push(`${def} Overview hero curve at ${t} h: page ${pg?.[0]} of ${pg?.[1]}, independent ${c.k} of ${c.n}`);
   }
   /* today's sample */
   const launches = measured.filter((p) => p.launchpad !== "pumpswap");

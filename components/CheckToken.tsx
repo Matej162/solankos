@@ -6,7 +6,7 @@ const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 /** Token address input; the error appears only after Analyze. `large` is the Token report's main search; `button`
  * names the action (Overview hero: "Open token report"). */
-export function CheckToken({ large = false, initial = "", button = "Analyze" }: { large?: boolean; initial?: string; button?: string }) {
+export function CheckToken({ large = false, initial = "", button = "Analyze", hero = false }: { large?: boolean; initial?: string; button?: string; hero?: boolean }) {
   const router = useRouter();
   const [value, setValue] = useState(initial);
   const [err, setErr] = useState("");
@@ -18,6 +18,18 @@ export function CheckToken({ large = false, initial = "", button = "Analyze" }: 
     setErr("");
     router.push(`/token?address=${q}`);
   };
+  /* Overview hero (Design "SP Home v2"): one framed field, "CA" in front, the gradient button inside; the error shows
+   * only after a click on the button */
+  if (hero) return (
+    <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%" }}>
+      <div className="hero-field" data-err={!!err}>
+        <span className="hero-ca mono">CA</span>
+        <input aria-label="Solana token address" aria-invalid={!!err} placeholder="Paste a Solana token address" value={value} onChange={(e) => { setValue(e.target.value); setErr(""); }} spellCheck={false} autoComplete="off" />
+        <button type="submit">{button}</button>
+      </div>
+      {err && <span className="err" role="alert" style={{ fontSize: 13 }}>{err}</span>}
+    </form>
+  );
   return (
     <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 6, width: "100%" }}>
       <div style={{ display: "flex", gap: 8 }}>

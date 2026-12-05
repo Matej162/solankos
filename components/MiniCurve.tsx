@@ -9,9 +9,11 @@ export type MiniPoint = { x: number; y: number; tip: string };
  * it), so the axis ends where the data ends. Crosshair tooltip on hover or focus; the highlighted stretch and the dots
  * mark the two ages a sentence compares.
  */
-export function MiniCurve({ points, xMax, xTicks, height = 150, highlight, dots = [], label, color = "var(--spark)" }: {
-  points: MiniPoint[]; xMax: number; xTicks: Array<{ x: number; label: string }>; height?: number;
+export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highlight, dots = [], label, color = "var(--spark)", bare = false }: {
+  points: MiniPoint[]; xMax: number; xMin?: number; xTicks: Array<{ x: number; label: string }>; height?: number;
   highlight?: [number, number]; dots?: Array<{ x: number; label: string }>; label: string; color?: string;
+  /* bare: no gridlines or share axis (Overview hero card, 5 December 2026): 0 to 100 %, the dots carry the labels */
+  bare?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(480);
@@ -27,10 +29,10 @@ export function MiniCurve({ points, xMax, xTicks, height = 150, highlight, dots 
   const max = Math.max(...points.map((p) => p.y));
   /* round top: 1, 2, 5 steps, four gridlines at most */
   const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((s) => max / s <= 4) ?? 0.25;
-  const top = Math.min(1, Math.ceil(max / step) * step);
-  const pad = { l: 38, r: 14, t: 18, b: 22 };
+  const top = bare ? 1 : Math.min(1, Math.ceil(max / step) * step);
+  const pad = bare ? { l: 8, r: 18, t: 22, b: 22 } : { l: 38, r: 14, t: 18, b: 22 };
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const x = (v: number) => r1(pad.l + Math.sqrt(Math.max(0, v) / xMax) * (width - pad.l - pad.r));
+  const x = (v: number) => r1(pad.l + Math.sqrt(Math.max(0, v - xMin) / Math.max(1e-9, xMax - xMin)) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
   const path = (list: MiniPoint[]) => list.map((p, i) => `${i ? "L" : "M"}${x(p.x)},${y(p.y)}`).join("");
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
@@ -43,8 +45,8 @@ export function MiniCurve({ points, xMax, xTicks, height = 150, highlight, dots 
         onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(nearest(((e.clientX - r.left) / r.width) * width)); }}
         onMouseLeave={() => setHover(null)} onFocus={() => setHover(points.length - 1)} onBlur={() => setHover(null)}
         onKeyDown={(e) => { if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? 0) - 1)); if (e.key === "ArrowRight") setHover((h) => Math.min(points.length - 1, (h ?? -1) + 1)); }}>
-        {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 7} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-        {xTicks.map((t) => (<text key={t.x} className="chart-axis" x={x(t.x)} y={height - 5} textAnchor={t.x === 0 ? "start" : t.x >= xMax ? "end" : "middle"}>{t.label}</text>))}
+        {!bare && ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 7} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
+        {xTicks.map((t) => (<text key={t.x} className="chart-axis" x={x(t.x)} y={height - 5} textAnchor={t.x === xMin ? "start" : t.x >= xMax ? "end" : "middle"}>{t.label}</text>))}
         <path d={path(points)} fill="none" stroke={highlight ? "var(--muted)" : color} strokeWidth={2} strokeLinejoin="round" />
         {seg.length > 1 && <path d={path(seg)} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" />}
         {dots.map((d) => { const p = points.find((q) => q.x === d.x); return p ? (

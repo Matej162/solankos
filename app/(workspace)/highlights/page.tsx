@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { GainersLosers } from "@/components/Movers";
+import { TokenLogo } from "@/components/TokenLogo";
 import { cached } from "@/lib/server/db";
 import { topVolumePools, trendingPools, type PoolRow } from "@/lib/server/market";
 import { asOf, defFrom, memeMovers } from "@/lib/server/overview";
@@ -12,7 +13,7 @@ import { BEST_RULE_TEXT } from "@/lib/core/best";
 export const metadata: Metadata = { title: "Highlights" };
 export const revalidate = 300;
 
-type Pick = { address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; alive: boolean };
+type Pick = { address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; alive: boolean; image?: string | null };
 type Highlights = {
   cohortSize: number; windowEnd: string | null; sampled: number; stillAlive: number; deathsInCohort: number; floorMinutes?: number; deathsAtFloor?: number;
   longest: Pick | null; fastestDeath: Pick | null; launchpadOfDay: { launchpad: string; n: number; k: number; pct: number; low: number; high: number } | null;
@@ -31,7 +32,7 @@ function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
           {rows.map((p, i) => (
             <tr key={p.address} style={{ cursor: p.baseAddress ? "pointer" : "default" }}>
               <td style={{ color: "var(--dim)" }}>{i + 1}</td>
-              <td>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}{p.stock && <span className="badge badge-acc" style={{ marginLeft: 8 }}>xStock</span>}</td>
+              <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={p.image} symbol={p.name} size={20} />{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}{p.stock && <span className="badge badge-acc" style={{ marginLeft: 8 }}>xStock</span>}</span></td>
               <td style={{ textAlign: "left" }}>{p.dex}</td>
               <td>{usd(p.volume24)}</td>
               <td className={p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24.toFixed(1)}%`}</td>
@@ -69,7 +70,7 @@ export default async function HighlightsPage() {
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
               {h.longest ? (<>
-                <span style={{ fontSize: 22, fontWeight: 700 }}>{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
+                <span style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.longest.image} symbol={h.longest.symbol} size={28} />{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
                 <span className="section-note">{launchpadName(h.longest.launchpad)} launch, still meeting the {def} rule; {h.stillAlive} of {h.sampled.toLocaleString("en-US")} sampled tokens are alive now.</span>
               </>) : <span className="section-note">No sampled token is alive now.</span>}
             </div>
@@ -83,7 +84,7 @@ export default async function HighlightsPage() {
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day</span>
               {h.fastestDeath ? (<>
-                <span style={{ fontSize: 22, fontWeight: 700 }}>{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
+                <span style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
                 <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: had a real market, then its last real trade came {hrs(h.fastestDeath.hours)} after launch ({h.deathsInCohort} such deaths in the latest sample).</span>
                 {h.floorMinutes !== undefined && h.fastestDeath.hours * 60 < h.floorMinutes + 5 && (
                   <span className="section-note"><span className="badge" style={{ marginRight: 6 }}>measurement floor</span>The {def} rule needs {h.floorMinutes} traded minutes, so no death before about {h.floorMinutes} min can be seen; faster ones count as never alive. {h.deathsAtFloor} of {h.deathsInCohort} deaths came within {h.floorMinutes + 5} min.</span>

@@ -5,6 +5,7 @@ import { CheckToken } from "@/components/CheckToken";
 import { CopyButton } from "@/components/CopyButton";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { MiniCurve } from "@/components/MiniCurve";
+import { TokenLogo } from "@/components/TokenLogo";
 import { SurvivalChart } from "@/components/SurvivalChart";
 import { Info } from "@/components/Tooltip";
 import { query } from "@/lib/server/db";
@@ -26,8 +27,8 @@ const later = (h: number) => (h < 48 ? `${h} h` : `${+(h / 24).toFixed(1)} days`
 
 async function Search({ message }: { message?: string }) {
   /* Real tokens from today's sample, as starting points: new launches only (no PumpSwap), each token and each name once */
-  const rows = await query<{ token_address: string; name: string; launchpad: string }>(
-    "SELECT token_address, name, launchpad FROM pools WHERE capture_kind = 'daily' AND launchpad != 'pumpswap' ORDER BY created_at DESC LIMIT 60"
+  const rows = await query<{ token_address: string; name: string; launchpad: string; token_image: string | null }>(
+    "SELECT token_address, name, launchpad, token_image FROM pools WHERE capture_kind = 'daily' AND launchpad != 'pumpswap' ORDER BY created_at DESC LIMIT 60"
   ).catch(() => []);
   const seen = new Set<string>();
   const recent = rows.filter((r) => {
@@ -45,7 +46,7 @@ async function Search({ message }: { message?: string }) {
         {recent.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
             <span className="kicker">From today&apos;s sample</span>
-            {recent.map((r) => (<Link key={r.token_address} href={`/token?address=${r.token_address}`} className="btn" style={{ height: 28, fontSize: 12 }}>{r.name.split(" / ")[0]} <span style={{ color: "var(--dim)" }}>{launchpadName(r.launchpad)}</span></Link>))}
+            {recent.map((r) => (<Link key={r.token_address} href={`/token?address=${r.token_address}`} className="btn" style={{ height: 28, fontSize: 12 }}><TokenLogo src={r.token_image} symbol={r.name} size={16} />{r.name.split(" / ")[0]} <span style={{ color: "var(--dim)" }}>{launchpadName(r.launchpad)}</span></Link>))}
           </div>
         )}
       </section>
@@ -91,7 +92,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     <div className="content">
       <header className="page-head">
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
-          {r.image ? (<img src={r.image} alt="" width={44} height={44} style={{ borderRadius: "50%" }} />) : <span className="brand-mark" style={{ width: 44, height: 44, flexBasis: 44 }} />}
+          <TokenLogo src={r.image} symbol={r.symbol} size={44} />
           <div>
             <h1 className="page-title">${r.symbol} <span style={{ fontSize: 15, color: "var(--dim)", fontWeight: 400 }}>{r.name}</span></h1>
             <p className="page-sub mono" style={{ fontSize: 12 }}>{r.address}</p>
@@ -167,7 +168,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           <div className="section-head"><h2 className="section-title">Pools</h2><span className="kicker">Top pools on CoinGecko</span></div>
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
-            <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td>{p.name}</td><td style={{ textAlign: "left" }}>{p.dex}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
+            <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={r.image} symbol={r.symbol} size={18} />{p.name}</span></td><td style={{ textAlign: "left" }}>{p.dex}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
           </table>
           <span className="kpi-sub">Measured from minute candles of the launch pool{r.pools.length > 1 ? " and the most liquid pool" : ""}; buyers are not visible in candles, so the buyer condition is not checked here (see Method).</span>
       </section>

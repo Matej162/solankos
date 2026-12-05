@@ -19,6 +19,8 @@ async function pools(path: string, params: Record<string, string>) {
     return {
       address: String(a.address), name: String(a.name), dex: String(dexes.get(dexId)?.name ?? dexId),
       baseAddress: base?.address ? String(base.address) : null, baseName: base?.name ? String(base.name) : null,
+      /* the base token's logo from the same response (include=base_token) */
+      image: typeof base?.image_url === "string" ? base.image_url : null,
       stock: /xStock/i.test(String(base?.name ?? "")),
       volume24: Number(a.volume_usd?.h24 ?? 0), change24: a.price_change_percentage?.h24 !== undefined ? Number(a.price_change_percentage.h24) : null,
       reserve: Number(a.reserve_in_usd ?? 0), ageHours: a.pool_created_at ? (now - Date.parse(a.pool_created_at)) / 3_600_000 : null,

@@ -168,11 +168,13 @@ export async function openDb(url?: string): Promise<Store> {
     await add("snapshots", "source_pool", "TEXT");
     await add("pools", "graduated_activity_at", "TEXT");
     for (const column of ["open", "high", "close"]) await add("ohlcv_minutes", column, "REAL");
-    for (const column of ["token_name", "token_symbol", "token_description"]) await add("pools", column, "TEXT");
+    for (const column of ["token_name", "token_symbol", "token_description", "token_image"]) await add("pools", column, "TEXT");
   } else {
     /* Added after the move to Postgres (2 December 2026). */
     await store.exec("ALTER TABLE ohlcv_minutes ADD COLUMN IF NOT EXISTS open DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS high DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS close DOUBLE PRECISION");
     await store.exec("ALTER TABLE pools ADD COLUMN IF NOT EXISTS token_name TEXT, ADD COLUMN IF NOT EXISTS token_symbol TEXT, ADD COLUMN IF NOT EXISTS token_description TEXT");
+    /* the token's logo from the Token Info read the capture already makes (5 December 2026) */
+    await store.exec("ALTER TABLE pools ADD COLUMN IF NOT EXISTS token_image TEXT");
   }
   return store;
 }

@@ -112,10 +112,13 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
   /* New launches only: a PumpSwap pool's clock starts at graduation, so it is not a launch story */
   const pools = all.filter((p) => isLaunch(p.launchpad));
   const latest = latestWindow(all);
-  const tokens = new Map((await db.all<{ address: string; token_address: string }>("SELECT address, token_address FROM pools")).map((r) => [r.address, r.token_address]));
+  const rows = await db.all<{ address: string; token_address: string; token_image: string | null }>("SELECT address, token_address, token_image FROM pools");
+  const tokens = new Map(rows.map((r) => [r.address, r.token_address]));
+  /* logos stored at capture (Token Info image_url, 5 December 2026); none before that: the page draws the initial */
+  const images = new Map(rows.map((r) => [r.address, r.token_image ?? null]));
   const life = new Map(pools.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
   /* graduated: a pump.fun launch whose curve completed (its clock still runs from launch here; Overview says "pump.fun (graduated)") */
-  const describe = (p: Pool) => ({ address: tokens.get(p.address) ?? null, symbol: (p.name ?? "").split(" / ")[0], launchpad: p.launchpad, createdAt: p.created_at, hours: life.get(p.address)!.hours, alive: life.get(p.address)!.censored, graduated: p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address) });
+  const describe = (p: Pool) => ({ address: tokens.get(p.address) ?? null, symbol: (p.name ?? "").split(" / ")[0], launchpad: p.launchpad, createdAt: p.created_at, hours: life.get(p.address)!.hours, alive: life.get(p.address)!.censored, image: images.get(p.address) ?? null, graduated: p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address) });
   const alive = pools.filter((p) => life.get(p.address)!.censored).sort((a, b) => life.get(b.address)!.hours - life.get(a.address)!.hours);
   const cohort = (latest?.cohort ?? []).filter((p) => p.observedAt - p.createdAt >= 3_600);
   const byLp = [...new Set(cohort.map((p) => p.launchpad))].map((launchpad) => {

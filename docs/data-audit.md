@@ -43,6 +43,14 @@ krivulje daljše.
 | Weekly report | Ever alive, alive at 1 h, median lifetime, best launchpad | `weekly:<def>` | »last 7 closed days, updated daily« | Kot Weekly |
 | Method trak | »A token counts as alive while it has real volume and trades over the past 24 h — see Method.« | – | – | – |
 
+Od 5. 12. je Overview tudi po izgledu zvest Designu (barve, mere, pisave »SP Home v2«, samo ta stran): obroba heroja
+se pretaka (pri prefers-reduced-motion mirna), kartica pump.fun lebdi in kaže samo naslov, veliko številko, »k of n · 95% CI«,
+graf in »Open survival«, pojasnila so v »i«. Graf kartice je v enotah naslova: 100 % pri A, nato k / n pri vsaki uri do B
+(vsaka točka s k ≥ 5; audit.ts preveri vsako). Trak »Today's sample«: tri barve, velike številke, tehnična vrstica v »i«.
+Logotipi: iz odgovorov, ki jih že kličemo (`/coins/markets` »image«, Token Info »image_url«, pooli z `include=base_token`);
+za vzorčene žetone zajem shrani `image_url` v `pools.token_image` (brez novega klica; žetoni pred 5. 12. ga nimajo);
+brez slike ali »missing.png« krog s prvo črko. SOL nima slike v nobenem odgovoru, ki ga kličemo.
+
 Izbira definicije in teme je od 4. 12. samo v sidebarju (odprt: vedno vidna; zložen: za zobnikom); strani kažejo le oznako »Strict/Default definition«.
 
 ### Market (prej spodnji del Overviewa)

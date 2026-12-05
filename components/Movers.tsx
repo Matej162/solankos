@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Mover } from "@/lib/server/overview";
+import { TokenLogo } from "./TokenLogo";
 
 const THRESHOLDS: Array<[number, string]> = [[1e5, "≥$100k"], [1e6, "≥$1M"], [1e7, "≥$10M"]];
 const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9).toFixed(1)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(0)}k` : `$${v.toFixed(0)}`);
@@ -21,7 +22,7 @@ export function GainersLosers({ movers, asOf }: { movers: Mover[]; asOf?: string
         <tbody>
           {rows.map((m) => (
             <tr key={m.id} tabIndex={0} onClick={() => router.push(`/token?coin=${encodeURIComponent(m.id)}`)} onKeyDown={(e) => { if (e.key === "Enter") router.push(`/token?coin=${encodeURIComponent(m.id)}`); }}>
-              <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><img src={m.image} alt="" width={20} height={20} style={{ borderRadius: "50%" }} /><b>{m.name}</b><span style={{ color: "var(--dim)", fontSize: 11.5 }}>{m.symbol}</span></span></td>
+              <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={m.image} symbol={m.symbol} size={20} /><b>{m.name}</b><span style={{ color: "var(--dim)", fontSize: 11.5 }}>{m.symbol}</span></span></td>
               <td>{usd(m.marketCap)}</td>
               <td className={m.h24! >= 0 ? "up" : "down"} style={{ fontWeight: 600 }}>{m.h24! >= 0 ? "+" : ""}{m.h24!.toFixed(1)}%</td>
               <td style={{ color: "var(--dim)" }}>vol {usd(m.volume)}</td>
