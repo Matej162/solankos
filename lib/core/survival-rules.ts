@@ -32,6 +32,11 @@ export type Lifetime = { hours: number; censored: boolean; everAlive: boolean };
 export const HOURLY_RATE_SHARE = 1 / 24;
 /** A pool is alive at its last read (censored) if its last real trade was within this many hours of the read. */
 export const ALIVE_AT_READ_HOURS = 6;
+/** Minute candles are read again (6 December 2026) for every pool younger than this, for every pool alive under the
+ * default definition at its last read, and for this share of the dead ones (a different draw each day, to measure how
+ * often a dead pool comes back). Rule in scripts/pulse/lifetimes.ts. */
+export const YOUNG_HOURS = 48;
+export const DEAD_CHECK_SHARE = 0.05;
 
 /** Lifetime of one pool under a definition, from its traded minutes (any order). */
 export function lifetime(minutes: Minute[], createdAt: number, observedAt: number, definition: Definition): Lifetime {

@@ -631,6 +631,8 @@ razlaga v `docs/kako-merimo.md`. Kapitalizacija SOL ni iz wSOL: kapitalizacija w
 - **Varovalo** (`limitFromQuota` v `budget.ts`, kliče ga `daily.ts` ob vsakem zagonu, 1 klic):
   - dnevna meja = (preostanek meseca / preostali dnevi − 2.500 za aplikacijo) / 1,3 kredita na klic, največ 8.000;
   - 2. 12.: 499.999 preostalih, 30 dni → 8.000.
+  - 6. 12.: faktor 1,0 kredita na klic (izmerjeno 4.–5. 12.: `/key` −6.782 pri ≈ 6.790 klicih poslov), največ 15.000 na dan
+    (večji vzorec in novo pravilo ponovnega branja; glej docs/data-audit.md, »Vzorec in ponovna branja«).
   - Če `/key` ne odgovori, je meja 4.500.
   - Ker meja sledi dejanskemu preostanku, se sama zniža, če poraba (tudi aplikacije) raste.
 - **Rekonstrukcija memecoinov** (`scripts/pulse/meme-history.ts`, 51 klicev):

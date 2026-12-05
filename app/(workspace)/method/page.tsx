@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Faq } from "@/components/Faq";
 import { LOTTERY_RULE } from "@/lib/core/odds";
 import { MIN_ALIVE } from "@/lib/core/best";
-import { ALIVE_AT_READ_HOURS, DEFINITIONS, HOURLY_RATE_SHARE } from "@/lib/core/survival-rules";
+import { ALIVE_AT_READ_HOURS, DEAD_CHECK_SHARE, DEFINITIONS, HOURLY_RATE_SHARE, YOUNG_HOURS } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Method" };
 
@@ -16,7 +16,7 @@ export default function MethodPage() {
       <Faq title="Method" items={[
         { q: "How is the sample taken?", a: <>
         <p style={{ margin: 0 }}>Every day we take a systematic random sample of the new pools CoinGecko indexes on each launchpad: whole pages spread evenly over the day from a random start, so every new pool has the same chance, traded or not. Token traits (GT Score, holder shares, developer share) are stored when the pool is sampled, since CoinGecko shows only their current state.</p>
-        <p style={{ margin: 0 }}>The sample takes about the same number of pools from every launchpad, but pump.fun launches far more tokens than the others. Numbers about new tokens are therefore <b>weighted by launches</b>: each sampled pool counts for the pages CoinGecko indexed on its launchpad in its 24 h capture window, divided by the pages we sampled there (the sample reads whole pages of 20, spread evenly). A launchpad is named “best” only with at least 5 tokens behind the share, 20 observed, and no capture window carrying over half the weight. Pool counts (n) stay unweighted. PumpSwap pools are graduated pump.fun tokens, not launches: they are left out of every launch number and shown only after graduation.</p>
+        <p style={{ margin: 0 }}>Small launchpads are sampled whole and pump.fun only in part, because it launches far more tokens than the others. Numbers about new tokens are therefore <b>weighted by launches</b>: each sampled pool counts for the pages CoinGecko indexed on its launchpad in its 24 h capture window, divided by the pages we sampled there (the sample reads whole pages of 20, spread evenly). A launchpad is named “best” only with at least 5 tokens behind the share, 20 observed, and no capture window carrying over half the weight. Pool counts (n) stay unweighted. PumpSwap pools are graduated pump.fun tokens, not launches: they are left out of every launch number and shown only after graduation.</p>
         <p style={{ margin: 0 }}><b>Daily captures only.</b> Every number comes from the daily capture, which started on 1 Dec 2026, and its catch-ups for a missed day. A first-week rebuild (23–30 Nov) is stored but not used for any number: it read pools one to seven days after launch, when the index no longer lists them as it did at birth, and it shifted results in both directions. Every page shows its sample size.</p>
         </> },
         { q: "What does “alive” mean?", a: <>
@@ -41,7 +41,7 @@ export default function MethodPage() {
         <p style={{ margin: 0 }}>Daily net flows and net assets of US spot SOL ETFs from SoSoValue. A day on which every fund reports exactly 0 is shown as a gap with the words “all funds reported 0”: SoSoValue returns the row, but we cannot tell a real zero from a day it did not publish. A value copied from the previous day is shown as <b>not published</b>. Neither is ever drawn as zero. Cumulative inflows are not shown, as the per-fund sums disagree with the total.</p>
         </> },
         { q: "What are the limits?", a: <>
-        <p style={{ margin: 0 }}>The sample covers pools CoinGecko indexes, so the very shortest-lived launches may be undercounted. Liquidity has no history, so “liquidity after graduation” is the latest read. Traits correlate with survival, they do not cause it. The Degen Index is calibrating until there are 14 days of daily data. Honeypot checks are not available on Solana.</p>
+        <p style={{ margin: 0 }}>The sample covers pools CoinGecko indexes, so the very shortest-lived launches may be undercounted. Liquidity has no history, so “liquidity after graduation” is the latest read. {`Minute candles are read again while a pool is younger than ${YOUNG_HOURS} h or still alive; a dead pool only in a daily check of ${Math.round(DEAD_CHECK_SHARE * 100)}% of dead pools, so a token that comes back after dying can be counted dead (the check measures how often).`} Traits correlate with survival, they do not cause it. The Degen Index is calibrating until there are 14 days of daily data. Honeypot checks are not available on Solana.</p>
         </> },
       ]} />
       <footer className="src">Data by CoinGecko API (market, on-chain pools, minute OHLCV, Token Info, news) and SoSoValue (SOL ETF). Visual style after Coinlee; all code written from 1 Dec 2026.</footer>

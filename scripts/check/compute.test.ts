@@ -105,6 +105,11 @@ await test("weights: a pool counts pages indexed / pages sampled of its launchpa
   /* a pool without candles yet: the measured pools of its group stand in for it */
   const wm = launchWeights([p("m1", "pump-fun", 100), p("m2", "pump-fun", 100)], (address) => address === "m1");
   assert.equal(wm.get("m1"), 200); assert.equal(wm.has("m2"), false);
+  /* a catch-up window takes the sample in force on its capture day (sample.ts): LaunchLab 150 (8 of 21 pages) before
+   * 6 December, every page from then; pump.fun 900 (45 pages) before, 1,800 (90) from then */
+  const cu = launchWeights([p("k1", "raydium-launchlab", 21, "2026-12-04", 1, "catchup", "2026-12-03"), p("k2", "raydium-launchlab", 21, "2026-12-07", 1, "catchup", "2026-12-06"),
+    p("k3", "pump-fun", 1800, "2026-12-04", 1, "catchup", "2026-12-03"), p("k4", "pump-fun", 1800, "2026-12-07", 1, "catchup", "2026-12-06")]);
+  assert.equal(cu.get("k1"), 21 / 8); assert.equal(cu.get("k2"), 1); assert.equal(cu.get("k3"), 40); assert.equal(cu.get("k4"), 20);
   const windows = launchWindows(pools);
   assert.deepEqual(windows.map((x) => [x.key, x.launches, x.sampled]), [["daily|2026-12-02", 2040, 3], ["daily|2026-12-03", 1000, 1]]);
 });

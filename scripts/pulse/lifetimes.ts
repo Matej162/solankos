@@ -1,6 +1,7 @@
 import { BudgetExhausted, meter } from "./budget.ts";
 import { callCount, cg } from "../cg.ts";
-import { finishRun, openDb, startRun, type Store } from "./db.ts";
+import { createHash } from "node:crypto";
+import { finishRun, openDb, startRun, utcDay, type Store } from "./db.ts";
 import type { Definition } from "./definitions.ts";
 
 /**
@@ -14,15 +15,24 @@ import type { Definition } from "./definitions.ts";
  * real trade − creation, 0 when no window ever qualifies. A pool whose last 24 hours (up to the fetch) still qualify is
  * alive: censored at its age.
  *
- * Each run reads the pools never read, and again those younger than 8.5 days at their last read, read over 20 hours
- * ago, that still traded in the 24 hours before that read (a pool silent for a day is not read again), and those whose
- * graduation was found after their last read (the new pool's minutes were not in it).
+ * Each run reads the pools never read, those whose graduation was found after their last read (the new pool's minutes
+ * were not in it), and again (6 December 2026, was: every pool that still traded in the 24 hours before its last read)
+ * those read over 20 hours ago while younger than 8.5 days that are
+ *   - younger than 48 hours now (every pool is read at least once after its first day), or
+ *   - alive under the default definition at their last read, or
+ *   - dead at their last read and drawn for the day's 5 % check (hash of address and UTC day): a dead pool is otherwise
+ *     not read again, so the check measures how often one comes back ("resurrections" in the run's note).
+ * Old rule re-read about 70 % of all pools every day (dust trades), so its calls grew with every day of sample.
  *
- *   npx tsx scripts/pulse/lifetimes.ts [--reserve 1500] [--max-pages 4]   (budgeted, resumable)
+ *   npx tsx scripts/pulse/lifetimes.ts [--reserve 1500] [--max-pages 4] [--dry-run]   (budgeted, resumable; --dry-run only counts the pools due)
  */
 
 export { ALIVE_AT_READ_HOURS, HOURLY_RATE_SHARE, lifetime, type Lifetime, type Minute } from "../../lib/core/survival-rules.ts";
-import type { Minute } from "../../lib/core/survival-rules.ts";
+import { DEAD_CHECK_SHARE, DEFINITIONS, lifetime, YOUNG_HOURS, type Lifetime, type Minute } from "../../lib/core/survival-rules.ts";
+
+/** The day's draw: a fixed share of addresses, a different one each UTC day. */
+export const inDeadCheck = (address: string, day = utcDay()) =>
+  parseInt(createHash("sha256").update(`${address}|${day}`).digest("hex").slice(0, 8), 16) / 0x1_0000_0000 < DEAD_CHECK_SHARE;
 
 /** Every pool with its stored minutes (one query), for the curves and insights. */
 export async function poolsWithMinutes(db: Store) {
@@ -76,14 +86,44 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
      FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address ORDER BY p.created_at`
   );
   const now = Date.now();
-  const due = candidates.filter((pool) => {
-    if (!pool.observed_at) return true;
+  const why = new Map<string, "new" | "graduated" | "young" | "alive" | "deadCheck">();
+  /* pools old enough that only their state at the last read decides; their stored minutes are read below */
+  const settled: typeof candidates = [];
+  for (const pool of candidates) {
+    if (!pool.observed_at) { why.set(pool.address, "new"); continue; }
     /* a graduation found after the last read: read again with the new pool */
-    if (pool.migrated && pool.migrated !== pool.address && !(pool.pools_read ?? "").split(",").includes(pool.migrated)) return true;
+    if (pool.migrated && pool.migrated !== pool.address && !(pool.pools_read ?? "").split(",").includes(pool.migrated)) { why.set(pool.address, "graduated"); continue; }
     const observed = Date.parse(pool.observed_at);
-    const ageAtRead = (observed - Date.parse(pool.created_at)) / 86_400_000;
-    return ageAtRead < 8.5 && now - observed > 20 * 3_600_000 && pool.last_t !== null && Number(pool.last_t) > observed / 1000 - 86_400;
-  });
+    const created = Date.parse(pool.created_at);
+    if ((observed - created) / 86_400_000 >= 8.5 || now - observed <= 20 * 3_600_000) continue;
+    if (now - created < YOUNG_HOURS * 3_600_000) { why.set(pool.address, "young"); continue; }
+    if (pool.last_t !== null) settled.push(pool); // never traded: dead, and nothing to come back from a read
+  }
+  /* state at the last read under the default definition, from the stored minutes (500 pools a query) */
+  const before = new Map<string, Lifetime>();
+  for (let i = 0; i < settled.length; i += 500) {
+    const chunk = settled.slice(i, i + 500);
+    const rows = await db.all<{ address: string; t: number; volume: number }>(`SELECT address, t, volume FROM ohlcv_minutes WHERE address IN (${chunk.map(() => "?").join(",")})`, chunk.map((p) => p.address));
+    const byPool = new Map<string, Minute[]>();
+    for (const row of rows) (byPool.get(row.address) ?? byPool.set(row.address, []).get(row.address)!).push({ t: Number(row.t), volume: Number(row.volume) });
+    for (const pool of chunk) {
+      const life = lifetime(byPool.get(pool.address) ?? [], Date.parse(pool.created_at) / 1000, Date.parse(pool.observed_at!) / 1000, DEFINITIONS.default);
+      if (life.censored) why.set(pool.address, "alive");
+      else if (inDeadCheck(pool.address)) { why.set(pool.address, "deadCheck"); before.set(pool.address, life); }
+    }
+  }
+  const due = candidates.filter((pool) => why.has(pool.address));
+  const counts: Record<string, number> = {};
+  for (const reason of why.values()) counts[reason] = (counts[reason] ?? 0) + 1;
+  /* dead pools checked: a new real trade after the last one seen (resurrection), and alive again at this read */
+  let checked = 0, resurrected = 0, aliveAgain = 0;
+  if (args.includes("--dry-run")) {
+    /* what a run would read, without a call */
+    console.log(`lifetimes dry run: ${due.length} pools due`, counts);
+    await finishRun(db, runId, 0, `dry run: ${due.length} due`);
+    await db.close();
+    process.exit(0);
+  }
 
   let fetched = 0;
   let note = "";
@@ -119,6 +159,13 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       }
       batch.push({ address: pool.address, pools, observedAt, complete: reads.every((read) => read.complete), pages: reads.reduce((sum, read) => sum + read.pages, 0),
         rows: [...merged].map(([t, m]) => [pool.address, t, m.volume, m.open, m.high, m.close]) });
+      const old = before.get(pool.address);
+      if (old) {
+        const after = lifetime([...merged].map(([t, m]) => ({ t, volume: m.volume })), Date.parse(pool.created_at) / 1000, Date.parse(observedAt) / 1000, DEFINITIONS.default);
+        checked += 1;
+        if (after.hours > old.hours + 1 / 60) resurrected += 1;
+        if (after.censored) aliveAgain += 1;
+      }
       if (batch.length >= 25) await writeBatch();
       fetched += 1;
       if (fetched % 200 === 0) console.log(`lifetimes: ${fetched} of ${due.length}`);
@@ -129,6 +176,8 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
     await writeBatch();
     note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}`;
   }
+  const reasons = ["new", "graduated", "young", "alive", "deadCheck"].map((reason) => `${reason} ${counts[reason] ?? 0}`).join(", ");
+  note += ` (${reasons}; resurrections: ${resurrected} of ${checked} dead pools checked had a new real trade, ${aliveAgain} alive again)`;
   await finishRun(db, runId, callCount(), note);
   console.log(`lifetimes: ${note}; calls left today ${left()}`);
   await db.close();

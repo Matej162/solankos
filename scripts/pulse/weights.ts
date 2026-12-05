@@ -79,7 +79,7 @@ export function launchWeights(pools: WindowPool[], measured: (address: string) =
     const x = groups.get(`${windowKey(p)}|${p.launchpad}`)!;
     const total = p.sample_pages_total ?? 0;
     /* daily: distinct pages of the day; backfill and catch-up: the sample's pages of this pool's own window */
-    const sampled = p.capture_kind === "daily" ? x.pages.size : pagesWanted(p.capture_kind, p.launchpad, total);
+    const sampled = p.capture_kind === "daily" ? x.pages.size : pagesWanted(p.capture_kind, p.launchpad, total, p.captured_at);
     /* without page numbers (none so far): launches ÷ stored pools, as before */
     const perPool = sampled ? Math.max(1, (p.capture_kind === "daily" ? x.total : total) / sampled) : Math.max(x.total * 20, x.stored) / x.stored;
     return [p.address, perPool * (x.stored / x.measured)];

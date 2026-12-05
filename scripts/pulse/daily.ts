@@ -140,6 +140,17 @@ step("scripts/pulse/status.ts");
 /* The run's own row: note null = every step passed (a fallback run the same evening then skips) */
 {
   const end = await openDb();
+  /* Database size in the job log (6 December 2026, the larger sample against the free plan's storage); read only */
+  try {
+    const size = end.dialect === "sqlite"
+      ? await end.get<{ bytes: number }>("SELECT page_count * page_size AS bytes FROM pragma_page_count(), pragma_page_size()")
+      : await end.get<{ bytes: number }>("SELECT pg_database_size(current_database()) AS bytes");
+    const minutes = await end.get<{ n: number }>("SELECT COUNT(*) AS n FROM ohlcv_minutes");
+    const pools = await end.get<{ n: number }>("SELECT COUNT(*) AS n FROM pools");
+    console.log(`database size: ${(Number(size?.bytes ?? 0) / 1e6).toFixed(1)} MB · ${Number(pools?.n ?? 0)} pools · ${Number(minutes?.n ?? 0)} minute candles`);
+  } catch (error) {
+    console.log(`database size not read: ${(error as Error).message}`);
+  }
   await finishRun(end, dailyRun, null, failed.length ? `failed: ${failed.join(", ")}`.slice(0, 500) : null);
   await end.close();
 }

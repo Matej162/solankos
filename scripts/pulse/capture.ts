@@ -2,7 +2,7 @@ import { randomInt } from "node:crypto";
 import { callCount, cg } from "../cg.ts";
 import { BudgetExhausted, DAILY_LIMIT, meter, usedToday } from "./budget.ts";
 import { finishRun, openDb, startRun, utcDay } from "./db.ts";
-import { BACKFILL_SAMPLE, DAILY_SAMPLE } from "./sample.ts";
+import { BACKFILL_SAMPLE, dailySampleOn } from "./sample.ts";
 
 /**
  * Solana Pulse: capture a cohort of new Solana pools per launchpad, as a sample, with their token's properties.
@@ -126,7 +126,7 @@ const windows = backfill
   : customWindow
     ? [{ hourMin: customWindow[0], hourMax: customWindow[1] }]
     : [{ hourMin: 0, hourMax: 24 }];
-const sample = backfill ? BACKFILL_SAMPLE : DAILY_SAMPLE;
+const sample = backfill ? BACKFILL_SAMPLE : dailySampleOn(new Date().toISOString()); // the sample in force today (sample.ts)
 const summary: string[] = [];
 
 try {

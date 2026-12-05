@@ -64,10 +64,11 @@ export let meterFlush: () => Promise<void> = async () => {};
 export const QUOTA = {
   /** Calls a day kept for the app (live market data, token reports) once it is public. */
   appReservePerDay: 2_500,
-  /** Some calls cost more than one credit (about 1.3 on average in the first research): divide by this. */
-  creditsPerCall: 1.3,
-  /** Never more than this in one day's jobs, whatever the quota says. */
-  maxPerDay: 8_000,
+  /** Credits per call, divide by this. Was 1.3 (first research); measured 1.0 on 4–5 December 2026: /key fell by 6,782
+   * between two runs whose jobs made about 6,790 calls (the app used next to none). */
+  creditsPerCall: 1,
+  /** Never more than this in one day's jobs, whatever the quota says (6 December 2026: was 8,000; the larger sample). */
+  maxPerDay: 15_000,
   /** If /key cannot be read. */
   fallback: 4_500,
 };

@@ -167,6 +167,28 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
 - **Logotip SOL**: Wrapped SOL je dodan v klic `tokens/multi`, ki ga že delamo za USDC/USDT (brez novega klica); vsota
   stablecoinov šteje samo USDC in USDT.
 
+## Vzorec in ponovna branja (6. 12.)
+
+- **Ponovno branje minutnih sveč** (`lifetimes.ts`). Prej: vsak pool, mlajši od 8,5 dni, ki je v 24 h pred zadnjim
+  branjem še kaj trgoval (≈ 70 % vseh poolov vsak dan, prah). Zdaj, za poole, brane pred več kot 20 h in mlajše od 8,5 dni
+  ob zadnjem branju:
+  1. vsi mlajši od 48 h (vsak pool je prebran vsaj enkrat po prvem dnevu);
+  2. vsi, ki so bili ob zadnjem branju živi po definiciji default (strict je strožja, torej so vključeni tudi vsi živi po strict);
+  3. 5 % mrtvih, izbranih vsak dan drugače (sha256 naslova in UTC dneva), za merjenje vstajenj.
+
+  Mrtev pool zunaj vzorca 5 % ostane z življenjsko dobo iz zadnjega branja. Če vstane, ga krivulja šteje za mrtvega od
+  zadnjega pravega trga, zato je preživetje lahko rahlo podcenjeno; stopnja vstajenj pove, za koliko.
+  Vsak zagon zapiše v opombo (`runs`, job `lifetimes`) razloge in »resurrections: k of n dead pools checked had a new real
+  trade, m alive again«. Vstajenje = nov pravi trg (default) po zadnjem, ki ga je videlo prejšnje branje.
+  **Izmerjena stopnja vstajenj: še ni izmerjena** (prvi zagon s pravilom 6. 12.; vpišem jo, ko bodo podatki).
+  Lokalno (`lifetimes.ts --dry-run`, brez klicev): 278 poolov za ponovno branje, 109 živih in 169 iz preverjanja mrtvih.
+- **Dnevna meja klicev 15.000** (`QUOTA.maxPerDay`, prej 8.000). Faktor kreditov na klic 1,0 (prej 1,3): med zagonoma
+  4. in 5. 12. je `/key` padel za 6.782, posli so naredili ≈ 6.790 klicev.
+- **Vzorec ima zgodovino** (`DAILY_SAMPLES` v `sample.ts`, ločena kopija v `audit.ts`): od 6. 12. pump.fun 1.800 na dan
+  (prej 900), Raydium LaunchLab vse strani (≈ 420 na dan, prej 150), ostali enako. Dnevna okna štejejo vzorčene strani iz
+  shranjenih številk strani, catch-up okna iz vzorca, ki je veljal na dan zajema: stari catch-upi (4. 12.) ohranijo uteži.
+  Meteora DBC ostane 150: branje stane ≈ 1,9 klica (lansirni in diplomirani pool), pri 24 h pa skoraj ni živih.
+
 ## Ročni preračun (`mode: cache-only`, 4. 12.)
 `daily.yml` ima ročni način `workflow_dispatch` z vhodom `mode`: `daily` (ves posel) ali `cache-only` (samo
 `scripts/pulse/cache.ts` prek `daily.ts --cache-only`: preračuna `workspace_cache` v bazi s kodo tega commita, brez
@@ -177,7 +199,7 @@ mode = cache-only, ali `gh workflow run daily.yml -f mode=cache-only`. Preverjen
 ## Znane omejitve
 
 - **Okna dnevnega zajema niso zaporedna** (dogovor 4. 12., popravek po hackathonu). Vsak zajem vzame zadnjih 24 h pred zagonom. Ker GitHub zagon zamakne (npr. 18:17 → 20:59), se okna na dan razmaknejo ali prekrijejo za do ~1 h (redko več): pri razmiku 24–25 h ure med 24 h in razmikom niso v vzorcu (2.→3. 12.: razmik 25,1 h, ~1,1 h lansiranj manjka), pri razmiku pod 24 h je nekaj ur vzorčenih dvakrat. Nad 25 h (od 5. 12.; prej 30 h) jih pokrije catch-up. Natančna zaporedna okna niso mogoča, ker CoinGecko filtrira po celih urah; popravek bi zahteval stolpec z dolžino okna, ključ po zagonu in normalizacijo »launches per day« na 24 h.
-- **Catch-up okna** dobijo število vzorčenih strani iz trenutne velikosti dnevnega vzorca (`sample.ts`); če se vzorec spremeni, je treba to upoštevati za stare catch-up zajeme (doslej jih ni bilo).
+- **Catch-up okna** dobijo število vzorčenih strani iz dnevnega vzorca, ki je veljal na dan zajema (`dailySampleOn` v `sample.ts`, od 6. 12.). Datum menjave (6. 12.) predpostavlja, da je koda na GitHubu pred prvim zajemom tega dne.
 
 ### Token report
 Status živo po istem pravilu kot krivulje (`lib/core/survival-rules.ts`). Od 4. 12. glavna številka za živ token:

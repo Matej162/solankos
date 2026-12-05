@@ -95,12 +95,16 @@ for (const p of used) {
 }
 /* pools sampled per window, written again from capture.ts: backfill (1 December 2026) and daily/catch-up */
 const SAMPLE_BACKFILL: Record<string, number> = { "pump-fun": 50, pumpswap: 30 };
-const SAMPLE_DAILY: Record<string, number> = { "pump-fun": 900, pumpswap: 550, "meteora-dbc": 150, "raydium-launchlab": 150, "bags-fm": 150 };
+/* the daily sample by the UTC day it started (6 December 2026: pump.fun 1,800, Raydium LaunchLab every page); a catch-up
+ * window is weighted with the one in force when it was captured */
+const SAMPLE_DAILY_BEFORE_6_DEC: Record<string, number> = { "pump-fun": 900, pumpswap: 550, "meteora-dbc": 150, "raydium-launchlab": 150, "bags-fm": 150 };
+const SAMPLE_DAILY_FROM_6_DEC: Record<string, number> = { "pump-fun": 1800, pumpswap: 550, "meteora-dbc": 150, "raydium-launchlab": Infinity, "bags-fm": 150 };
+const sampleDaily = (capturedAt: string) => (capturedAt.slice(0, 10) >= "2026-12-06" ? SAMPLE_DAILY_FROM_6_DEC : SAMPLE_DAILY_BEFORE_6_DEC);
 const weight = (p: (typeof pools)[number]) => {
   const g = groups.get(windowOf(p) + "|" + p.launchpad)!;
   const own = p.sample_pages_total ?? 0;
   /* a daily window: its distinct pages; a backfill or catch-up window: ceil(sample / 20) pages, at most all of them */
-  const wanted = p.capture_kind === "backfill" ? SAMPLE_BACKFILL[p.launchpad] ?? 10 : SAMPLE_DAILY[p.launchpad] ?? 100;
+  const wanted = p.capture_kind === "backfill" ? SAMPLE_BACKFILL[p.launchpad] ?? 10 : sampleDaily(p.captured_at)[p.launchpad] ?? 100;
   const sampled = p.capture_kind === "daily" ? g.sampled.size : Math.min(own, Math.ceil(wanted / 20));
   const each = sampled ? Math.max(1, (p.capture_kind === "daily" ? g.pages : own) / sampled) : Math.max(g.pages * 20, g.stored) / g.stored;
   return (each * g.stored) / g.measured;
