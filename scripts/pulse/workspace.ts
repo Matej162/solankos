@@ -81,7 +81,7 @@ export const observedHours = (group: Pool[]) => group.reduce((m, p) => Math.max(
 /* ---------- survival curves, weighted ---------- */
 /** One curve, weighted by launches (weights.ts): ever alive share, KM points, median lifetime among ever alive. The
  * points end at the last hour with at least MIN_ALIVE tokens alive (lib/core/best.ts); medians likewise. */
-export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number>; aliveByHour: Record<number, number>; pairs: Record<number, Record<number, [number, number]>>; plain: Record<number, [number, number]> } {
+export function weightedCurve(launchpad: string, definition: Definition, group: Pool[], at = HOURS): Curve & { weighted: true; afterGraduation: boolean; observedHours: number; aliveSoFar: Record<number, number>; aliveByHour: Record<number, number>; everK: number; everGraduated: number; pairs: Record<number, Record<number, [number, number]>>; plain: Record<number, [number, number]> } {
   const lives = group.map((p) => wlife(p, definition));
   const ever = weightedShare(lives.map((l) => ({ x: l.everAlive, w: l.w })));
   /* what stands behind each point (lib/core/best.ts): tokens alive at t, tokens whose state at t is known, and the
@@ -107,6 +107,9 @@ export function weightedCurve(launchpad: string, definition: Definition, group: 
       return [a, Object.fromEntries(at.filter((b) => b > a).map((b) => { const n = fromA.filter((x) => x.span >= b); return [b, [n.filter((x) => aliveAt([x.l], b) > 0).length, n.length]]; }).filter(([, kn]) => (kn as number[])[1] > 0))];
     })) as Record<number, Record<number, [number, number]>>,
     plain: Object.fromEntries(at.map((t) => { const n = lives.filter((_, i) => (group[i].observedAt - group[i].createdAt) / 3600 >= t); return [t, [n.filter((l) => aliveAt([l], t) > 0).length, n.length]]; })) as Record<number, [number, number]>,
+    /* ever alive and how many of them graduated: why a launchpad's curve can end at 1 h (5 December 2026) */
+    everK: lives.filter((l) => l.everAlive).length,
+    everGraduated: lives.filter((l, i) => l.everAlive && (group[i].curve_completed === 1 || (!!group[i].migrated_pool && group[i].migrated_pool !== group[i].address))).length,
     medianHours: gatedQuantile(lives, 0.5),
     medianAliveHours: gatedQuantile(lives.filter((l) => l.everAlive), 0.5),
     /* alive at t only falls with t, so the kept points are the curve up to its last shown hour */

@@ -142,6 +142,16 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
   samo, če celotno pravilo izpolnjujeta vsaj dva launchpada; sicer »too few launchpads with enough tokens to compare yet«
   (Survival, Highlights, Weekly, Launchpads, kartica na Overviewu). Povod: na produkciji (strict) je bil pump.fun z 0,3 % pri
   24 h »najboljši« samo zato, ker je imel kot edini 5 živih (največji vzorec). audit.ts in test preverita oba primera.
+- **Survival po Designu** (»SP Survival«; številke naše): KPI z n desno (mediana rdeča, »alive 1 h → 24 h« vijoličen), w/w
+  samo, ko imata oba tedna 7 zajetih dni; graf s točkami na 1 h, 6 h, 24 h, 3 d, 7 d, 14 d (samo z ≥ 5 živimi), konec črte
+  obročkan (»observed so far«), čipi z n, zbledel čip za launchpad brez točke; kill zone z navpično črto mediane; lijak
+  vseh lansiranj (`funnelAll`: ever traded, ever alive, alive 1 h/24 h/7 d; uteženo, v stolpcih tokeni, desno delež
+  prejšnje stopnje; diploma ni stopnja); »Survive the first hour« (`firstHour`: žetoni, prebrani ≥ 24 h po nastanku,
+  alive at 24 h med živimi pri 1 h proti ostalim, k of n, CI; množitelj samo z ≥ 5 živimi v obeh skupinah). Ker življenje
+  traja do zadnje prave trgovine, ostali pri 24 h nikoli niso živi, zato množitelja ni (audit.ts to preveri).
+- **Meteora DBC brez črte**: krivulja se je končala točno pri 1 h, star graf pa je risal črto šele iz dveh točk. Lokalno
+  strict: 16 kdaj živih, vseh 16 diplomiranih, živih pri 25 min 16, pri 1 h 10, pri 3 h 2 (mediana 64 min). Nov graf pokaže
+  tudi eno točko; pod grafom vrstica, kadar se črta konča do 3 h in je ≥ 80 % kdaj živih diplomiranih (`everK`, `everGraduated`).
 - **Catch-up prag 25 h** (prej 30 h): zamuda GitHubovega urnika 6,7 h je pustila 3. 12. 21:00 – 4. 12. 01:00 brez vzorca.
 - **Vercel Cron** (`vercel.json`, `app/api/cron/daily/route.ts`): ob 18:17 UTC pokliče `workflow_dispatch` za daily.yml
   (mode daily) z `GITHUB_DISPATCH_TOKEN` (fine-grained, samo Actions na solana-pulse); klic brez `Bearer CRON_SECRET` dobi 401.

@@ -26,8 +26,8 @@ const RULES = { default: { v: 500, t: 10 }, strict: { v: 5_000, t: 25 } } as con
 type Def = keyof typeof RULES;
 
 const db = await openDb();
-const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
-  `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_kind, p.cohort_day, p.sample_pages_total, p.sample_page, p.migrated_pool,
+const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; curve_completed: number | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
+  `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_kind, p.cohort_day, p.sample_pages_total, p.sample_page, p.migrated_pool, p.curve_completed,
           p.info_status, p.gt_score, p.top10_pct, p.dev_holding_pct, p.has_developer,
           f.observed_at, f.pools AS fetched_pools
      FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address`
@@ -168,7 +168,7 @@ for (const def of ["strict", "default"] as Def[]) {
       const n = aliveCount(items, h);
       if (n < MIN_ALIVE) expect.push({ path: "/survival", what: `${label}: too few (${n})`, must: [`too few tokens observed this long yet (${n} so far)`], mustNot: [] });
     }
-    if (a24 < MIN_ALIVE) expect.push({ path: "/survival", what: "alive 24 h if alive 1 h: too few", must: [`Not shown yet: too few tokens observed this long yet (${a24} so far) at 24 h`], mustNot: ["Alive at 1 h → 0"] });
+    if (a24 < MIN_ALIVE) expect.push({ path: "/survival", what: "alive 24 h if alive 1 h: too few", must: [`too few tokens observed this long yet (${a24} so far)`, "Alive 1 h → alive 24 h"], mustNot: ["Alive at 1 h → 0"] });
   }
   /* kill zone: a bin is "not yet" when fewer than MIN_ALIVE ever-alive tokens are alive at its start */
   const BINS_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];
@@ -635,6 +635,53 @@ for (const def of ["strict", "default"] as Def[]) {
   if (wk) {
     const g = launches.filter((p) => Date.parse(p.created_at) >= Date.parse(wk.from) && Date.parse(p.created_at) < Date.parse(wk.to));
     add(`${def}: Overview weekly card, ever had a real market (%)`, wk.everAlive?.pct, g.length ? share(g.map((p) => ({ hit: lifeOf(p).ever, w: weight(p) }))).pct : null, "%");
+  }
+}
+
+/* ---------- Survival page parts (5 December 2026), written again ----------
+ * Funnel of new launches (PumpSwap out), weighted: ever traded (any minute candle), ever alive, alive at 1/24/168 h (KM,
+ * shown with >= MIN_ALIVE alive). "Survive the first hour": tokens read >= 24 h after launch, alive at 24 h among those
+ * alive at 1 h and among the rest, weighted, k of n. Early-ending lines: ever alive and graduated counts per launchpad.
+ * Week-over-week deltas only when both weeks have 7 captured days. */
+for (const def of ["strict", "default"] as Def[]) {
+  const s = cache.get(`survival:${def}`);
+  const L = measured.filter((p) => p.launchpad !== "pumpswap").map((p) => ({ p, w: weight(p), l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
+  const fa = s?.funnelAll;
+  const stage = (id: string) => fa?.stages.find((x: { id: string }) => x.id === id);
+  add(`${def}: Survival funnel, launched`, fa?.launched, L.length, "");
+  const traded = share(L.map((x) => ({ hit: (candles.get(x.p.address)?.length ?? 0) > 0, w: x.w })));
+  add(`${def}: Survival funnel, ever traded (%)`, stage("traded")?.pct, traded.pct, "%");
+  add(`${def}: Survival funnel, ever traded (tokens)`, stage("traded")?.k, traded.k, "");
+  const ev = share(L.map((x) => ({ hit: x.l.ever, w: x.w })));
+  add(`${def}: Survival funnel, ever alive (%)`, stage("ever")?.pct, ev.pct, "%");
+  for (const [id, h] of [["h1", 1], ["h24", 24], ["d7", 168]] as const) {
+    const a = aliveCount(L, h);
+    add(`${def}: Survival funnel, alive at ${h} h (%; "–" under ${MIN_ALIVE}: ${a})`, stage(id)?.pct ?? null, gate(a, km(L, h) * 100), "%");
+    add(`${def}: Survival funnel, alive at ${h} h (tokens)`, stage(id)?.k, a, "");
+  }
+  const old = L.filter((x) => Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 86_400_000);
+  const g1 = share(old.filter((x) => aliveAt(x.l, 1)).map((x) => ({ hit: aliveAt(x.l, 24), w: x.w })));
+  const g2 = share(old.filter((x) => !aliveAt(x.l, 1)).map((x) => ({ hit: aliveAt(x.l, 24), w: x.w })));
+  const fh = s?.firstHour;
+  add(`${def}: first hour, alive at 1 h group: k of n (k)`, fh?.alive1h?.k, g1.k, "");
+  add(`${def}: first hour, alive at 1 h group: n`, fh?.alive1h?.n, g1.n, "");
+  add(`${def}: first hour, alive at 1 h group: share (%)`, fh?.alive1h?.n ? fh.alive1h.pct : null, g1.n ? g1.pct : null, "%");
+  add(`${def}: first hour, rest: k`, fh?.rest?.k, g2.k, "");
+  add(`${def}: first hour, rest: n`, fh?.rest?.n, g2.n, "");
+  const both = g1.k >= MIN_ALIVE && g2.k >= MIN_ALIVE;
+  if ((fh?.times !== null && fh?.times !== undefined) !== both) rule.push(`${def} first hour: multiplier ${fh?.times ? "shown" : "hidden"}, independent ${both ? "both groups have 5 alive" : "too few"}`);
+  /* the rest can never be alive at 24 h: a lifetime ends at the last real trade */
+  if (g2.k !== 0) rule.push(`${def} first hour: ${g2.k} tokens of the rest alive at 24 h (expected 0 by the lifetime rule)`);
+  for (const c of s?.curves ?? []) {
+    const items = measured.filter((p) => p.launchpad === c.launchpad).map((p) => ({ p, l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
+    add(`${def}: ${c.launchpad} ever alive (tokens, line note)`, c.everK, items.filter((x) => x.l.ever).length, "");
+    add(`${def}: ${c.launchpad} ever alive and graduated (tokens)`, c.everGraduated, items.filter((x) => x.l.ever && (Number(x.p.curve_completed) === 1 || (!!x.p.migrated_pool && x.p.migrated_pool !== x.p.address))).length, "");
+  }
+  if (def === "strict") {
+    const wkc = cache.get("weekly:strict");
+    const whole = wkc?.current?.capturedDays === 7 && wkc?.previous?.capturedDays === 7;
+    expect.push({ path: "/survival", what: `week over week ${whole ? "shown" : "hidden"} (${wkc?.current?.capturedDays} and ${wkc?.previous?.capturedDays} captured days)`, must: whole ? ["w/w"] : [], mustNot: whole ? [] : ["w/w"] });
+    if (g1.k < MIN_ALIVE || g2.k < MIN_ALIVE) expect.push({ path: "/survival", what: "first hour: too few yet", must: ["Survive the first hour → too few yet to compare", `(${g1.k} of ${g1.n}, 95% CI`, `(${g2.k} of ${g2.n}, 95% CI`], mustNot: [] });
   }
 }
 
