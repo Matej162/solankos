@@ -171,6 +171,9 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
 }
 
 /** The funnel of all new launches: a coloured bar per stage (log scale), % of launched, and the share of the previous stage. */
+/* one rounding for both columns: one decimal under 10 %, whole numbers from 10 % (6 December 2026) */
+const share = (v: number | null) => (v === null ? "–" : v >= 9.95 ? `${v.toFixed(0)}%` : `${v.toFixed(1)}%`);
+
 export function FunnelBars({ launched, stages }: { launched: number; stages: Array<{ id: string; label: string; k: number; pct: number | null }> }) {
   /* rows spread evenly over the card's height, so the funnel lines up with the kill zone beside it (6 December 2026) */
   const rows = [{ id: "launched", label: "Launched", k: launched, pct: 100 as number | null }, ...stages];
@@ -185,8 +188,8 @@ export function FunnelBars({ launched, stages }: { launched: number; stages: Arr
           <div key={r.id} className="dz-funnel-row">
             <span className="dz-funnel-label">{r.label}</span>
             <div className="dz-funnel-track">{r.pct !== null ? <div style={{ width: `${w(r.pct)}%`, background: grads[Math.min(i, grads.length - 1)] }}><b>{r.k.toLocaleString("en-US")}</b></div> : <span className="dz-funnel-few">{tooFew(r.k)}</span>}</div>
-            <span className="dz-funnel-pct">{r.pct === null ? "–" : r.pct >= 10 ? `${r.pct.toFixed(0)}%` : `${r.pct.toFixed(1)}%`}</span>
-            <span className="dz-funnel-prev mono">{i === 0 ? "" : ofPrev === null ? "–" : `${ofPrev.toFixed(1)}%`}</span>
+            <span className="dz-funnel-pct">{share(r.pct)}</span>
+            <span className="dz-funnel-prev mono">{i === 0 ? "" : share(ofPrev)}</span>
           </div>
         );
       })}

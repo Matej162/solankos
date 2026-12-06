@@ -98,7 +98,7 @@ export default async function SurvivalPage() {
           <Kpi label="Alive at 24 h" value={a24 ? pct(a24.survival) : "–"} sub={a24 ? `${a24.backing?.alive ?? a24.atRisk} tokens alive` : tooFew(soFar(24))} n={`n=${n}`} />
           <Kpi label="Alive at 7 d" value={a7 ? pct(a7.survival) : "–"} sub={a7 ? `${a7.backing?.alive ?? a7.atRisk} tokens alive` : tooFew(soFar(168))} n={`n=${n}`} />
           <Kpi tone="down" label="Median lifetime" value={fmtHours(median)} sub={median !== null ? "among tokens ever alive" : `not reached with ${MIN_ALIVE} alive yet`} n={`n=${k.everAlive}`} info="Among new tokens that ever had a real market: the age by which half of them were dead (Kaplan–Meier, tokens still alive count as alive; weighted by launches). Shown when at least 5 tokens are still alive at that age." delta={delta(wk?.current.medianLifeHours, wk?.previous.medianLifeHours, "h")} />
-          <Kpi tone="acc" label="Alive 1 h → alive 24 h" value={c1.p24GivenX !== null ? pct(c1.p24GivenX) : "–"} sub={c1.p24GivenX !== null ? "of tokens alive at 1 h" : tooFew(k.alive24 ?? 0)} n={`n=${c1.atRiskAtX}`} info="Of the new tokens alive at 1 h, the share alive at 24 h (Kaplan–Meier, weighted by launches). Shown when at least 5 tokens are alive at 24 h." />
+          <Kpi tone="acc" label="Alive 1 h → 24 h" value={c1.p24GivenX !== null ? pct(c1.p24GivenX) : "–"} sub={c1.p24GivenX !== null ? "of tokens alive at 1 h" : tooFew(k.alive24 ?? 0)} n={`n=${c1.atRiskAtX}`} info="Of the new tokens alive at 1 h, the share alive at 24 h (Kaplan–Meier, weighted by launches). Shown when at least 5 tokens are alive at 24 h." />
         </div>
 
         <div className="dz-block">

@@ -248,8 +248,8 @@ button { font: inherit; color: inherit; }
   font: 400 12.5px/1.45 var(--font-geist), sans-serif; opacity: 0; transition: opacity 0.12s ease;
 }
 .tip[data-show="true"] { opacity: 1; }
-/* "i": a thin ring in the secondary text colour, violet on hover; one size everywhere (6 December 2026) */
-.info-dot { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 15px; height: 15px; flex: 0 0 15px; border-radius: 50%; border: 1.2px solid currentColor; color: var(--muted); font: 600 9.5px/1 var(--font-geist), sans-serif; font-style: normal; text-transform: none; letter-spacing: 0; cursor: help; vertical-align: middle; margin-left: 6px; transition: color 0.12s ease; }
+/* "i": a thin ring in the secondary text colour, violet on hover; one size everywhere, the size of the small mono KPI labels (6 December 2026) */
+.info-dot { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 12px; height: 12px; flex: 0 0 12px; border-radius: 50%; border: 1px solid currentColor; color: var(--muted); font: 600 8px/1 var(--font-geist), sans-serif; font-style: normal; text-transform: none; letter-spacing: 0; cursor: help; vertical-align: middle; margin-left: 5px; transition: color 0.12s ease; }
 .info-dot:hover, .info-dot:focus-visible { color: var(--acc); outline: none; }
 
 /* ---------- modal ---------- */

@@ -172,7 +172,7 @@ for (const def of ["strict", "default"] as Def[]) {
       const n = aliveCount(items, h);
       if (n < MIN_ALIVE) expect.push({ path: "/survival", what: `${label}: too few (${n})`, must: [`too few tokens observed this long yet (${n} so far)`], mustNot: [] });
     }
-    if (a24 < MIN_ALIVE) expect.push({ path: "/survival", what: "alive 24 h if alive 1 h: too few", must: [`too few tokens observed this long yet (${a24} so far)`, "Alive 1 h → alive 24 h"], mustNot: ["Alive at 1 h → 0"] });
+    if (a24 < MIN_ALIVE) expect.push({ path: "/survival", what: "alive 24 h if alive 1 h: too few", must: [`too few tokens observed this long yet (${a24} so far)`, "Alive 1 h → 24 h"], mustNot: ["Alive at 1 h → 0"] });
   }
   /* kill zone: a bin is "not yet" when fewer than MIN_ALIVE ever-alive tokens are alive at its start */
   const BINS_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];

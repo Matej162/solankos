@@ -67,7 +67,7 @@ export default async function MarketPage() {
               <span className="kpi-sub">{change(o.memeDom !== null && o.memeDomYesterday !== null ? o.memeDom - o.memeDomYesterday : null, " pts")} 24h</span>
             </div>
             <div className="kpi" id="stablecoins">
-              <span className="kicker">Stablecoins on Solana<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
+              <span className="kicker">Stablecoins<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
               <span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</span>
               <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : `daily record from ${o.measuredFrom ?? "–"}`}</span>
             </div>
@@ -77,12 +77,12 @@ export default async function MarketPage() {
               <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"}</span>
             </div>
             <div className="kpi">
-              <span className="kicker">Sampled today / alive 1h<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
+              <span className="kicker">Sampled today<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
               <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
               <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
             </div>
             <div className="kpi" style={{ background: "var(--acc-tint)" }}>
-              <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>Degen index <span className="badge badge-warn">Calibrating</span></span>
+              <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 4, whiteSpace: "nowrap" }}>Degen index <span className="badge badge-warn" style={{ padding: "1px 4px", letterSpacing: "0.02em" }}>Calibrating</span></span>
               <span className="kpi-value" style={{ fontSize: 15 }}>{degenDays} of {minDays} days</span>
               <div style={{ height: 6, borderRadius: 3, background: "var(--chip)", overflow: "hidden" }}><div style={{ width: `${Math.min(100, (degenDays / minDays) * 100)}%`, height: "100%", background: "var(--sol-gradient)" }} /></div>
               <span className="kpi-sub">{indexFrom ? `index from ${indexFrom}` : "needs daily data"}</span>
