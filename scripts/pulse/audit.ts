@@ -303,6 +303,11 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} token${s.k > 1 ? "s" : ""} of ${big(items.length)} measured`, `at best about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
     else expect.push({ path: "/odds", what: `${x}×: none`, must: [`none of ${big(items.length)}`, `at best 1 in ${end}`], mustNot: [] });
   }
+  {
+    const rare = [1000, 100, 10, 2].find((x) => share(items.map((i) => ({ hit: i.m >= x, w: i.w }))).k > 0);
+    if (rare) expect.push({ path: "/odds", what: `violet card: rarest level reached (${rare}×)`, must: [`data-rarest="true"><span class="dz-kpi-label">Chance of ${rare.toLocaleString("en-US")}×`], mustNot: [] });
+    expect.push({ path: "/odds", what: "ladder opens on 1 in N", must: [`data-ladder-mode="oneIn"`], mustNot: [] });
+  }
   /* Ladder rows, one launchpad each (unweighted; PumpSwap is its own row): the same wording rule, short form */
   for (const lp of [...new Set(measured.map((p) => p.launchpad))].sort()) {
     const set = lotterySet(-Infinity, Infinity, (x) => x === lp);
@@ -356,11 +361,16 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const odds = cache.get(`odds:${def}`);
     for (const [label, key, filter, weighted] of [["pump.fun", "traits", (lp: string) => lp === "pump-fun", false], ["all launches", "traitsLaunches", (lp: string) => lp !== "pumpswap", true]] as const) {
       const base = measured.filter((p) => filter(p.launchpad) && p.capture_kind === "daily" && Number(p.info_status) === 200 && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 86_400_000);
-      const ever = new Map(base.map((p) => [p.address, life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever]));
+      const lives = new Map(base.map((p) => [p.address, life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def)]));
+      const ever = new Map(base.map((p) => [p.address, lives.get(p.address)!.ever]));
+      /* alive at 24 h (6 December 2026): every token here was read at least 24 h after launch */
+      const at24 = new Map(base.map((p) => [p.address, aliveAt(lives.get(p.address)!, 24)]));
       const shareOf = (g: typeof base) => share(g.map((p) => ({ hit: !!ever.get(p.address), w: weighted ? weight(p) : 1 })));
+      const shareOf24 = (g: typeof base) => share(g.map((p) => ({ hit: !!at24.get(p.address), w: weighted ? weight(p) : 1 })));
       const page = odds?.[key];
       add(`${def}: traits ${label}, average ever alive (%)`, page?.overall?.pct, shareOf(base).pct, "%");
       add(`${def}: traits ${label}, n`, page?.eligible, base.length, "");
+      add(`${def}: traits ${label}, average alive at 24 h (%)`, page?.overall?.pct24, shareOf24(base).pct, "%");
       /* wording on /odds (strict): a trait where one band holds >= 90 % of the tokens with it read and the others fewer
        * than 30 together is one sentence; GT Score: the two bands with tokens, as counts; never a "× gap" ratio */
       if (def === "strict") {
@@ -372,9 +382,36 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
           if (known && top.g.length / known >= 0.9 && known - top.g.length < 30) expect.push({ path: "/odds", what: `traits ${label} ${trait}: one band, one sentence`, must: [`At launch almost every ${label === "pump.fun" ? "pump.fun" : "new"} token has ${phrase[top.b]}, so this trait cannot separate survivors (n=${top.g.length})`], mustNot: [] });
           else expect.push({ path: "/odds", what: `traits ${label} ${trait}: compared by band`, must: [], mustNot: [`token has ${phrase[top.b]}, so this trait cannot`] });
         }
+        /* best vs worst band (rule of 6 December 2026, written again): a band shown only with >= 30 tokens; a "× gap"
+         * only when the better of the two shown bands has >= 5 alive and the worse a share above zero; one-band traits
+         * are a sentence. The page opens on "ever alive"; "Alive 24 h" is enabled only when a pump.fun trait has a
+         * better band with >= 5 tokens alive at 24 h. The insight names the strongest valid gap. */
+        const gapOf = (x: number) => `${x >= 9.95 ? x.toFixed(0) : x.toFixed(1)}×`;
+        const pcOf = (v: number) => (v === 0 ? "0%" : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
+        const compare = (trait: string, outcome: "ever" | "alive24") => {
+          const all = bands.filter(([t]) => t === trait).map(([, b, test]) => { const g = base.filter(test); const sh = outcome === "ever" ? shareOf(g) : shareOf24(g); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; });
+          const known = all.reduce((x, c) => x + c.n, 0), top = all.reduce((x, c) => (c.n > x.n ? c : x));
+          if (known && top.n / known >= 0.9 && known - top.n < 30) return null;
+          const shown = all.filter((c) => c.n >= 30).sort((x, y) => y.pct - x.pct);
+          if (shown.length < 2) return { shown, gap: null as number | null, best: shown[0], worst: undefined };
+          const best = shown[0], worst = shown[shown.length - 1];
+          return { shown, best, worst, gap: best.k >= 5 && worst.pct > 0 && best.pct > worst.pct ? best.pct / worst.pct : null };
+        };
+        const outName = { ever: "ever alive", alive24: "alive at 24 h" } as const;
+        let strongest: { trait: string; c: NonNullable<ReturnType<typeof compare>> } | null = null;
+        for (const trait of ["top10", "dev", "gt"]) {
+          const c = compare(trait, "ever");
+          if (!c) continue;
+          if (c.gap !== null) { expect.push({ path: "/odds", what: `traits ${label} ${trait}: × gap`, must: [`${gapOf(c.gap)} gap`], mustNot: [] }); if (!strongest || c.gap > strongest.c.gap!) strongest = { trait, c }; }
+          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: no gap`, must: [c.worst && c.worst.pct === 0 && c.best!.k >= 5 ? "none alive in the lower band" : "no clear difference yet"], mustNot: [] });
+          for (const x of c.shown) if (x.n < 30) expect.push({ path: "/odds", what: "a band under 30 shown", must: [], mustNot: [`n=${x.n}<`] });
+        }
         if (label === "pump.fun") {
-          const gt = bands.filter(([t]) => t === "gt").map(([, b, test]) => { const g = base.filter(test); return { b, n: g.length, k: g.filter((p) => ever.get(p.address)).length }; }).filter((x) => x.n).sort((x, y) => y.k / y.n - x.k / x.n);
-          if (gt.length >= 2 && gt[0].k) expect.push({ path: "/odds", what: "traits pump.fun: GT Score insight", must: [`${gt[0].k} of ${gt[0].n} pump.fun tokens with ${phrase[gt[0].b]} were ever alive (strict), against ${gt[1].k} of ${gt[1].n} with ${phrase[gt[1].b]}`, "A correlation, not a cause"], mustNot: ["× gap"] });
+          const who = "pump.fun";
+          if (strongest) { const { best, worst, gap } = strongest.c; expect.push({ path: "/odds", what: "traits pump.fun: strongest gap insight", must: [`${who} tokens with ${phrase[best!.b]} were ever alive ${gapOf(gap!)} as often as those with ${phrase[worst!.b]}: ${best!.k} of ${big(best!.n)} (${pcOf(best!.pct)}) against ${worst!.k} of ${big(worst!.n)} (${pcOf(worst!.pct)}).`, "A correlation, not a cause"], mustNot: [] }); }
+          else expect.push({ path: "/odds", what: "traits pump.fun: no valid gap", must: [`No trait shows a clear difference yet: a band needs 30 tokens and the better one 5 ${outName.ever}.`], mustNot: [] });
+          const ok24 = ["top10", "dev", "gt"].some((t) => { const c = compare(t, "alive24"); return !!c && c.shown.length >= 2 && c.best!.k >= 5; });
+          expect.push({ path: "/odds", what: `traits: "Alive 24 h" ${ok24 ? "enabled" : "disabled"}`, must: [`data-alive24="${ok24 ? "on" : "off"}"`], mustNot: [] });
         }
       }
       for (const [trait, band, test] of bands) {
@@ -382,6 +419,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
         const b = page?.traits?.find((t: { id: string }) => t.id === trait)?.bands?.find((x: { label: string }) => x.label === band);
         add(`${def}: traits ${label}, ${trait} ${band} (%)`, g.length ? b?.pct : null, g.length ? shareOf(g).pct : null, "%");
         add(`${def}: traits ${label}, ${trait} ${band} (n)`, b?.n, g.length, "");
+        add(`${def}: traits ${label}, ${trait} ${band} alive 24 h (%)`, g.length ? b?.pct24 : null, g.length ? shareOf24(g).pct : null, "%");
       }
     }
   }

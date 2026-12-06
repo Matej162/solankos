@@ -33,3 +33,35 @@ export function lotteryMultiple(minutes: Minute[], createdAt: number, fromMin = 
   for (let i = 0; i + 1 < later.length; i++) if (later[i].volume >= LOTTERY_RULE.minMinuteUsd) peak = Math.max(peak, Math.min(later[i].close!, later[i + 1].close!));
   return peak / baseline;
 }
+
+/**
+ * Launch traits on Odds (Matej, 6 December 2026): "best vs worst band". A band is shown only with TRAIT_RULE.minBand
+ * tokens; a "× gap" only when the two shown bands compared both have that many and the best has minBestAlive tokens
+ * alive (by the chosen outcome), and the worst band's share is above zero. Otherwise "no clear difference yet".
+ * A trait where one band holds oneBandShare of the tokens with it read (the rest fewer than minBand together) cannot
+ * separate survivors and is one sentence. Pure: the page and the tests use it; scripts/pulse/audit.ts writes it again.
+ */
+export const TRAIT_RULE = { minBand: 30, minBestAlive: 5, oneBandShare: 0.9 };
+export type TraitBand = { label: string; k: number; n: number; pct: number | null; k24?: number; pct24?: number | null };
+export type TraitOutcome = "ever" | "alive24";
+
+export function traitOneBand(bands: TraitBand[]): TraitBand | null {
+  const known = bands.reduce((s, b) => s + b.n, 0);
+  if (!known) return null;
+  const top = bands.reduce((a, b) => (b.n > a.n ? b : a));
+  return top.n / known >= TRAIT_RULE.oneBandShare && known - top.n < TRAIT_RULE.minBand ? top : null;
+}
+
+export function traitCompare(bands: TraitBand[], outcome: TraitOutcome) {
+  const k = (b: TraitBand) => (outcome === "ever" ? b.k : b.k24 ?? 0);
+  const pct = (b: TraitBand) => (outcome === "ever" ? b.pct : b.pct24 ?? null) ?? 0;
+  const shown = bands.filter((b) => b.n >= TRAIT_RULE.minBand);
+  if (shown.length < 2) return { shown, best: shown[0] ?? null, worst: null, gap: null as number | null, bestAlive: shown[0] ? k(shown[0]) : 0 };
+  const sorted = [...shown].sort((a, b) => pct(b) - pct(a));
+  const best = sorted[0], worst = sorted[sorted.length - 1];
+  const gap = k(best) >= TRAIT_RULE.minBestAlive && pct(worst) > 0 && pct(best) > pct(worst) ? pct(best) / pct(worst) : null;
+  return { shown, best, worst, gap, bestAlive: k(best) };
+}
+
+/** "6.9×" under 10, "22×" from 10 (the same rounding as shares elsewhere). */
+export const gapText = (g: number) => `${g >= 9.95 ? g.toFixed(0) : g.toFixed(1)}×`;

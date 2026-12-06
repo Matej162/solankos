@@ -209,6 +209,22 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
 - Q&A ima naslov »About <zavihek>«; graf krivulj ima izbiro razpona 24H / 3D / 7D (privzeto 7D, 3D onemogočen, dokler
   nobena krivulja ne seže čez 24 h); tooltip na grafih je desno od kazalca v levi polovici in levo v desni.
 
+## Odds po Designovem osnutku (6. 12.)
+
+- Lestvica in kartice: osnova ostane cena v minutah 5–15 po zagonu (ne »first trade«), pravilo »1 in N« šele od 5 tokenov.
+  Vijolična je kartica najredkejše stopnje, ki jo je dosegel vsaj en token. Preklop »1 IN N / %« pokaže isto pravilo v
+  odstotkih (pod 5 tokeni ostane »k of n measured« in »at best about X %«). Celice brez zadetka so šrafirane.
+  PumpSwap je ločena zadnja vrstica »after graduation, not in All«.
+- Lastnosti (»What goes with survival«), pravilo v `lib/core/odds.ts` (`TRAIT_RULE`), audit ga piše znova:
+  pas se pokaže samo z ≥ 30 tokeni; »× gap« = delež najboljšega / delež najslabšega prikazanega pasu, samo ko ima boljši
+  pas ≥ 5 živih in slabši delež nad 0; sicer »no clear difference yet«. Top-10 ostane en stavek, dokler en pas drži ≥ 90 %
+  tokenov (ostali skupaj < 30). Lastnosti so samo GT Score, delež razvijalca in top-10 (»Buyers in first hour« ne merimo).
+- Nov izid »Alive 24 h«: živ pri 24 h po isti definiciji (vsi tokeni v tej primerjavi so bili prebrani ≥ 24 h po zagonu,
+  zato je stanje pri 24 h znano). Preklop je omogočen šele, ko ima pri pump.fun vsaj ena lastnost v boljšem pasu ≥ 5 živih
+  pri 24 h; audit preverja deleže pri 24 h za vsak pas in stanje preklopa (`data-alive24`).
+- Vrstica nad lastnostmi izpostavi najmočnejšo veljavno razliko (na produkciji 6. 12.: GT Score 40–70 proti pod 40,
+  36 od 573 proti 19 od 2.081, 6,9×); »correlation, not cause« je v tooltipu.
+
 ## Ročni preračun (`mode: cache-only`, 4. 12.)
 `daily.yml` ima ročni način `workflow_dispatch` z vhodom `mode`: `daily` (ves posel) ali `cache-only` (samo
 `scripts/pulse/cache.ts` prek `daily.ts --cache-only`: preračuna `workspace_cache` v bazi s kodo tega commita, brez

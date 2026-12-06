@@ -71,17 +71,23 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
 
 /**
  * Launch traits against survival, from Token Info read near birth (daily capture only: a backfill read days later
- * would see survivors' later state). Outcome: ever alive by the definition. Bands are fixed in advance; the page shows
- * the best and worst band with the gap, and says that traits correlate, not cause.
+ * would see survivors' later state). Outcome: ever alive by the definition, and (6 December 2026) alive at 24 h (every
+ * token here was read at least 24 h after launch, so its state at 24 h is known). Bands are fixed in advance; the page
+ * compares the best and worst band by the rule in lib/core/odds.ts (TRAIT_RULE) and says that traits correlate, not cause.
  */
 function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
   const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.capture_kind === "daily" && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
-  const alive = new Map(base.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition).everAlive]));
+  const lives = new Map(base.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
+  const ever = (p: Pool) => !!lives.get(p.address)?.everAlive;
+  /* alive at 24 h: had a real market past 24 h, or still alive when read at 24 h or later */
+  const at24 = (p: Pool) => { const l = lives.get(p.address)!; return l.everAlive && (l.hours > 24 || (l.censored && l.hours >= 24)); };
   /* several launchpads: weighted by launches (weights.ts); k and n stay pool counts */
   const weighted = launchpads.length > 1;
   const band = (label: string, test: (p: Pool) => boolean) => {
-    const share = weightedShare(base.filter(test).map((p) => ({ x: !!alive.get(p.address), w: weighted ? p.w : 1 })));
-    return { label, k: share.k, n: share.n, pct: share.pct, low: share.low, high: share.high };
+    const g = base.filter(test);
+    const share = weightedShare(g.map((p) => ({ x: ever(p), w: weighted ? p.w : 1 })));
+    const s24 = weightedShare(g.map((p) => ({ x: at24(p), w: weighted ? p.w : 1 })));
+    return { label, k: share.k, n: share.n, pct: share.pct, low: share.low, high: share.high, k24: s24.k, pct24: s24.pct, low24: s24.low, high24: s24.high };
   };
   const num = (v: number | null) => (v === null || v === undefined ? null : Number(v));
   const inRange = (v: number | null, lo: number, hi: number) => v !== null && v >= lo && v < hi;

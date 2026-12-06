@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { lotteryMultiple } from "../../lib/core/odds.ts";
+import { gapText, lotteryMultiple, traitCompare, traitOneBand } from "../../lib/core/odds.ts";
 import { DEFINITIONS, lifetime } from "../../lib/core/survival-rules.ts";
 import { openDb } from "../pulse/db.ts";
 import { etfPanel } from "../pulse/etf-panel.ts";
@@ -149,6 +149,29 @@ await test("outlook: plain k of n from the token's grid hour, Wilson on the same
   assert.deepEqual(o.horizons.map((h) => h.to), [3, 5, 6]); /* A+1, A+3 and the last shown hour */
   assert.deepEqual(outlook(6.5, { 6: { 7: [3, 9] } }, alive), { kind: "tooFew", from: 6, at: 7, k: 3 });
   assert.deepEqual(outlook(30, pairs, { 24: 1 }), { kind: "tooFew", from: 24, at: 24, k: 1 });
+});
+
+test("traits: best vs worst band, × gap only with 30 tokens per band and 5 alive in the better one", () => {
+  /* GT Score of pump.fun on production, 6 Dec 2026: 70 or higher has 3 tokens and is not shown */
+  const gt = [
+    { label: "Under 40", k: 19, n: 2081, pct: (19 / 2081) * 100, k24: 2, pct24: (2 / 2081) * 100 },
+    { label: "40–70", k: 36, n: 573, pct: (36 / 573) * 100, k24: 4, pct24: (4 / 573) * 100 },
+    { label: "70 or higher", k: 3, n: 3, pct: 100, k24: 1, pct24: 100 / 3 },
+  ];
+  const c = traitCompare(gt, "ever");
+  assert.equal(c.shown.length, 2);
+  assert.equal(c.best?.label, "40–70");
+  assert.equal(c.worst?.label, "Under 40");
+  assert.equal(gapText(c.gap!), "6.9×");
+  /* at 24 h the better band has 4 alive: no gap */
+  assert.equal(traitCompare(gt, "alive24").gap, null);
+  /* a band under 30 tokens: nothing to compare */
+  assert.equal(traitCompare([{ label: "a", k: 9, n: 29, pct: 31 }, { label: "b", k: 1, n: 400, pct: 0.25 }], "ever").gap, null);
+  /* the better band under 5 alive: no gap */
+  assert.equal(traitCompare([{ label: "a", k: 4, n: 40, pct: 10 }, { label: "b", k: 1, n: 400, pct: 0.25 }], "ever").gap, null);
+  assert.equal(gapText(22.4), "22×");
+  /* top 10: one band holds 90 % and the rest fewer than 30 → one sentence */
+  assert.equal(traitOneBand([{ label: "Under 30%", k: 0, n: 0, pct: null }, { label: "30–60%", k: 0, n: 12, pct: 0 }, { label: "Over 60%", k: 30, n: 1834, pct: 1.6 }])?.label, "Over 60%");
 });
 
 console.log(`compute tests: ${passed} passed`);
