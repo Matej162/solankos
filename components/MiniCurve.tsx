@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { tipAt } from "@/lib/chart-tip";
 
 export type MiniPoint = { x: number; y: number; tip: string };
 
@@ -57,7 +58,7 @@ export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highli
         {hp && <line x1={x(hp.x)} x2={x(hp.x)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}
         {hp && <circle cx={x(hp.x)} cy={y(hp.y)} r={4} fill={color} stroke="var(--panel)" strokeWidth={2} />}
       </svg>
-      {hp && <div className="chart-tip" style={{ left: `${(x(hp.x) / width) * 100}%`, top: y(hp.y), whiteSpace: "normal", width: 210 }}>{hp.tip}</div>}
+      {hp && <div className="chart-tip" style={{ ...tipAt(x(hp.x) / width, y(hp.y) - 24, { minTop: 0, maxTop: Math.max(0, height - 80) }), whiteSpace: "normal", width: 210 }}>{hp.tip}</div>}
     </div>
   );
 }
@@ -87,7 +88,7 @@ export function MiniBars({ bars, height = 110, signed = false, label }: {
           );
         })}
       </div>
-      {hover !== null && <div className="chart-tip" style={{ left: `${((hover + 0.5) / bars.length) * 100}%`, top: 0, whiteSpace: "normal", width: 200 }}>{bars[hover].tip}</div>}
+      {hover !== null && <div className="chart-tip" style={{ ...tipAt((hover + 0.5) / bars.length, 0), whiteSpace: "normal", width: 200 }}>{bars[hover].tip}</div>}
     </div>
   );
 }

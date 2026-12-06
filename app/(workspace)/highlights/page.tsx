@@ -62,7 +62,7 @@ export default async function HighlightsPage() {
     { q: "What is the longest-living sampled token?", a: <p>{`The token from our daily random sample that has kept a real market the longest so far, counted from launch.${h ? ` ${h.stillAlive} of ${h.sampled.toLocaleString("en-US")} sampled new tokens are alive now under the ${def} definition.` : ""}`}</p> },
     { q: "How is the launchpad of the day chosen?", a: <p>{`The launchpad with the best share alive 1 h after launch in the latest daily sample, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
     { q: "Why can the fastest death not be faster?", a: <p>{h ? `Trades are counted as traded minutes, so under the ${def} rule a token needs ${h.floorMinutes} traded minutes before it counts as alive, and no death before about ${h.floorMinutes} min can be seen; faster ones count as never alive. In the latest sample ${h.deathsAtFloor} of ${h.deathsInCohort} deaths came within ${(h.floorMinutes ?? 0) + 5} min.` : "Trades are counted as traded minutes, so a token needs a few traded minutes before it counts as alive."}</p> },
-    { q: "Where do the movers and pools come from?", a: <p>Movers are the 150 most-traded coins in CoinGecko&apos;s “Solana Meme” category; pools are CoinGecko&apos;s trending and highest-volume Solana pools, live. A pool is marked xStock only when CoinGecko names its base token an xStock.</p> },
+    { q: "Where does the data come from?", a: <p>Sampled tokens come from our daily random sample of new launches (CoinGecko on-chain pools and minute OHLCV; PumpSwap left out). Movers are the 150 most-traded coins in CoinGecko&apos;s “Solana Meme” category; pools are CoinGecko&apos;s trending and highest-volume Solana pools, live. A pool is marked xStock only when CoinGecko names its base token an xStock.</p> },
   ];
   return (
     <div className="content dz">
@@ -97,7 +97,7 @@ export default async function HighlightsPage() {
               </>) : <span className="section-note">No death among tokens that had a market in the latest sample.</span>}
             </div>
           </div>
-          <span className="src">n={h.cohortSize.toLocaleString("en-US")} in the latest daily sample · {h.sampled.toLocaleString("en-US")} sampled in all · {def} · PumpSwap left out</span>
+          <span className="src">n={h.cohortSize.toLocaleString("en-US")} in the latest daily sample · {h.sampled.toLocaleString("en-US")} sampled in all · {def}</span>
         </section>
       )}
 
@@ -113,9 +113,9 @@ export default async function HighlightsPage() {
           <PoolTable title="Trending pools" rows={trending.slice(0, 10)} />
           <PoolTable title="Highest-volume pools" rows={top10} />
         </div>
-        <span className="src">Solana DEXes · 24 h · live · CoinGecko on-chain</span>
+        <span className="src">Solana DEXes · 24 h · live</span>
       </section>
-      <Faq items={faq} />
+      <Faq title="About Highlights" items={faq} />
     </div>
   );
 }

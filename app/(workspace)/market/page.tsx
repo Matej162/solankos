@@ -74,12 +74,12 @@ export default async function MarketPage() {
             <div className="kpi">
               <span className="kicker">SOL ETF net flow</span>
               <span className={`kpi-value ${o.etfLatest && o.etfLatest.total.flow.value! >= 0 ? "up" : "down"}`}>{o.etfLatest ? `${o.etfLatest.total.flow.value! >= 0 ? "+" : "−"}${usd(Math.abs(o.etfLatest.total.flow.value!))}` : "–"}</span>
-              <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"} · SoSoValue</span>
+              <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"}</span>
             </div>
             <div className="kpi">
               <span className="kicker">Sampled today / alive 1h<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
               <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
-              <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h, weighted by launches · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
+              <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
             </div>
             <div className="kpi" style={{ background: "var(--acc-tint)" }}>
               <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>Degen index <span className="badge badge-warn">Calibrating</span></span>
@@ -114,7 +114,7 @@ export default async function MarketPage() {
                   <span style={{ color: "var(--text2)" }}>Launches indexed per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
                   <span style={{ color: "var(--text2)" }}>Alive at 24 h ({def}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
                   <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
-                  <span className="src" style={{ gridColumn: "1 / -1" }}>capture of {latestWindow.window.split("|")[1]} · n={latestWindow.sampled} launches · PumpSwap left out · weighted</span>
+                  <span className="src" style={{ gridColumn: "1 / -1" }}>capture of {latestWindow.window.split("|")[1]} · n={latestWindow.sampled} launches</span>
                 </div>
               )}
             </div>
@@ -155,13 +155,13 @@ export default async function MarketPage() {
             </div>
             {memeSentence(o.memeSeries) && <p className="section-note" style={{ margin: 0 }}>{memeSentence(o.memeSeries)}</p>}
             <AreaChart points={o.memeSeries} label="Solana memecoins market cap" />
-            <span className="src">dashed: reconstructed · solid: measured daily{o.measuredFrom ? ` from ${o.measuredFrom}` : ""} · CoinGecko</span>
+            <span className="src">dashed: reconstructed · solid: measured daily{o.measuredFrom ? ` from ${o.measuredFrom}` : ""}</span>
           </div>
         </div>
       </section>
 
       <MoversTable movers={movers} asOf={asOf(movers)} />
-      <Faq items={[
+      <Faq title="About Market" items={[
         { q: "What is meme dominance?", a: <p>The market cap of CoinGecko&apos;s “Solana Meme” category divided by SOL&apos;s market cap. Stablecoin dominance is USDC + USDT issued on Solana divided by SOL&apos;s market cap.</p> },
         { q: "Why is part of the memecoin chart dashed?", a: <p>{o.recon ? `Before our daily record started, the history is rebuilt from today's top ${o.recon.top} memecoins (${o.recon.date}; they were ${o.recon.coveragePct}% of the category that day), so it understates the past. From ${o.measuredFrom ?? "the first daily record"} the line is the category's own daily value.` : "Before our daily record started, the history is rebuilt from today's largest memecoins and understates the past."}</p> },
         { q: "What is the Degen Index?", a: <p>{`A daily score of launch activity, first-hour buying and survival, each ranked against the last 30 days. It needs ${minDays} days of daily data and we have ${degenDays}${indexFrom ? `; the first value appears on ${indexFrom}` : ""}. Until then the page shows its parts.`}</p> },

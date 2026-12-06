@@ -56,7 +56,7 @@ export default async function EtfPage() {
       <header className="page-head"><div><h1 className="page-title">Wall St vs Degens</h1><p className="page-sub">Spot SOL ETF money next to memecoin launch activity, on the same daily timeline.</p></div></header>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">SOL ETF overview</h2><span className="src">{published.length} trading days with flows · {etf.tickers.length} US spot SOL ETFs · SoSoValue</span></div>
+        <div className="section-head"><h2 className="section-title">SOL ETF overview</h2><span className="src">{published.length} trading days with flows · {etf.tickers.length} US spot SOL ETFs</span></div>
         <div className="panel">
           <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
             <div className="kpi"><span className="kicker">Net flow · last day</span><span className={`kpi-value ${last && last.total.flow.value! >= 0 ? "up" : "down"}`}>{last ? usd(last.total.flow.value!, true) : "–"}</span><span className="kpi-sub">{last ? day(last.date) : ""}</span></div>
@@ -73,12 +73,12 @@ export default async function EtfPage() {
           <div className="section-head"><h2 className="section-title">Daily net flows</h2><Info text="Green: net inflow, red: net outflow, all funds together. Hatched: every fund reported 0 or the day was not published; never drawn as zero." /></div>
           <p className="section-note" style={{ margin: 0 }}>{`Spot SOL ETFs took ${usd(sum, true)} net over ${published.length} trading days with flows, with outflows on ${outflowDays}.`}</p>
           <FlowBars days={etf.days.map((d) => ({ date: d.date, value: d.total.flow.value, reason: d.total.flow.reason }))} funds={etf.tickers.length} />
-          <span className="src">{etf.tickers.length} funds · USD{gapText ? ` · ${gapText}` : ""} · SoSoValue</span>
+          <span className="src">{etf.tickers.length} funds · USD{gapText ? ` · ${gapText}` : ""}</span>
         </section>
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">Net assets</h2><Info text="Net assets move with the SOL price on days without flows too." /></div>
           <AreaChart points={assets} label="SOL ETF net assets" height={220} />
-          <span className="src">all funds · USD · kept daily from 2 Dec 2026 · SoSoValue</span>
+          <span className="src">all funds · USD · kept daily from 2 Dec 2026</span>
         </section>
       </div>
 
@@ -89,21 +89,22 @@ export default async function EtfPage() {
             <thead><tr><th>Fund</th><th>Flow</th><th>Net assets</th><th>Share</th></tr></thead>
             <tbody>{lastFunds.map((f) => (<tr key={f.t} style={{ cursor: "default" }}><td><b>{f.t}</b></td><td style={{ textAlign: "left" }} className={f.flow ? (f.flow > 0 ? "up" : "down") : ""}>{f.flow === null ? "not published" : f.flow === 0 ? "0" : usd(f.flow, true)}</td><td>{f.assets !== null ? usd(f.assets) : "–"}</td><td>{f.assets && totalAssets ? `${((f.assets / totalAssets) * 100).toFixed(1)}%` : "–"}</td></tr>))}</tbody>
           </table>
-          <span className="src">{last ? `flow on ${day(last.date)} · ` : ""}SoSoValue</span>
+          <span className="src">{last ? `flow on ${day(last.date)}` : ""}</span>
         </section>
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">Daily memecoin launches</h2><Info text="Launches indexed by CoinGecko per day (pages × 20), launchpads only; a bar is the 24 h before that day's capture." /></div>
           <p className="section-note" style={{ margin: 0 }}>{`Launches never take a weekend off: about ${perDay !== null ? perDay.toLocaleString("en-US") : "–"} a day indexed.`}</p>
           <LaunchBars days={launchDays} />
-          <span className="src">mean of {dailyN} daily captures · PumpSwap left out · CoinGecko pool index</span>
+          <span className="src">mean of {dailyN} daily captures</span>
         </section>
       </div>
-      <Faq items={[
+      <Faq title="About SOL ETF" items={[
         { q: "What is a gap in the flow chart?", a: <p>{`A day on which every fund reported exactly 0 (we cannot tell a real zero from an unpublished day) or a day that was not published. Both are drawn as gaps, never as zero${gapText ? `: ${gapText}` : ""}.`}</p> },
         { q: "Why are cumulative inflows not shown?", a: <p>SoSoValue&apos;s per-fund sums disagree with its own total, so we show daily flows and net assets only.</p> },
         { q: "How many days of ETF data are there?", a: <p>{`SoSoValue's free plan returns the last 30 days; we keep every day from 2 Dec 2026. ${published.length} trading days have flows so far.`}</p> },
         { q: "How are daily launches counted?", a: <p>{`From CoinGecko's index of new pools: pages × 20 for each launchpad in the 24 h before our daily capture (about 18:00 UTC), PumpSwap left out. About ${perDay !== null ? perDay.toLocaleString("en-US") : "–"} a day on average over ${dailyN} captures; the same numbers are on Overview and in the League table.`}</p> },
         { q: "Do ETF flows move with memecoin launches?", a: <p>{r !== null ? `Over ${overlap.length} days with both, the daily correlation is r = ${r.toFixed(2)}.` : `Not measured yet: a correlation needs ${MIN_CORR_DAYS} days with both, and there are ${overlap.length}.`}</p> },
+        { q: "Where does the data come from?", a: <p>Daily net flows and assets of the US spot SOL ETFs come from SoSoValue and are kept every day. Daily launches come from CoinGecko&apos;s on-chain pool index; PumpSwap is left out, as it holds graduated pump.fun tokens, not launches.</p> },
       ]} />
       <footer className="src">ETF data by SoSoValue · launches by CoinGecko API.</footer>
     </div>

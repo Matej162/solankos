@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE, tooFew } from "@/lib/core/best";
+import { tipAt } from "@/lib/chart-tip";
+import { Tooltip } from "@/components/Tooltip";
 
 /*
  * Survival page parts after Design's "SP Survival" (5 December 2026): the look is Design's, every number ours.
@@ -10,19 +12,28 @@ import { MIN_ALIVE, tooFew } from "@/lib/core/best";
 type Point = { hours: number; survival: number; atRisk: number; backing?: { alive: number } };
 export type DCurve = { launchpad: string; pools: number; everAlivePct: number; points: Point[]; aliveSoFar?: Record<number, number> };
 
-/* the time axis: logarithmic and fixed from 1 h to 7 d, whatever the data reach (5 December 2026) */
+/* the time axis: logarithmic and fixed from 1 h to the chosen range (24 h, 3 d or 7 d; default 7 d), whatever the data
+ * reach (5–6 December 2026) */
 const TICKS: Array<[number, string]> = [[1, "1h"], [3, "3h"], [6, "6h"], [12, "12h"], [24, "1d"], [72, "3d"], [168, "7d"]];
 /* marked points; the line itself runs through every hour the curve has (each with MIN_ALIVE alive, lib/core/best.ts) */
 const MARKS = [1, 6, 24, 72, 168];
-const END = 168;
+const RANGES: Array<[number, string]> = [[24, "24H"], [72, "3D"], [168, "7D"]];
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 const name = (id: string) => (id === "pumpswap" ? "PumpSwap (graduated pump.fun)" : launchpadName(id));
 const hrs = (h: number) => (h < 48 ? `${h} h` : `${h / 24} d`);
 
-/** Curves by launchpad: a line through every hour with MIN_ALIVE alive, marks at 1 h, 6 h, 1 d, 3 d, 7 d, a ring at the end. */
-export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
+/** A range button: one without data yet is disabled, with "not enough data yet" on hover (the span takes the hover). */
+function RangeButton({ on, disabled, label, onClick }: { on: boolean; disabled: boolean; label: string; onClick: () => void }) {
+  const button = <button data-on={on} disabled={disabled} onClick={onClick} className="mono">{label}</button>;
+  return disabled ? <Tooltip text="not enough data yet">{button}</Tooltip> : button;
+}
+
+/** Curves by launchpad: a line through every hour with MIN_ALIVE alive, marks at 1 h, 6 h, 1 d, 3 d, 7 d, a ring at the end.
+ * The card's head (title, "i", n) comes from the page; the switches sit on its right, the sentence below it. */
+export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]; head: React.ReactNode; lead?: string | null; right?: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1100);
+  const [END, setEnd] = useState(168);
   const [mode, setMode] = useState<"launched" | "alive">("launched");
   const [hover, setHover] = useState<number | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -46,17 +57,28 @@ export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
   const hoverHours = [...new Set(shown.flatMap((c) => line(c).map((p) => p.hours)))].sort((a, b) => a - b);
   const hx = hover !== null ? hoverHours[hover] ?? null : null;
+  /* the furthest hour any launchpad reaches (MIN_ALIVE alive): 3D needs a point past 24 h; 7D is the default, fixed axis */
+  const reach = Math.max(0, ...curves.flatMap((c) => c.points.filter((p) => p.hours >= 1).map((p) => p.hours)));
+  const xTicks = TICKS.filter(([h]) => h <= END);
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <div className="dz-seg"><button data-on={mode === "launched"} onClick={() => setMode("launched")}>% of launched</button><button data-on={mode === "alive"} onClick={() => setMode("alive")}>% of ever alive</button></div>
+    <>
+      <div className="dz-block-head">
+        {head}
+        <span className="dz-head-right">
+          <span className="dz-seg"><button data-on={mode === "launched"} onClick={() => setMode("launched")}>% of launched</button><button data-on={mode === "alive"} onClick={() => setMode("alive")}>% of ever alive</button></span>
+          <span className="dz-seg" role="group" aria-label="Time range">
+            {RANGES.map(([h, l]) => <RangeButton key={h} label={l} on={END === h} disabled={h === 72 && reach <= 24} onClick={() => { setEnd(h); setHover(null); }} />)}
+          </span>
+          {right}
+        </span>
       </div>
+      {lead && <p className="dz-lead">{lead}</p>}
       <div ref={ref} style={{ position: "relative" }}>
         <svg className="chart-svg" viewBox={`0 0 ${width} ${H}`} height={H} role="img" aria-label="Survival curves by launchpad"
           onMouseMove={(e) => { if (!hoverHours.length) return; const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * width; let b = 0; hoverHours.forEach((h, i) => { if (Math.abs(x(h) - px) < Math.abs(x(hoverHours[b]) - px)) b = i; }); setHover(b); }}
           onMouseLeave={() => setHover(null)}>
           {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 10} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-          {TICKS.map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
+          {xTicks.map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
           {shown.map((c) => {
             const p = line(c), last = p.at(-1)!;
             const col = launchpadColor(c.launchpad);
@@ -73,7 +95,7 @@ export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
           {hx !== null && <line x1={x(hx)} x2={x(hx)} y1={pad.t} y2={H - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}
         </svg>
         {hx !== null && (
-          <div className="chart-tip" style={{ left: `${(x(hx) / width) * 100}%`, top: 10, transform: "translate(-50%, 0)" }}>
+          <div className="chart-tip" style={tipAt(x(hx) / width, 10)}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>{hrs(hx)} after launch</div>
             {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = line(c).at(-1)!; return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{name(c.launchpad)}</span><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : hx > last.hours ? `observed so far: to ${hrs(last.hours)}` : "–"}</span></div>); })}
           </div>
@@ -91,7 +113,7 @@ export function SurvivalCurves({ curves }: { curves: DCurve[] }) {
           );
         })}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -100,7 +122,7 @@ const BIN_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];
 const BIN_TO = [5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168, Infinity];
 
 /** Time of death of tokens that ever had a real market: red up to the median, a line at the median (Design). */
-export function KillZone({ bins, deaths, median, floorMinutes, medianLabel }: { bins: Bin[]; deaths: number; median: number | null; floorMinutes?: number; medianLabel: string }) {
+export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head, lead }: { bins: Bin[]; deaths: number; median: number | null; floorMinutes?: number; medianLabel: string; head: React.ReactNode; lead?: string | null }) {
   const [cumulative, setCumulative] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const own = bins.map((b) => b.share ?? (deaths ? b.k / deaths : 0));
@@ -113,9 +135,13 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel }: { 
   const within = mi < 0 ? 0 : (() => { const a = Math.max(BIN_FROM[mi], 1 / 60), b = Number.isFinite(BIN_TO[mi]) ? BIN_TO[mi] : BIN_FROM[mi] * 3; return Math.min(1, Math.max(0, Math.log(median! / a) / Math.log(b / a))); })();
   const H = 210;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div style={{ display: "flex", justifyContent: "flex-end" }}><div className="dz-seg"><button data-on={!cumulative} onClick={() => setCumulative(false)}>Share</button><button data-on={cumulative} onClick={() => setCumulative(true)}>Cumulative</button></div></div>
-      <div style={{ display: "grid", gridTemplateColumns: "34px 1fr", gap: 6, marginTop: 18 }}>
+    <>
+      <div className="dz-block-head">
+        {head}
+        <span className="dz-head-right"><span className="dz-seg"><button data-on={!cumulative} onClick={() => setCumulative(false)}>Share</button><button data-on={cumulative} onClick={() => setCumulative(true)}>Cumulative</button></span></span>
+      </div>
+      {lead && <p className="dz-lead">{lead}</p>}
+      <div style={{ display: "grid", gridTemplateColumns: "34px 1fr", gap: 6, marginTop: 26 }}>
         <div style={{ position: "relative", height: H }} className="mono">{[1, 0.5, 0].map((f) => (<span key={f} className="dz-axis" style={{ position: "absolute", right: 0, top: `${(1 - f) * 100}%`, transform: "translateY(-50%)" }}>{(top * f * 100).toFixed(top * f * 100 % 1 ? 1 : 0)}%</span>))}</div>
         <div style={{ position: "relative" }}>
           <div style={{ position: "relative", display: "grid", gridTemplateColumns: `repeat(${vals.length}, minmax(0, 1fr))`, gap: 5, alignItems: "end", height: H, borderBottom: "1px solid var(--line)" }} role="img" aria-label="Time of death histogram">
@@ -135,29 +161,30 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel }: { 
           </div>
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${vals.length}, minmax(0, 1fr))`, gap: 5, marginTop: 6 }}>{vals.map((v) => <span key={v.label} className="dz-axis mono" style={{ textAlign: "center" }}>{v.label.replace(" min", "m").replace(" h", "h").replace(" d", "d").replace("–", "-")}</span>)}</div>
           {hover !== null && (() => { const v = vals[hover]; return (
-            <div className="chart-tip" style={{ left: `${((hover + 0.5) / vals.length) * 100}%`, top: 0, whiteSpace: "normal", width: 220 }}>
+            <div className="chart-tip" style={{ ...tipAt((hover + 0.5) / vals.length, 0), whiteSpace: "normal", width: 220 }}>
               {v.tooFew ? `${v.label}: ${tooFew(v.aliveAtStart ?? 0)}` : v.belowFloor ? `${v.label}: below the measurement floor (about ${floorMinutes} min), a death this early cannot be seen` : `${v.label}: ${(v.v * 100).toFixed(1)}% ${cumulative ? "dead by then" : "of observed deaths"} (${v.k} tokens)${v.partlyBelowFloor ? `; partly below the measurement floor (about ${floorMinutes} min)` : ""}`}
             </div>); })()}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
 /** The funnel of all new launches: a coloured bar per stage (log scale), % of launched, and the share of the previous stage. */
 export function FunnelBars({ launched, stages }: { launched: number; stages: Array<{ id: string; label: string; k: number; pct: number | null }> }) {
+  /* rows spread evenly over the card's height, so the funnel lines up with the kill zone beside it (6 December 2026) */
   const rows = [{ id: "launched", label: "Launched", k: launched, pct: 100 as number | null }, ...stages];
   const w = (p: number | null) => (p === null || p <= 0 ? 0 : Math.max(4, ((Math.log10(p) + 2) / 4) * 100));
-  const grads = ["var(--seg)", "linear-gradient(90deg,#9945ff,#8a7dff)", "linear-gradient(90deg,#9945ff,#5f9bff)", "linear-gradient(90deg,#9945ff,#3bb7f0)", "linear-gradient(90deg,#9945ff,#1fd0c6)", "linear-gradient(90deg,#9945ff,#14f195)"];
+  const grads = ["var(--seg)", ...["#8a7dff", "#6f8cff", "#5f9bff", "#3bb7f0", "#2bc4dc", "#1fd0c6", "#14f195"].map((c) => `linear-gradient(90deg,#9945ff,${c})`)];
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+    <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 9, minHeight: 0 }}>
       {rows.map((r, i) => {
         const prev = i > 0 ? rows[i - 1].pct : null;
         const ofPrev = r.pct !== null && prev ? (r.pct / prev) * 100 : null;
         return (
           <div key={r.id} className="dz-funnel-row">
             <span className="dz-funnel-label">{r.label}</span>
-            <div className="dz-funnel-track">{r.pct !== null ? <div style={{ width: `${w(r.pct)}%`, background: grads[i] }}><b>{r.k.toLocaleString("en-US")}</b></div> : <span className="dz-funnel-few">{tooFew(r.k)}</span>}</div>
+            <div className="dz-funnel-track">{r.pct !== null ? <div style={{ width: `${w(r.pct)}%`, background: grads[Math.min(i, grads.length - 1)] }}><b>{r.k.toLocaleString("en-US")}</b></div> : <span className="dz-funnel-few">{tooFew(r.k)}</span>}</div>
             <span className="dz-funnel-pct">{r.pct === null ? "–" : r.pct >= 10 ? `${r.pct.toFixed(0)}%` : `${r.pct.toFixed(1)}%`}</span>
             <span className="dz-funnel-prev mono">{i === 0 ? "" : ofPrev === null ? "–" : `${ofPrev.toFixed(1)}%`}</span>
           </div>

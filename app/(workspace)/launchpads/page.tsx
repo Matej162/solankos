@@ -46,6 +46,7 @@ export default async function LaunchpadsPage() {
     { q: "What does “graduated” mean, and why can a graduate be dead?", a: <p>{`A token graduates when its launch curve fills and it moves to a regular pool. The chart shows that new pool's liquidity at its latest read: on some launchpads graduation happens within minutes and the new pool is left almost empty, so "graduated" says little about whether anyone can trade.${g ? ` The table counts every sampled token, whatever its age, without weights; the League table's "Graduated" uses tokens read at 24 h or older, weighted by launches, so the two measure different groups.` : ""}`}</p> },
     { q: "How likely is a pump.fun token to graduate and then live?", a: <p>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%, ${p.pGraduate.graduated} of ${p.pGraduate.eligible} read at 24 h or older).${day ? ` Of those, ${(day.survival * 100).toFixed(1)}% are alive a day after graduating, so ${((p.pGraduate.pct / 100) * day.survival * 100).toFixed(2)}% of all pump.fun launches reach that.` : ""} The PumpSwap line on Survival is therefore conditional on graduating.`}</p> },
     { q: "Does the launch hour matter?", a: <p>On pump.fun the launch hour does not change the odds significantly; the test is on the Odds page.</p> },
+    { q: "Where does the data come from?", a: <p>Survival per launchpad comes from our daily random sample of new tokens (CoinGecko on-chain pools and minute OHLCV), weighted by launches wherever launchpads are mixed. Graduation, liquidity and holders come from CoinGecko Token Info and the pool a token moved to.</p> },
   ];
   return (
     <div className="content dz">
@@ -63,7 +64,7 @@ export default async function LaunchpadsPage() {
           {none.length ? ` None of ${none.map((r) => `${launchpadName(r.launchpad)}'s ${r.sampled}`).join(", ")} sampled tokens did.` : ""}
         </p>
         <League rows={rows} curves={s.curves} all={s.all} indexed={indexed} />
-        <span className="src">n={s.pools.toLocaleString("en-US")} sampled tokens · {def} · weighted by launches · CoinGecko on-chain</span>
+        <span className="src">n={s.pools.toLocaleString("en-US")} sampled tokens · {def}</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -80,15 +81,15 @@ export default async function LaunchpadsPage() {
             <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td>{launchpadName(x.launchpad)}</td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
           </table>
         )}
-        <span className="src">{l.dots.length} graduates · ‡ every sampled token, unweighted · CoinGecko Token Info and the migrated pool</span>
+        <span className="src">{l.dots.length} graduates · ‡ every sampled token, unweighted</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text="Graduation share of pump.fun launches read at 24 h or older, and the share of graduates alive a day after graduating (PumpSwap curve)." /></div>
         <p className="section-note" style={{ margin: 0 }}>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${p.pGraduate.graduated} of ${p.pGraduate.eligible}, 95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%)${day ? `; ${(day.survival * 100).toFixed(1)}% of them are alive a day later.` : "."}`}</p>
-        <span className="src">pump.fun · read at 24 h or older · {def} · CoinGecko Token Info</span>
+        <span className="src">pump.fun · read at 24 h or older · {def}</span>
       </section>
-      <Faq items={faq} />
+      <Faq title="About Launchpads" items={faq} />
       <footer className="src">Data by CoinGecko API · daily random sample of new launches · see Method.</footer>
     </div>
   );

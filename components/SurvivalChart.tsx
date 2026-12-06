@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
+import { tipAt } from "@/lib/chart-tip";
 
 export type CurvePoint = { hours: number; survival: number; atRisk: number };
 export type Curve = { launchpad: string; pools: number; everAlivePct: number; points: CurvePoint[] };
@@ -91,7 +92,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
             {hx !== null && shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return ok(p) ? <circle key={c.launchpad} cx={x(hx)} cy={y(Math.min(1, value(c, p)))} r={4} fill={launchpadColor(c.launchpad)} stroke="var(--panel)" strokeWidth={2} /> : null; })}
           </svg>
           {hx !== null && (
-            <div className="chart-tip" style={{ left: `${(x(hx) / width) * 100}%`, top: 12, transform: "translate(-50%, 0)" }}>
+            <div className="chart-tip" style={tipAt(x(hx) / width, 12)}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{label(hx)} after launch</div>
               {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{launchpadName(c.launchpad)}</span><span>{ok(p) ? `${pct(value(c, p))} (${p.atRisk})` : "–"}</span></div>); })}
             </div>

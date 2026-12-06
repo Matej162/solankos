@@ -96,6 +96,7 @@ export default async function OddsPage() {
     { q: "Why is PumpSwap a separate row?", a: <p>PumpSwap pools hold pump.fun tokens that already graduated, priced from their new pool. They are not launches, so they are not part of “All launches”.</p> },
     { q: "Do launch traits predict survival?", a: <p>{`No. Traits read from CoinGecko Token Info near launch go with survival, they do not cause it. pump.fun is shown alone (${n(d.traits.eligible)} tokens from the daily capture, ${d.traits.overall.pct.toFixed(1)}% ever alive on average) because a mix of launchpads differs in how curves hold supply. Bands with fewer than ${FEW_BAND} tokens are faded and draw no conclusion; a trait almost every token shares is described in one sentence.`}</p> },
     { q: "Why is the launch hour shown for pump.fun only?", a: <p>Launchpads launch at different hours, so a pooled chart would show the mix of launchpads, not the effect of the hour.</p> },
+    { q: "Where does the data come from?", a: <p>Prices are the CoinGecko on-chain minute candles of each sampled token. The all-launches row covers new launches only (PumpSwap left out) and is weighted by launches; single-launchpad rows are plain counts. Launch traits come from CoinGecko Token Info.</p> },
   ];
 
   return (
@@ -118,7 +119,7 @@ export default async function OddsPage() {
               <div className="kpi" key={r.multiple}><span className="kicker">Chance of {r.multiple.toLocaleString("en-US")}×</span><span className="kpi-value" style={c.kind === "few" ? { fontSize: "1.15em" } : undefined}>{c.main}</span><span className="kpi-sub">{c.kind === "point" ? `${r.k} tokens · 95% CI ${c.sub}` : c.sub}</span></div>
             ); })}
           </div>
-          <div className="src" style={{ padding: "8px 16px" }}>n={n(all.measured)} measured{all.nEff ? ` (effective ${n(all.nEff)})` : ""} · new launches, PumpSwap left out · weighted by launches · 95% CI · CoinGecko minute prices</div>
+          <div className="src" style={{ padding: "8px 16px" }}>n={n(all.measured)} measured{all.nEff ? ` (effective ${n(all.nEff)})` : ""} · 95% CI</div>
         </div>
       </section>
 
@@ -142,7 +143,7 @@ export default async function OddsPage() {
             </tbody>
           </table>
         </div>
-        <span className="src">n per row as shown · single-launchpad rows unweighted · CoinGecko minute prices</span>
+        <span className="src">n per row as shown · single-launchpad rows unweighted</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -155,7 +156,7 @@ export default async function OddsPage() {
             <div style={{ paddingTop: 10 }}><TraitGrid t={d.traitsLaunches} who="new" /></div>
           </details>
         )}
-        <span className="src">n={n(d.traits.eligible)} pump.fun tokens · daily capture · ever alive · {def} · CoinGecko Token Info</span>
+        <span className="src">n={n(d.traits.eligible)} pump.fun tokens · daily capture · ever alive · {def}</span>
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -163,7 +164,7 @@ export default async function OddsPage() {
         <LaunchHour data={d.launchHour.filter((h) => h.launchpads.length === 1)} def={def} />
         <span className="src">pump.fun · UTC · ever alive · {def}</span>
       </section>
-      <Faq items={faq} />
+      <Faq title="About Odds" items={faq} />
       <footer className="src">Data by CoinGecko API · daily random sample of new launches · see Method.</footer>
     </div>
   );

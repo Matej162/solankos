@@ -219,7 +219,7 @@ export default async function OverviewPage() {
       <div className="ov-explore-head"><h2>Explore</h2><span>Each card is a summary from the same data as its page. Open it for the full analysis.</span></div>
 
       <div className="ex-grid">
-        <Card href="/survival" kicker="Survival" action="Open survival" grow={2} basis={560} foot={kz ? `time of death · ${defName} · ${kz.deathsObserved} deaths of ${kz.everAlive} ever alive · n=${n(kz.pools)} new launches, weighted` : "no data"}>
+        <Card href="/survival" kicker="Survival" action="Open survival" grow={2} basis={560} foot={kz ? `time of death · ${defName} · ${kz.deathsObserved} deaths of ${kz.everAlive} ever alive · n=${n(kz.pools)} new launches` : "no data"}>
           <div className="ex-split">
             <div style={{ flex: "1 1 200px", display: "flex", flexDirection: "column", gap: 8 }}>
               <span className="ex-label" style={{ color: "var(--down)" }}>Median lifetime</span>
@@ -235,7 +235,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/odds" kicker="Odds" action="Open odds" foot={lot ? `new launches, PumpSwap left out · weighted · n=${n(lot.measured)} measured · base: price in minutes 5–15` : "no data"}>
+        <Card href="/odds" kicker="Odds" action="Open odds" foot={lot ? `n=${n(lot.measured)} measured · base: price in minutes 5–15` : "no data"}>
           <p className="ex-lead">{oddsLead}</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
             {(lot?.reached ?? []).map((r) => {
@@ -252,7 +252,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/launchpads" kicker="Launchpads" action="Compare" foot={`${at24 ? "alive at 24 h" : `ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`} · ${defName} · weighted · PumpSwap left out (its clock starts at graduation)`}>
+        <Card href="/launchpads" kicker="Launchpads" action="Compare" foot={`${at24 ? "alive at 24 h" : `ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`} · ${defName}`}>
           <p className="ex-lead">{lpLead}</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: "auto" }}>
             {lpRows.slice(0, 5).map((r) => (
@@ -277,14 +277,14 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/highlights" kicker="Highlights" action="Open highlights" foot={`top gainers 24 h · 150 most-traded Solana memecoins · CoinGecko${asOf(movers) ? ` · ${asOf(movers)}` : ""}`}>
+        <Card href="/highlights" kicker="Highlights" action="Open highlights" foot={`top gainers 24 h · 150 most-traded Solana memecoins${asOf(movers) ? ` · ${asOf(movers)}` : ""}`}>
           <p className="ex-lead">{gainers[0] ? `${gainers[0].name} leads the most-traded Solana memecoins with ${gainers[0].h24! >= 0 ? "+" : ""}${gainers[0].h24!.toFixed(1)}% in 24 h.` : "Market data unavailable right now."}</p>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {gainers.map((m) => (<div key={m.id} className="ex-life"><TokenLogo src={m.image} symbol={m.symbol} size={20} /><b>{m.name}</b><span>{m.symbol}</span><span className={`mono ${m.h24! >= 0 ? "up" : "down"}`}>{m.h24! >= 0 ? "+" : ""}{m.h24!.toFixed(1)}%</span></div>))}
           </div>
         </Card>
 
-        <Card href="/etf" kicker="SOL ETF" action="Wall St vs Degens" foot={`daily net flow · ${etf?.tickers.length ?? "–"} US spot SOL ETFs · SoSoValue · hatched: all funds 0 or not published`}>
+        <Card href="/etf" kicker="SOL ETF" action="Wall St vs Degens" foot={`daily net flow · ${etf?.tickers.length ?? "–"} US spot SOL ETFs · hatched: all funds 0 or not published`}>
           <p className="ex-lead">{etfLead}</p>
           <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
             <MiniBars signed height={90} label="Daily net flows of US spot SOL ETFs"
@@ -293,7 +293,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily · new launches, PumpSwap left out · weighted by launches">
+        <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily">
           <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
           {w && w.capturedDays !== undefined && w.capturedDays < 7 && <span className="ex-note" style={{ position: "relative", zIndex: 2 }}><span className="badge badge-warn">Partial week</span><Info text={`The daily capture covered ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h); the numbers describe only those hours.`} /></span>}
           {w && (
@@ -307,13 +307,14 @@ export default async function OverviewPage() {
         </Card>
       </div>
 
-      <Faq items={[
+      <Faq title="About Overview" items={[
         { q: "What is “Today's sample”?", a: <p>{cohort ? `Every day we take a random sample of the new tokens launched in the previous 24 hours on every launchpad except PumpSwap. In the latest one, ${n(cohort.eligible1h)} tokens were at least an hour old at their last read, out of about ${n(cohort.launchesPerDay)} launches indexed; the three parts are weighted by how many tokens each launchpad launches.` : "Our daily random sample of new launches; none yet."}</p> },
         { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has real volume and trades over the past 24 hours (the ${defName.toLowerCase()} definition; switch it in the sidebar). Its lifetime runs from launch to its last real trade.`}</p> },
         { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n): on the pump.fun card, the tokens alive at the later age out of those alive at the first that had time to get there. The 95% interval is the range the true share most likely sits in, given only n tokens.</p> },
         { q: "Why do the kill zone and the curves stop early?", a: <p>{`A number needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.${hiddenBins > 0 ? ` The kill zone shows ages up to ${shownBins.at(-1)?.label} so far.` : ""}`}</p> },
         { q: "Why does the Launchpads card change what it shows?", a: <p>{`It shows the share alive at 24 h once at least one launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h; until then it shows the share that ever had a real market. A launchpad is named best only when at least two launchpads pass the rule (${BEST_RULE_TEXT}).`}</p> },
         { q: "Why is PumpSwap left out?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates, so its clock starts at graduation, not at launch. It is compared separately and is never counted as a new launch.</p> },
+        { q: "Where does the data come from?", a: <p>Launch numbers come from our daily random sample of new tokens on each launchpad (CoinGecko on-chain pools and minute OHLCV), weighted by launches so each launchpad counts as much as it launches; PumpSwap is left out of them. Market numbers and movers come from the CoinGecko API, SOL ETF flows from SoSoValue.</p> },
       ]} />
 
       <Link href="/method" className="ov-method">

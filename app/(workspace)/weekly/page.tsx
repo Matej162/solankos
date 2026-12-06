@@ -106,12 +106,13 @@ export default async function WeeklyPage() {
         <div className="section-head"><h2 className="section-title">X thread</h2><span className="src">{posts.length} posts · every number from the data above</span></div>
         <ThreadCopy posts={posts} />
       </section>
-      <Faq items={[
+      <Faq title="About Weekly report" items={[
         { q: "Which week is this?", a: <p>{`The last 7 closed UTC days before the day of the latest daily capture: tokens launched ${range}. The report is composed again every day, and the market is read at the end of that week, never live.`}</p> },
         { q: "What does “Partial week” mean?", a: <p>{`The daily capture samples the 24 hours before each run. This week it covered ${c.capturedDays ?? "–"} of the 7 days (${Math.round(c.capturedHours ?? 0)} h), so every survival number describes only those hours. A week is whole once the capture ran on all 7 days.`}</p> },
         { q: "Why is there no week-over-week change?", a: <p>Every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own yet. Changes appear once two whole weeks of daily capture exist.</p> },
         { q: "How is the best launchpad of the week chosen?", a: <p>{`The highest share of tokens ever alive among launchpads with at least 5 such tokens, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
         { q: "Can I post the thread?", a: <p>Yes: every post is built from the numbers on this page, with the data sources named. Copy a post or the whole thread.</p> },
+        { q: "Where does the data come from?", a: <p>New launches come from our daily random sample (CoinGecko on-chain, weighted by launches, PumpSwap left out); market data from the CoinGecko API at the week&apos;s end; SOL ETF flows from SoSoValue.</p> },
       ]} />
       <footer className="src">Daily random sample of new launches ({def}, weighted by launches) · market by CoinGecko API at the week&apos;s end · SOL ETF by SoSoValue.</footer>
     </div>

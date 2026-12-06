@@ -184,7 +184,7 @@ export function coveredHours(pools: Pool[], from: number, to: number) {
 
 /**
  * Survival page, 5 December 2026. The funnel of all new launches (PumpSwap out), weighted by launches: launched, ever
- * traded, ever alive, alive at 1 h, 24 h, 7 d (Kaplan–Meier points, each only with MIN_ALIVE alive); k = tokens.
+ * traded, ever alive, alive at 1 h, 6 h, 24 h, 3 d, 7 d (6 h and 3 d from 6 December 2026; Kaplan–Meier points, each only with MIN_ALIVE alive); k = tokens.
  * Graduation is not a stage (a note on the page).
  */
 function funnelAll(pools: Pool[], definition: Definition) {
@@ -198,7 +198,9 @@ function funnelAll(pools: Pool[], definition: Definition) {
     { id: "traded", label: "Ever traded", k: traded.k, pct: traded.pct },
     { id: "ever", label: "Ever alive", k: ever.k, pct: ever.pct },
     { id: "h1", label: "Alive 1 h", ...point(1) },
+    { id: "h6", label: "Alive 6 h", ...point(6) },
     { id: "h24", label: "Alive 24 h", ...point(24) },
+    { id: "d3", label: "Alive 3 d", ...point(72) },
     { id: "d7", label: "Alive 7 d", ...point(168) },
   ] };
 }

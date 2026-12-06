@@ -73,7 +73,7 @@ export default async function SurvivalPage() {
     { q: "Why is PumpSwap not a launchpad here?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates, so its clock starts at graduation, not at launch. Its line is drawn for comparison, but it is never part of “all launches”, the funnel or the kill zone.</p> },
     { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n). The 95% interval is the range the true share most likely sits in, given only n tokens; a small n gives a wide range. Shares that mix launchpads are weighted by how many tokens each launchpad launches, so pump.fun counts as much as it launches.</p> },
     { q: "Why can no death in the first minutes be seen?", a: <p>{`Trades are counted as traded minutes, so a token needs ${floor} traded minutes before it can count as alive. A death before about ${floor} minutes therefore looks like “never alive”; those kill-zone bars are hatched.`}</p> },
-    { q: "Why only daily captures since 1 Dec?", a: <p>Every day we sample new tokens of the previous 24 hours at random, while they are young. An earlier one-off rebuild of 23–30 Nov read tokens days after launch, when CoinGecko&apos;s index no longer lists them the same way, so it is kept but used in no number.</p> },
+    { q: "Where does the data come from?", a: <p>Every day we take a random sample of the new tokens CoinGecko indexed on each launchpad in the previous 24 hours, starting on 1 Dec 2026, and read each pool&apos;s minute candles (CoinGecko on-chain minute OHLCV). Shares that mix launchpads are weighted by launches, so a launchpad counts as much as it launches. PumpSwap pools are graduated pump.fun tokens and are left out of every number about new launches. An earlier one-off rebuild of 23–30 Nov read tokens days after launch, so it is kept but used in no number.</p> },
   ];
 
   return (
@@ -102,27 +102,21 @@ export default async function SurvivalPage() {
         </div>
 
         <div className="dz-block">
-          <div className="dz-block-head">
-            <h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. PumpSwap's clock starts at graduation.`} />
-            <span className="dz-embed"><EmbedButton path="/embed/survival" title="Survival curves by launchpad" /></span>
-          </div>
-          {sentence && <p className="dz-lead">{sentence}</p>}
-          <SurvivalCurves curves={d.curves as unknown as DCurve[]} />
-          <span className="src">n={d.pools.toLocaleString("en-US")} sampled tokens · {def} · daily captures · CoinGecko on-chain minute OHLCV</span>
+          <SurvivalCurves curves={d.curves as unknown as DCurve[]} lead={sentence}
+            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. PumpSwap's clock starts at graduation.`} /><span className="mono">log time · n={d.pools.toLocaleString("en-US")}</span></>}
+            right={<EmbedButton path="/embed/survival" title="Survival curves by launchpad" />} />
         </div>
 
         <div className="dz-split">
           <div className="dz-block">
-            <div className="dz-block-head"><h3>Kill zone · time of death</h3><Info text={`Of the tokens that ever had a real market and died, the share that died at each age. The line marks the median lifetime; hatched: below the measurement floor of about ${floor} min; dashed: fewer than ${MIN_ALIVE} tokens alive at that age yet.`} /></div>
-            {median !== null && <p className="dz-lead">{`Half of the new tokens that ever had a real market were dead within ${fmtHours(median)}.`}</p>}
-            <KillZone bins={k.histogram} deaths={k.deathsObserved} median={median} medianLabel={fmtHours(median)} floorMinutes={floor} />
-            <span className="src">{k.deathsObserved} deaths of {k.everAlive} ever alive · {def} · weighted by launches · CoinGecko on-chain minute OHLCV</span>
+            <KillZone bins={k.histogram} deaths={k.deathsObserved} median={median} medianLabel={fmtHours(median)} floorMinutes={floor}
+              head={<><h3>Kill zone · time of death</h3><Info text={`Of the tokens that ever had a real market and died, the share that died at each age. The line marks the median lifetime; hatched: below the measurement floor of about ${floor} min; dashed: fewer than ${MIN_ALIVE} tokens alive at that age yet.`} /><span className="mono">n={k.deathsObserved} deaths · {k.everAlive} ever alive</span></>}
+              lead={median !== null ? `Half of the new tokens that ever had a real market were dead within ${fmtHours(median)}.` : null} />
           </div>
           <div className="dz-block">
-            <div className="dz-block-head"><h3>Token life funnel</h3><Info text={`Bars on a log scale; the numbers in them are tokens, the shares are weighted by launches. Right column: share of the previous stage. A stage needs ${MIN_ALIVE} tokens alive. Graduation is not a stage: a graduated token can be dead.`} /></div>
+            <div className="dz-block-head"><h3>Token life funnel</h3><Info text={`Bars on a log scale; the numbers in them are tokens, the shares are weighted by launches. Right column: share of the previous stage. A stage needs ${MIN_ALIVE} tokens alive. Graduation is not a stage: a graduated token can be dead.`} /><span className="mono">n={(fa?.launched ?? 0).toLocaleString("en-US")} launches</span></div>
             {fa && <p className="dz-lead">{`Of ${fa.launched.toLocaleString("en-US")} new tokens, ${sh(fa.stages.find((s) => s.id === "ever")?.pct)} ever had a real market.`}</p>}
             {fa && <FunnelBars launched={fa.launched} stages={fa.stages} />}
-            <span className="src">n={(fa?.launched ?? 0).toLocaleString("en-US")} new launches · {def} · PumpSwap left out · CoinGecko on-chain</span>
           </div>
         </div>
       </div>
@@ -132,7 +126,7 @@ export default async function SurvivalPage() {
         <div className="dz-hour-text">
           <h3>{c1.p24GivenX !== null ? `Alive at 1 h → ${pct(c1.p24GivenX)} alive at 24 h` : "Alive at 1 h → alive at 24 h"}</h3>
           <p className="dz-lead">{c1.p24GivenX !== null && k.p24 !== null ? `Of the new tokens still alive one hour after launch, ${pct(c1.p24GivenX)} are alive at 24 h, against ${pct(k.p24)} of all new tokens from launch.` : `Not shown yet: ${tooFew(k.alive24 ?? 0)} at 24 h.`}</p>
-          <span className="src">{c1.atRiskAtX} alive at 1 h · {def} · weighted by launches</span>
+          <span className="src">{c1.atRiskAtX} alive at 1 h · {def}</span>
         </div>
         {rows.length > 0 && (
           <table className="table" style={{ width: "auto", fontSize: 12.5 }}>
@@ -142,7 +136,7 @@ export default async function SurvivalPage() {
         )}
       </section>
 
-      <Faq items={faq} />
+      <Faq title="About Survival" items={faq} />
       <footer className="src">Data by CoinGecko API · daily random sample of new launches from 1 Dec 2026 · definitions on the Method page.</footer>
     </div>
   );

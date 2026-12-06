@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { tipAt } from "@/lib/chart-tip";
 
 export type Point = { t: number; v: number; reconstructed?: boolean };
 
@@ -92,7 +93,7 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label }: { po
         )}
       </svg>
       {h && (
-        <div className="chart-tip" style={{ left: `${(geo.x(h.t) / width) * 100}%`, top: geo.y(h.v) }}>
+        <div className="chart-tip" style={tipAt(geo.x(h.t) / width, geo.y(h.v) - 24, { minTop: 4, maxTop: height - 64 })}>
           <div style={{ fontWeight: 600 }}>{format(h.v)}</div>
           <div style={{ color: "var(--dim)" }}>{new Date(h.t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: geo.span <= 2 * 86_400_000 ? "short" : undefined, timeZone: "UTC" })}{h.reconstructed ? " · reconstructed" : ""}</div>
         </div>

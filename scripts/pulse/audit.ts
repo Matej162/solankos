@@ -668,7 +668,7 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: Survival funnel, ever traded (tokens)`, stage("traded")?.k, traded.k, "");
   const ev = share(L.map((x) => ({ hit: x.l.ever, w: x.w })));
   add(`${def}: Survival funnel, ever alive (%)`, stage("ever")?.pct, ev.pct, "%");
-  for (const [id, h] of [["h1", 1], ["h24", 24], ["d7", 168]] as const) {
+  for (const [id, h] of [["h1", 1], ["h6", 6], ["h24", 24], ["d3", 72], ["d7", 168]] as const) {
     const a = aliveCount(L, h);
     add(`${def}: Survival funnel, alive at ${h} h (%; "–" under ${MIN_ALIVE}: ${a})`, stage(id)?.pct ?? null, gate(a, km(L, h) * 100), "%");
     add(`${def}: Survival funnel, alive at ${h} h (tokens)`, stage(id)?.k, a, "");

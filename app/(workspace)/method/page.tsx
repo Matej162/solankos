@@ -13,7 +13,7 @@ export default function MethodPage() {
   return (
     <div className="content dz">
       <header className="page-head"><div><h1 className="page-title">Method</h1><p className="page-sub">How every number on Solana Pulse is defined and where it comes from. Open a question for the answer.</p></div></header>
-      <Faq title="Method" items={[
+      <Faq title="About Method" items={[
         { q: "How is the sample taken?", a: <>
         <p style={{ margin: 0 }}>Every day we take a systematic random sample of the new pools CoinGecko indexes on each launchpad: whole pages spread evenly over the day from a random start, so every new pool has the same chance, traded or not. Token traits (GT Score, holder shares, developer share) are stored when the pool is sampled, since CoinGecko shows only their current state.</p>
         <p style={{ margin: 0 }}>Small launchpads are sampled whole and pump.fun only in part, because it launches far more tokens than the others. Numbers about new tokens are therefore <b>weighted by launches</b>: each sampled pool counts for the pages CoinGecko indexed on its launchpad in its 24 h capture window, divided by the pages we sampled there (the sample reads whole pages of 20, spread evenly). A launchpad is named “best” only with at least 5 tokens behind the share, 20 observed, and no capture window carrying over half the weight. Pool counts (n) stay unweighted. PumpSwap pools are graduated pump.fun tokens, not launches: they are left out of every launch number and shown only after graduation.</p>

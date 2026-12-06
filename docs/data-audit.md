@@ -199,6 +199,16 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
   brezplačno 1 GB) izpiše opozorilo in zagon namenoma označi rdeče (GitHub pošlje e-pošto); podatki so zapisani, zapis
   zagona v `runs` ostane brez napake. 6. 12. v konzoli Neon: 120,5 MB.
 
+## Vizualni popravki (6. 12.)
+
+- Lijak na Survival ima zdaj stopnje Launched, Ever traded, Ever alive, Alive 1 h, 6 h, 24 h, 3 d, 7 d (6 h in 3 d nova,
+  ista Kaplan–Meier točka in isto pravilo ≥ 5 živih); audit preverja tudi novi stopnji.
+- Navedbe vira pod karticami (»CoinGecko on-chain minute OHLCV«, »weighted by launches«, »PumpSwap left out«, »SoSoValue«)
+  so odstranjene; na vsaki strani so v Q&A »Where does the data come from?«. Števila n in definicija ostanejo ob kartici
+  (na Survival kot mono oznaka v glavi kartice). Noge strani »Data by CoinGecko API …« ostanejo (navedba vira API-ja).
+- Q&A ima naslov »About <zavihek>«; graf krivulj ima izbiro razpona 24H / 3D / 7D (privzeto 7D, 3D onemogočen, dokler
+  nobena krivulja ne seže čez 24 h); tooltip na grafih je desno od kazalca v levi polovici in levo v desni.
+
 ## Ročni preračun (`mode: cache-only`, 4. 12.)
 `daily.yml` ima ročni način `workflow_dispatch` z vhodom `mode`: `daily` (ves posel) ali `cache-only` (samo
 `scripts/pulse/cache.ts` prek `daily.ts --cache-only`: preračuna `workspace_cache` v bazi s kodo tega commita, brez

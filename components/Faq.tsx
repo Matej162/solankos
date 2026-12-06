@@ -4,10 +4,11 @@ import { useState } from "react";
 export type FaqItem = { q: string; a: React.ReactNode };
 
 /**
- * Questions and answers at the foot of a page (5 December 2026): one open at a time, "+" / "−" on the right. Every
+ * Questions and answers at the foot of a page (5 December 2026): one open at a time, "+" / "−" on the right. The head
+ * is "About <tab>" (6 December 2026), shown in small violet capitals; the answers use the full width. Every
  * answer is in the page's HTML (closed ones are only hidden), so search engines and the audit read them too.
  */
-export function Faq({ items, title = "Questions and answers" }: { items: FaqItem[]; title?: string }) {
+export function Faq({ items, title }: { items: FaqItem[]; title: string }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!items.length) return null;
   return (

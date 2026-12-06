@@ -96,6 +96,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     { q: "Why does it say “too few tokens observed this long yet”?", a: <p>{`A share needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${r.cohort?.observedHours ? ` (${observedFor(r.cohort.observedHours)})` : ""}.`}</p> },
     { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the curves. Buyers are not visible in candles, so the buyer condition is not checked here.`}</p> },
     { q: "How fresh is the report?", a: <p>Each report costs a few CoinGecko calls and is cached for 5 minutes.</p> },
+    { q: "Where does the data come from?", a: <p>The token, its pools and its minute candles come from the CoinGecko on-chain API, live and cached for a few minutes. The comparison curve comes from our daily random sample of new tokens of the same launchpad.</p> },
   ];
   return (
     <div className="content dz">
@@ -177,9 +178,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
             <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={r.image} symbol={r.symbol} size={18} />{p.name}</span></td><td style={{ textAlign: "left" }}>{p.dex}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
           </table>
-          <span className="src">top pools on CoinGecko · live</span>
+          <span className="src">top pools · live</span>
       </section>
-      <Faq items={faq} />
+      <Faq title="About Token report" items={faq} />
       <footer className="src">Data by CoinGecko API (on-chain token, pools, minute OHLCV, Token Info) · live, cached 5 minutes.</footer>
     </div>
   );
