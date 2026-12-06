@@ -1,7 +1,7 @@
 /**
  * Vercel Cron → GitHub Actions (5 December 2026). GitHub's own schedule is unreliable (2.7 h and 12.5 h late, one evening
  * skipped), so Vercel calls this route at 18:17 UTC (vercel.json) and it starts the daily workflow by workflow_dispatch.
- * GitHub's cron stays as a fallback: the concurrency group queues a second run and daily.ts skips it (rule B).
+ * GitHub's 18:17 schedule was removed (6 December 2026); its 21:13 fallback runs only when the last capture is 22 h old.
  *
  * Environment (Vercel → Settings → Environment Variables, entered by Matej, never printed):
  *   CRON_SECRET            Vercel sends it as "Authorization: Bearer …" on cron calls; anything else gets 401

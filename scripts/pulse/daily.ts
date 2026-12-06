@@ -76,8 +76,14 @@ const recent = await db.get<{ done: string | null; going: string | null }>(
   "SELECT MAX(CASE WHEN finished_at IS NOT NULL AND note IS NULL AND started_at >= ? THEN started_at END) AS done, MAX(CASE WHEN finished_at IS NULL AND started_at >= ? THEN started_at END) AS going FROM runs WHERE job = 'daily'",
   [ago(20), ago(6)],
 );
-if (recent?.going || (recent?.done && !captureDue)) {
-  const why = recent.going ? `a daily run started at ${recent.going} is still going` : `a daily run started at ${recent.done} finished without failed steps and the last capture started ${gapHours.toFixed(1)} h ago`;
+/* The scheduled fallback (21:13 UTC, 6 December 2026; Vercel Cron starts the main run): it runs only when the last
+ * capture started FALLBACK_HOURS ago or more, i.e. Vercel's run did not capture that day; otherwise it ends at once. */
+const FALLBACK_HOURS = 22;
+const fallbackIdle = Boolean(process.env.PULSE_SCHEDULE) && last?.at !== null && last?.at !== undefined && gapHours < FALLBACK_HOURS;
+if (recent?.going || (recent?.done && !captureDue) || fallbackIdle) {
+  const why = recent?.going ? `a daily run started at ${recent.going} is still going`
+    : fallbackIdle ? `scheduled fallback: the last capture started ${gapHours.toFixed(1)} h ago (runs from ${FALLBACK_HOURS} h)`
+    : `a daily run started at ${recent!.done} finished without failed steps and the last capture started ${gapHours.toFixed(1)} h ago`;
   appendFileSync(log, `
 === daily skipped ${new Date().toISOString()}: ${why}
 `);
@@ -137,6 +143,9 @@ step("scripts/pulse/market.ts");
 }
 step("scripts/pulse/cache.ts");
 step("scripts/pulse/status.ts");
+/* Neon storage alert (6 December 2026: 120.5 MB, free plan 1 GB) */
+const SIZE_ALERT_MB = 700;
+let sizeAlert = false;
 /* The run's own row: note null = every step passed (a fallback run the same evening then skips) */
 {
   const end = await openDb();
@@ -147,7 +156,14 @@ step("scripts/pulse/status.ts");
       : await end.get<{ bytes: number }>("SELECT pg_database_size(current_database()) AS bytes");
     const minutes = await end.get<{ n: number }>("SELECT COUNT(*) AS n FROM ohlcv_minutes");
     const pools = await end.get<{ n: number }>("SELECT COUNT(*) AS n FROM pools");
-    console.log(`database size: ${(Number(size?.bytes ?? 0) / 1e6).toFixed(1)} MB · ${Number(pools?.n ?? 0)} pools · ${Number(minutes?.n ?? 0)} minute candles`);
+    const mb = Number(size?.bytes ?? 0) / 1e6;
+    console.log(`database size: ${mb.toFixed(1)} MB · ${Number(pools?.n ?? 0)} pools · ${Number(minutes?.n ?? 0)} minute candles`);
+    /* Over SIZE_ALERT_MB (free plan 1 GB; Matej then moves to the paid plan): a warning in the job and a red run, so
+     * GitHub e-mails it. The run's own row stays "no failed steps", so the fallback does not run again because of it. */
+    if (mb > SIZE_ALERT_MB) {
+      console.log(`::warning::database size ${mb.toFixed(1)} MB is over ${SIZE_ALERT_MB} MB (Neon free plan 1 GB)`);
+      sizeAlert = true;
+    }
   } catch (error) {
     console.log(`database size not read: ${(error as Error).message}`);
   }
@@ -156,5 +172,9 @@ step("scripts/pulse/status.ts");
 }
 if (failed.length) {
   console.log(`failed steps: ${failed.join(", ")}`);
+  process.exitCode = 1;
+}
+if (sizeAlert) {
+  console.log(`database over ${SIZE_ALERT_MB} MB: the run is marked red on purpose (data were written)`);
   process.exitCode = 1;
 }

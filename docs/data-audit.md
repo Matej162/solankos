@@ -189,6 +189,16 @@ memecoini, se končajo ob 00:00 UTC po zadnjem dnevu (cena iz urnega grafa, meme
   shranjenih številk strani, catch-up okna iz vzorca, ki je veljal na dan zajema: stari catch-upi (4. 12.) ohranijo uteži.
   Meteora DBC ostane 150: branje stane ≈ 1,9 klica (lansirni in diplomirani pool), pri 24 h pa skoraj ni živih.
 
+## Urnik in velikost baze (6. 12.)
+
+- **Glavni zagon sproži samo Vercel Cron** ob 18:17 UTC. GitHubov urnik 18:17 je odstranjen: 5. 12. je prišel ob 01:00
+  UTC, premaknil zajem dneva, Vercelov zagon ob 18:17 pa je zato po pravilu B preskočil (zajem pred 17,3 h).
+- **Rezervni GitHubov zagon 21:13 UTC** se konča takoj, razen če se je zadnji zajem začel pred ≥ 22 h (Vercelov zagon
+  tisti dan ni zajel). Ročni zagon in Vercelov zagon tega pogoja nimata (zanju veljajo pravila 20 h in B).
+- **Velikost baze**: dnevni zagon na koncu izpiše velikost baze, število poolov in minutnih sveč. Nad 700 MB (Neon
+  brezplačno 1 GB) izpiše opozorilo in zagon namenoma označi rdeče (GitHub pošlje e-pošto); podatki so zapisani, zapis
+  zagona v `runs` ostane brez napake. 6. 12. v konzoli Neon: 120,5 MB.
+
 ## Ročni preračun (`mode: cache-only`, 4. 12.)
 `daily.yml` ima ročni način `workflow_dispatch` z vhodom `mode`: `daily` (ves posel) ali `cache-only` (samo
 `scripts/pulse/cache.ts` prek `daily.ts --cache-only`: preračuna `workspace_cache` v bazi s kodo tega commita, brez
