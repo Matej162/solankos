@@ -63,8 +63,9 @@ export async function tokenReport(address: string, def: Def) {
   }));
   if (!pools.length) return { error: "This token has no pool on Solana (as base token) that CoinGecko tracks." } as const;
   /* The launch: the oldest of its top pools. The token is measured on its most liquid pool from the launch on.
-   * A graduated pump.fun token (a PumpSwap pool, and a pump.fun pool or a "pump" mint) is compared with PumpSwap pools,
-   * its clock starting at graduation: the PumpSwap pool's creation, as in the sample (4 December 2026). */
+   * A graduated pump.fun token (a PumpSwap pool, and a pump.fun pool or a "pump" mint) is measured from graduation (the
+   * PumpSwap pool's creation). It has no cohort (7 December 2026): most new PumpSwap pools in our sample are not graduated
+   * pump.fun tokens, so they are no cohort of graduates; the page says so and shows no outlook. */
   const oldest = pools.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
   const swaps = pools.filter((p) => p.dex === "pumpswap");
   const graduated = swaps.length > 0 && (oldest.dex === "pump-fun" || address.endsWith("pump"));
@@ -86,7 +87,7 @@ export async function tokenReport(address: string, def: Def) {
 
   /* Cohort: the launchpad of the launch pool, if we track it */
   const surv = await cached<SurvivalData>(`survival:${def}`);
-  const launchpadId = surv?.curves.some((c) => c.launchpad === launch.dex) ? launch.dex : null;
+  const launchpadId = !graduated && surv?.curves.some((c) => c.launchpad === launch.dex) ? launch.dex : null;
   /* a launchpad we do not sample has no cohort (5 December 2026): no curve, no outlook, the page says so */
   const curve = launchpadId ? surv!.curves.find((c) => c.launchpad === launchpadId)! : null;
   /* none beyond the curve's last shown hour (fewer than 5 sampled tokens alive that long, lib/core/best.ts) */

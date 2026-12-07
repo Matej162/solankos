@@ -20,7 +20,7 @@ const TICKS: Array<[number, string]> = [[1, "1h"], [3, "3h"], [6, "6h"], [12, "1
 const MARKS = [1, 6, 24, 72, 168];
 const RANGES: Array<[number, string]> = [[24, "24H"], [72, "3D"], [168, "7D"]];
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
-const name = (id: string) => (id === "pumpswap" ? "PumpSwap (graduated pump.fun)" : launchpadName(id));
+const name = (id: string) => launchpadName(id);
 const hrs = (h: number) => (h < 48 ? `${h} h` : `${h / 24} d`);
 
 /** A range button: one without data yet is disabled, with "not enough data yet" on hover (the span takes the hover). */

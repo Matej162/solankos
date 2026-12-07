@@ -308,14 +308,15 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
       all: launchCurve(pools, definition), launches: pools.filter((p) => isLaunch(p.launchpad)).length,
       days: { first: pools.reduce((m, p) => (p.created_at < m ? p.created_at : m), "9999"), last: pools.reduce((m, p) => (p.created_at > m ? p.created_at : m), "") },
       funnel: funnel(pools, definition),
-      killZone: { all: killZone(pools, definition, LAUNCH_PADS), pumpFun: killZone(pools, definition, ["pump-fun"]), pumpSwap: killZone(pools, definition, ["pumpswap"]) },
+      killZone: { all: killZone(pools, definition, LAUNCH_PADS), pumpFun: killZone(pools, definition, ["pump-fun"]) },
       neverAlive: neverAlive(pools, definition),
       funnelAll: funnelAll(pools, definition),
       pump: pumpConditional(pools, definition),
     });
     await write(db, `odds:${def}`, {
       computedAt, definition: def,
-      lottery: [LAUNCH_PADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l, chase.graduatedAt)),
+      /* launchpads only: the PumpSwap sample is not shown (weightedCurves, 7 December 2026); "after graduation" rows come from graduations */
+      lottery: [LAUNCH_PADS, ...LAUNCH_PADS.map((l) => [l])].map((l) => lottery(pools, l, chase.graduatedAt)),
       /* median liquidity of the new pools after graduation, per launchpad (the ladder's "i": peaks there can rarely be sold) */
       newPoolLiquidity: liquidityByLaunchpad(liquidity),
       /* pump.fun alone first (largest n, one launchpad's holders); all launches weighted second */

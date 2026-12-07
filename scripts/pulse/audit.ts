@@ -364,8 +364,8 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     if (rare) expect.push({ path: "/odds", what: `violet card: rarest level reached (${rare}×)`, must: [`data-rarest="true"><span class="dz-kpi-label">Chance of ${rare.toLocaleString("en-US")}×`], mustNot: [] });
     expect.push({ path: "/odds", what: "ladder opens on 1 in N", must: [`data-ladder-mode="oneIn"`], mustNot: [] });
   }
-  /* Ladder rows, one launchpad each (unweighted; PumpSwap is its own row): the same wording rule, short form */
-  for (const lp of [...new Set(measured.map((p) => p.launchpad))].sort()) {
+  /* Ladder rows, one launchpad each (unweighted; the PumpSwap sample is not shown, 7 December 2026): the same wording rule, short form */
+  for (const lp of [...new Set(measured.map((p) => p.launchpad))].filter((x) => x !== "pumpswap").sort()) {
     const set = lotterySet(-Infinity, Infinity, (x) => x === lp);
     if (!set.length) continue;
     const row = cache.get("odds:strict")?.lottery?.find((l: { launchpads: string[] }) => l.launchpads.length === 1 && l.launchpads[0] === lp);
@@ -456,6 +456,10 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   expect.push({ path: "/launchpads", what: `graduation second: pump.fun measured (${done.length} completed)`, must: done.length >= 30
     ? [`On pump.fun the price ${dbl / done.length >= 1 / 3 ? "often" : dbl / done.length >= 0.1 ? "sometimes" : "rarely"} doubles in the last minute of the curve as buyers complete it (${dbl} of ${done.length})${(mid(lmv)! - 1) * 100 < 50 ? `, but the typical rise in that minute is modest (median ${sg((mid(lmv)! - 1) * 100)})` : `; median ${sg((mid(lmv)! - 1) * 100)}`}`, `(${near} of ${trv.length} within ten percent; median ${sg((mid(trv)! - 1) * 100)})`, `measured ${meas.measuredAt.slice(0, 10)}`]
     : [`Too few completed pump.fun graduates measured yet (${done.length}, a claim needs 30)`], mustNot: ["as bots complete it; the move to PumpSwap itself is small"] });
+  /* PumpSwap sample not shown (7 December 2026): no PumpSwap row, line, chip or cohort; the new question on each page */
+  for (const path of ["/survival", "/odds", "/launchpads"]) expect.push({ path, what: "no PumpSwap row or cohort; question why", must: ["Why is PumpSwap not shown as its own row?"], mustNot: ["<b>PumpSwap</b>", "PumpSwap (graduated pump.fun)", "PumpSwap (after graduation)", "after graduation, not ranked", "after graduation, not in All", "Why is PumpSwap at the bottom", "Why is PumpSwap a separate row?", "likelier than fresh pump.fun", "compared with PumpSwap pools", "PumpSwap curve", "PumpSwap pools are graduated pump.fun tokens", "PumpSwap holds graduated pump.fun tokens"] });
+  expect.push({ path: "/", what: "Overview: no PumpSwap cohort", must: ["For a graduated pump.fun token we have no reliable cohort yet."], mustNot: ["compared with PumpSwap pools", "likelier than fresh pump.fun"] });
+  expect.push({ path: "/method", what: "Method: PumpSwap not shown as a group", must: ["not shown as a group"], mustNot: ["the PumpSwap curve is conditional", "shown only after graduation"] });
   expect.push({ path: "/launchpads", what: "league heads: no footnote marks; new question", must: ["Median life", "Launches / day", "What happens in the last minute before graduation?", "The graduation second"], mustNot: ["Median lifetime*", "read ≥ 24 h†", "all sampled‡"] });
   /* default chart */
   const surv = cache.get("survival:strict");
@@ -664,7 +668,7 @@ for (const def of ["strict", "default"] as Def[]) {
   const lg = cache.get(`league:${def}`);
   const d3: Array<{ lp: string; s72: number; b: ReturnType<typeof backed> }> = [];
   const ever: Array<{ lp: string; pct: number; n: number; b: ReturnType<typeof backed> }> = [];
-  for (const lp of [...new Set(measured.map((p) => p.launchpad))].sort()) {
+  for (const lp of [...new Set(measured.map((p) => p.launchpad))].filter((x) => x !== "pumpswap").sort()) {
     const items = measured.filter((p) => p.launchpad === lp).map((p) => ({ p, w: weight(p), l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
     const curve = s?.curves.find((c: { launchpad: string }) => c.launchpad === lp);
     const pt = (h: number) => curve?.points.find((x: { hours: number }) => x.hours === h);
@@ -952,7 +956,7 @@ const { outlook } = await import("../../lib/core/outlook.ts");
   let tseed = argv.includes("--seed") ? Number(argv[argv.indexOf("--seed") + 1]) : 20261204;
   const r = () => ((tseed = (tseed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
   console.log("\nToken report (3 sampled tokens, page = the report's function on the cached counts, independent = the sample):");
-  for (const lp of ["pump-fun", "pumpswap", "meteora-dbc"]) {
+  for (const lp of ["pump-fun", "meteora-dbc", "raydium-launchlab"]) {
     const list = measured.filter((p) => p.launchpad === lp);
     const p = list[Math.floor(r() * list.length)];
     const age0 = (Date.parse(p.observed_at!) - Date.parse(p.created_at)) / 3_600_000;

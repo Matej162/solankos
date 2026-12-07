@@ -129,9 +129,10 @@ export function weightedCurve(launchpad: string, definition: Definition, group: 
   };
 }
 
-/** A curve per launchpad (PumpSwap: after graduation), largest sample first. */
+/** A curve per launchpad, largest sample first. PumpSwap is not shown (7 December 2026): most new PumpSwap pools in our
+ * sample are not graduated pump.fun tokens (about a quarter by mint), so the sample is no cohort of graduates. */
 export function weightedCurves(pools: Pool[], definition: Definition) {
-  return LAUNCHPADS.map((lp) => weightedCurve(lp, definition, pools.filter((p) => p.launchpad === lp))).filter((c) => c.pools > 0).sort((a, b) => b.pools - a.pools);
+  return LAUNCH_PADS.map((lp) => weightedCurve(lp, definition, pools.filter((p) => p.launchpad === lp))).filter((c) => c.pools > 0).sort((a, b) => b.pools - a.pools);
 }
 
 /** All launches pooled: every launchpad except PumpSwap, weighted by launches. */
@@ -139,7 +140,8 @@ export const launchCurve = (pools: Pool[], definition: Definition) => weightedCu
 
 /* ---------- 1 funnel ---------- */
 export function funnel(pools: Pool[], definition: Definition) {
-  return LAUNCHPADS.map((launchpad) => {
+  /* launchpads only; PumpSwap is not shown (weightedCurves) */
+  return LAUNCH_PADS.map((launchpad) => {
     const group = pools.filter((p) => p.launchpad === launchpad);
     const lives = group.map((p) => wlife(p, definition));
     const [s1, s24, s168] = weightedKM(lives, [1, 24, 168]);

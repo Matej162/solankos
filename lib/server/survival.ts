@@ -31,18 +31,17 @@ export const fmtHours = (h: number | null) => (h === null ? "–" : h < 1 ? `${M
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 
 export async function survival(def: Def) {
-  return cached<SurvivalData>(`survival:${def}`);
+  const d = await cached<SurvivalData>(`survival:${def}`);
+  /* the PumpSwap sample is not shown (7 December 2026): most new PumpSwap pools are not graduated pump.fun tokens; the
+   * filter also keeps a cache written before that out */
+  return d ? { ...d, curves: d.curves.filter((c) => c.launchpad !== "pumpswap"), funnel: d.funnel.filter((r) => r.launchpad !== "pumpswap") } : d;
 }
 
 /** Sentence for the curves, from the 24 h and 3 d points. */
 export function curvesSentence(d: SurvivalData) {
-  const at = (id: string, h: number) => { const c = d.curves.find((x) => x.launchpad === id); return (c && atHours(c, h)) || null; };
-  const swap = at("pumpswap", 24), pump = at("pump-fun", 24);
   const parts: string[] = [];
-  if (swap && pump && pump.survival > 0) parts.push(`Graduated pump.fun tokens (PumpSwap, clock from graduation) are ${(swap.survival / pump.survival).toFixed(1)}× likelier than fresh pump.fun launches to be alive at 24 h (${pct(swap.survival)} vs ${pct(pump.survival)})`);
-  /* launchpads only: PumpSwap's clock starts at graduation */
   /* a launchpad is named only under the best-launchpad rule (lib/core/best.ts) */
-  const d3 = d.curves.filter((c) => c.launchpad !== "pumpswap").map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p);
+  const d3 = d.curves.map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p);
   if (!d3.length && d.curves.length) parts.push(`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet, so none is named`);
   if (d3.length) {
     const { best, reason } = bestOf(d3, (x) => x.p!.survival, (x) => x.p!.backing);

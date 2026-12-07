@@ -157,7 +157,7 @@ export default async function OverviewPage() {
             <div className="ov-steps">
               {[
                 ["01", "Paste the address", "Any token from pump.fun, Meteora DBC, Raydium LaunchLab, Bags, LetsBonk or Moonit."],
-                ["02", "We find its cohort", "Same launchpad, same age. A graduated pump.fun token is compared with PumpSwap pools, from graduation."],
+                ["02", "We find its cohort", "Same launchpad, same age. For a graduated pump.fun token we have no reliable cohort yet."],
                 ["03", "See what happened", "How many of that cohort were still alive later, with n. A record, not a forecast."],
               ].map(([k, t, d]) => (<div key={k} className="ov-step"><span className="mono">{k}</span><b>{t}</b><span>{d}</span></div>))}
             </div>
@@ -314,7 +314,7 @@ export default async function OverviewPage() {
         { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n): on the pump.fun card, the tokens alive at the later age out of those alive at the first that had time to get there. The 95% interval is the range the true share most likely sits in, given only n tokens.</p> },
         { q: "Why do the kill zone and the curves stop early?", a: <p>{`A number needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.${hiddenBins > 0 ? ` The kill zone shows ages up to ${shownBins.at(-1)?.label} so far.` : ""}`}</p> },
         { q: "Why does the Launchpads card change what it shows?", a: <p>{`It shows the share alive at 24 h once at least one launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h; until then it shows the share that ever had a real market. A launchpad is named best only when at least two launchpads pass the rule (${BEST_RULE_TEXT}).`}</p> },
-        { q: "Why is PumpSwap left out?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates, so its clock starts at graduation, not at launch. It is compared separately and is never counted as a new launch.</p> },
+        { q: "Why is PumpSwap left out?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So new PumpSwap pools are neither counted as launches nor shown as a group of graduates; graduation is measured directly from the tokens we follow, on the Launchpads page.</p> },
         { q: "Where does the data come from?", a: <p>Launch numbers come from our daily random sample of new tokens on each launchpad (CoinGecko on-chain pools and minute OHLCV), weighted by launches so each launchpad counts as much as it launches; PumpSwap is left out of them. Market numbers and movers come from the CoinGecko API, SOL ETF flows from SoSoValue.</p> },
       ]} />
 

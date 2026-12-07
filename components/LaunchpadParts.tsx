@@ -28,13 +28,12 @@ const HEADS: Array<[string, string]> = [
 
 /**
  * The launchpad whose curve differs most from all launches (weighted): mean absolute gap over the hours both curves
- * show. pump.fun is left out (about nine tenths of the weight, so its line is nearly the all-launches line) and so is
- * PumpSwap (graduates, clock from graduation). Falls back to the first row.
+ * show. pump.fun is left out (about nine tenths of the weight, so its line is nearly the all-launches line). Falls back to the first row.
  */
 function mostDifferent(rows: Row[], curves: Curve[], all: Curve) {
   let best: { lp: string; gap: number } | null = null;
   for (const r of rows) {
-    if (r.launchpad === "pump-fun" || r.launchpad === "pumpswap") continue;
+    if (r.launchpad === "pump-fun") continue;
     const c = curves.find((x) => x.launchpad === r.launchpad);
     if (!c) continue;
     /* only points the chart draws: from 1 h, with 5 tokens alive behind them */
@@ -46,7 +45,7 @@ function mostDifferent(rows: Row[], curves: Curve[], all: Curve) {
   return best?.lp ?? rows[0]?.launchpad ?? "pump-fun";
 }
 
-/** League table; a click on a row shows that launchpad's survival curve against all launches (weighted, no PumpSwap). */
+/** League table; a click on a row shows that launchpad's survival curve against all launches (weighted). */
 export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Curve[]; all: Curve; indexed: number }) {
   const [sel, setSel] = useState(() => mostDifferent(rows, curves, all));
   const curve = curves.find((c) => c.launchpad === sel);
@@ -58,7 +57,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
           <tbody>
             {rows.map((r) => (
               <tr key={r.launchpad} onClick={() => setSel(r.launchpad)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(r.launchpad); }} style={{ background: r.launchpad === sel ? "var(--chip)" : undefined }} aria-selected={r.launchpad === sel}>
-                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><LaunchpadMark id={r.launchpad} /><b>{launchpadName(r.launchpad)}</b>{r.launchpad === "pumpswap" && <span style={{ color: "var(--dim)", fontSize: 11.5 }}>after graduation, not ranked</span>}</span></td>
+                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><LaunchpadMark id={r.launchpad} /><b>{launchpadName(r.launchpad)}</b></span></td>
                 <td style={{ textAlign: "right" }}>{r.sampled.toLocaleString("en-US")}</td>
                 <td>{r.launchesPerDay ? `~${Math.round(r.launchesPerDay).toLocaleString("en-US")}` : "–"}</td>
                 <td>{r.everAlivePct.toFixed(1)}%</td>
@@ -73,7 +72,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
       </div>
       {curve && (
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
-          <span className="lp-chart-head"><b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b><Info text="Opens on the launchpad whose curve differs most from all launches; pump.fun is about nine tenths of the weight, so its line is nearly the all-launches line. Click a row to switch." /></span>
+          <span className="lp-chart-head"><b>{launchpadName(sel)} vs all launches (weighted)</b><Info text="Opens on the launchpad whose curve differs most from all launches; pump.fun is about nine tenths of the weight, so its line is nearly the all-launches line. Click a row to switch." /></span>
           <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} />
         </div>
       )}

@@ -41,8 +41,8 @@ function Cell({ r, mode }: { r: Reach; mode: "oneIn" | "pct" }) {
 
 const EMPTY_POOLS = ["meteora-dbc", "bags-fm"];
 
-/** The ladder: one row per launchpad (unweighted), "All launches" weighted first, PumpSwap last and apart. */
-export function Ladder({ rows, swap, head, lead, liquidity = {} }: { rows: LotteryRow[]; swap?: LotteryRow; head: React.ReactNode; lead: string; liquidity?: PoolLiquidity }) {
+/** The ladder: one row per launchpad (unweighted), "All launches" weighted first. */
+export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[]; head: React.ReactNode; lead: string; liquidity?: PoolLiquidity }) {
   const [mode, setMode] = useState<"oneIn" | "pct">("oneIn");
   const levels = rows[0].reached.map((r) => r.multiple);
   return (
@@ -61,19 +61,19 @@ export function Ladder({ rows, swap, head, lead, liquidity = {} }: { rows: Lotte
         <table className="od-ladder">
           <thead><tr><th>Launchpad</th>{levels.map((m) => <th key={m}>{`${m.toLocaleString("en-US")}×`}</th>)}</tr></thead>
           <tbody>
-            {[...rows, ...(swap ? [swap] : [])].map((l) => {
-              const all = l.launchpads.length > 1, isSwap = l === swap;
+            {rows.map((l) => {
+              const all = l.launchpads.length > 1;
               /* "nearly empty" only where it holds (Matej): Meteora DBC and Bags */
-              const liq = all || isSwap || !EMPTY_POOLS.includes(l.launchpads[0]) ? undefined : liquidity[l.launchpads[0]];
-              const after = !isSwap && l.after && l.after.measured > 0 ? l.after : null;
+              const liq = all || !EMPTY_POOLS.includes(l.launchpads[0]) ? undefined : liquidity[l.launchpads[0]];
+              const after = l.after && l.after.measured > 0 ? l.after : null;
               return (
                 <Fragment key={l.launchpads.join()}>
-                  <tr data-swap={isSwap || undefined}>
+                  <tr>
                     <td className="od-name">
                       <LaunchpadMark id={all ? "all" : l.launchpads[0]} />
                       <span>
                         <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
-                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out` : ""}${isSwap ? " · after graduation, not in All" : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
+                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out` : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
                       </span>
                     </td>
                     {l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}

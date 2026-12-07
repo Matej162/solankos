@@ -20,7 +20,7 @@ export const revalidate = 600;
 type LeagueData = {
   rows: Array<{ launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; everBacking?: Backing; medianAliveHours: number | null; alive24h: { survival: number; atRisk: number } | null; aliveSoFar?: Record<number, number>; graduated: { k: number; n: number } | null }>;
   dots: Array<{ launchpad: string; reserve: number }>;
-  pump: { pGraduate: { pct: number; low: number; high: number; graduated: number; eligible: number }; afterGraduation: Array<{ hours: number; survival: number; atRisk: number }>; perLaunchAfterGraduation: Array<{ hours: number; survival: number }> };
+  pump: { pGraduate: { pct: number; low: number; high: number; graduated: number; eligible: number } };
 };
 type GradFacts = Array<{ launchpad: string; graduated: number; sampled: number; minutesToGraduate: { median: number | null }; within60min: { pct: number }; everAliveAfter: Record<string, { pct: number }> }>;
 
@@ -31,9 +31,9 @@ export default async function LaunchpadsPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [l, s, g] = await Promise.all([cached<LeagueData>(`league:${def}`), survival(def), cached<{ graduation: GradFacts; graduationSecond?: GraduationSecond }>("launchpads")]);
   if (!l || !s) return <div className="content"><h1 className="page-title">Launchpads</h1><p className="section-note">No computed data yet.</p></div>;
-  /* PumpSwap (graduated pump.fun tokens, clock from graduation) is listed last and never ranked against launchpads */
-  const rows = [...l.rows].sort((a, b) => (a.launchpad === "pumpswap" ? 1 : b.launchpad === "pumpswap" ? -1 : b.sampled - a.sampled));
-  const launchRows = rows.filter((r) => r.launchpad !== "pumpswap");
+  /* launchpads only: the PumpSwap sample is not shown (7 December 2026; the filter also keeps an older cache out) */
+  const rows = l.rows.filter((r) => r.launchpad !== "pumpswap").sort((a, b) => b.sampled - a.sampled);
+  const launchRows = rows;
   /* named only under the best-launchpad rule (lib/core/best.ts) */
   const { best, reason: bestWhy } = bestOf(launchRows, (r) => r.everAlivePct, (r) => r.everBacking);
   const none = launchRows.filter((r) => r.everAlivePct === 0);
@@ -43,14 +43,13 @@ export default async function LaunchpadsPage() {
   const p = l.pump;
   const gs = g?.graduationSecond;
   const measured = summarizeMeasured(measuredData as Measured);
-  const day = p.afterGraduation.find((x) => x.hours === 24);
 
   const faq = [
     { q: "How is the best launchpad chosen?", a: <p>{`Among launchpads with at least 5 tokens behind their share, the one with the highest share, and only if it passes the whole rule (${BEST_RULE_TEXT}) and at least two launchpads pass it. Otherwise the page says there are too few tokens or too few launchpads to compare yet; a lower launchpad is never named in its place.`}</p> },
     { q: "How do I read the League table?", a: <p>{`Ever alive: the share of sampled tokens that ever had a real market. Alive 24 h: the share still alive at 24 h (Kaplan–Meier); after the slash, the tokens still observed and alive; “–” while fewer than 5 are, with how many so far. Median life: among tokens that ever had a real market, the age by which half were dead. Graduated: the share whose graduation status was read at 24 h or older, k/n after it. Shares are weighted by launches per capture day. The chart under the table opens on the launchpad whose curve differs most from all launches.`}</p> },
-    { q: "Why is PumpSwap at the bottom of the table?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates. Its clock starts at graduation, so it is a separate row and never part of a launchpad comparison.</p> },
+    { q: "Why is PumpSwap not shown as its own row?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So the sample of new PumpSwap pools is not a cohort of graduates, and it is not shown. Graduation is measured directly from the tokens we follow: their graduation time and the pool they moved to.</p> },
     { q: "What does “graduated” mean, and why can a graduate be dead?", a: <p>{`A token graduates when its launch curve fills and it moves to a regular pool. The chart shows that new pool's liquidity at its latest read: on some launchpads graduation happens within minutes and the new pool is left almost empty, so "graduated" says little about whether anyone can trade.${g ? ` The table counts every sampled token, whatever its age, without weights; the League table's "Graduated" uses tokens read at 24 h or older, weighted by launches, so the two measure different groups.` : ""}`}</p> },
-    { q: "How likely is a pump.fun token to graduate and then live?", a: <p>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%, ${p.pGraduate.graduated} of ${p.pGraduate.eligible} read at 24 h or older).${day ? ` Of those, ${(day.survival * 100).toFixed(1)}% are alive a day after graduating, so ${((p.pGraduate.pct / 100) * day.survival * 100).toFixed(2)}% of all pump.fun launches reach that.` : ""} The PumpSwap line on Survival is therefore conditional on graduating.`}</p> },
+    { q: "How likely is a pump.fun token to graduate?", a: <p>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%, ${p.pGraduate.graduated} of ${p.pGraduate.eligible} read at 24 h or older). How long graduates live after it is not shown yet: the sample of new PumpSwap pools is not a cohort of graduates.`}</p> },
     ...(gs ? [{ q: "What happens in the last minute before graduation?", a: <p>{`On pump.fun the curve completes in its last seconds: buyers, many of them bots, take what is left at the curve's highest price, and the token moves to PumpSwap. We read the curve and the new pool apart for every pump.fun graduate in our sample, once, on ${measured.measuredOn}. ${measuredLead(measured)} A buyer by hand rarely catches that minute, and on Odds the lottery counts only peaks on the pool of the entry price.`}</p> }] : []),
     { q: "Does the launch hour matter?", a: <p>On pump.fun the launch hour does not change the odds significantly; the test is on the Odds page.</p> },
     { q: "Where does the data come from?", a: <p>Survival per launchpad comes from our daily random sample of new tokens (CoinGecko on-chain pools and minute OHLCV), weighted by launches wherever launchpads are mixed. Graduation, liquidity and holders come from CoinGecko Token Info and the pool a token moved to.</p> },
@@ -91,8 +90,8 @@ export default async function LaunchpadsPage() {
       {gs && <GraduationSecondCard d={gs} m={measured} />}
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text="Graduation share of pump.fun launches read at 24 h or older, and the share of graduates alive a day after graduating (PumpSwap curve)." /><span className="mono">{`n=${p.pGraduate.eligible.toLocaleString("en-US")} pump.fun · read at 24 h or older · ${def}`}</span></div>
-        <p className="section-note" style={{ margin: 0 }}>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${p.pGraduate.graduated} of ${p.pGraduate.eligible}, 95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%)${day ? `; ${(day.survival * 100).toFixed(1)}% of them are alive a day later.` : "."}`}</p>
+        <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text="Graduation share of pump.fun launches read at 24 h or older." /><span className="mono">{`n=${p.pGraduate.eligible.toLocaleString("en-US")} pump.fun · read at 24 h or older · ${def}`}</span></div>
+        <p className="section-note" style={{ margin: 0 }}>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${p.pGraduate.graduated} of ${p.pGraduate.eligible}, 95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%).`}</p>
       </section>
       <Faq title="About Launchpads" items={faq} />
       <footer className="src">Data by CoinGecko API · daily random sample of new launches · see Method.</footer>

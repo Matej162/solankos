@@ -72,7 +72,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   if ("error" in r) return <Search message={r.error} />;
 
   const lp = r.launch.launchpadId ? launchpadName(r.launch.launchpadId) : null;
-  const cohortName = lp ? (r.launch.launchpadId === "pumpswap" ? "graduated pump.fun tokens (PumpSwap pools)" : `${lp} tokens`) : "tokens of this launchpad";
+  const cohortName = lp ? `${lp} tokens` : "tokens of this launchpad";
   const s = r.status;
   /* the outlook (alive tokens only): S(A + h) / S(A) on the cohort's curve, A = the grid hour at its age */
   const ol = r.outlook;
@@ -93,7 +93,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const faq = [
     { q: "How is “X% were still alive later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours${sinceGrad}) that were read long enough after creation to reach the later age, the share that was still alive then: k of n, with a 95% Wilson interval on the same counts. One launchpad, so no weights. A later age is shown only with at least ${MIN_ALIVE} tokens alive.`}</p> },
     { q: "Is this a forecast?", a: <p>No. It is a record of what happened to tokens like this one in our sample, with no adjustment for this token&apos;s own holders, developer or traits.</p> },
-    { q: "Why does a graduated pump.fun token count from graduation?", a: <p>When a pump.fun token graduates it moves to a PumpSwap pool and starts a second life there. It is compared with other PumpSwap pools, and its age is counted from the PumpSwap pool&apos;s creation, not from the pump.fun launch.</p> },
+    { q: "Why is there no cohort for a graduated pump.fun token?", a: <p>When a pump.fun token graduates it moves to a PumpSwap pool, and its age here counts from that pool&apos;s creation. Most new PumpSwap pools in our sample are not graduated pump.fun tokens, so they are no cohort of graduates. We don&apos;t have a reliable cohort for graduated tokens yet, so the report shows no comparison or outlook for them.</p> },
     { q: "Why does it say “too few tokens observed this long yet”?", a: <p>{`A share needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${r.cohort?.observedHours ? ` (${observedFor(r.cohort.observedHours)})` : ""}.`}</p> },
     { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the curves. Buyers are not visible in candles, so the buyer condition is not checked here.`}</p> },
     { q: "How fresh is the report?", a: <p>Each report costs a few CoinGecko calls and is cached for 5 minutes.</p> },
@@ -123,9 +123,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           ) : (
             <div className="kpi"><span className="kicker">Launch</span><span className="kpi-value" style={{ fontSize: 17 }}>{lp ?? r.launch.dex}</span><span className="kpi-sub">{new Date(r.launch.createdAt * 1000).toUTCString().slice(5, 22)} UTC{!lp ? " · not a sampled launchpad" : ""}</span></div>
           )}
-          <div className="kpi"><span className="kicker">{r.graduated ? "Age since graduation" : "Age"}{r.graduated && <Info text="A graduated pump.fun token is compared with PumpSwap pools, and its age counts from the PumpSwap pool's creation, not from the pump.fun launch." />}</span><span className="kpi-value">{hrs(r.launch.ageHours)}</span><span className="kpi-sub">{s.tradedMinutes.toLocaleString("en-US")} traded minutes{s.complete ? "" : " (recent part only)"}</span></div>
+          <div className="kpi"><span className="kicker">{r.graduated ? "Age since graduation" : "Age"}{r.graduated && <Info text="Its age counts from the PumpSwap pool's creation, not from the pump.fun launch. We don't have a reliable cohort for graduated tokens yet." />}</span><span className="kpi-value">{hrs(r.launch.ageHours)}</span><span className="kpi-sub">{s.tradedMinutes.toLocaleString("en-US")} traded minutes{s.complete ? "" : " (recent part only)"}</span></div>
           <div className="kpi"><span className="kicker">Status · {def}<Info text="Alive: a real trade (definition met in 24 h, still trading at its hourly pace) within the last 6 hours." /></span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive"}</span><span className="kpi-sub">{s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition"}</span></div>
-          <div className="kpi"><span className="kicker">Cohort alive at this age</span><span className="kpi-value">{r.cohort?.atAge ? pct(r.cohort.atAge.share) : "–"}</span><span className="kpi-sub">{r.cohort?.atAge?.n !== undefined ? `${r.cohort.atAge.k} of ${r.cohort.atAge.n} ${cohortName} read this long after ${r.graduated ? "graduation" : "launch"}` : r.cohort ? `${cohortName}, sample n=${r.cohort.pools.toLocaleString("en-US")}` : "launchpad not sampled"}</span></div>
+          <div className="kpi"><span className="kicker">Cohort alive at this age</span><span className="kpi-value">{r.cohort?.atAge ? pct(r.cohort.atAge.share) : "–"}</span><span className="kpi-sub">{r.cohort?.atAge?.n !== undefined ? `${r.cohort.atAge.k} of ${r.cohort.atAge.n} ${cohortName} read this long after ${r.graduated ? "graduation" : "launch"}` : r.cohort ? `${cohortName}, sample n=${r.cohort.pools.toLocaleString("en-US")}` : r.graduated ? "no reliable cohort for graduated tokens yet" : "launchpad not sampled"}</span></div>
           <div className="kpi"><span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span><span className="kpi-value">{r.multiple ? `${r.multiple.toFixed(1)}×` : "–"}</span><span className="kpi-sub">{r.multiple ? "from the minute 5–15 price" : s.complete ? "no trade in minutes 5–15" : "history too long to read here"}</span></div>
           <div className="kpi"><span className="kicker">Price · FDV</span><span className="kpi-value" style={{ fontSize: 17 }}>{usd(r.priceUsd)}</span><span className="kpi-sub">FDV {usd(r.fdvUsd)}</span></div>
         </div>
@@ -137,7 +137,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           {s.alive && ol?.kind === "ok" && <span className="mono" style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)", letterSpacing: 0, marginLeft: 12 }}>{countsText(ol.head)}</span>}
         </p>
         <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{headline.text}</p>
-        {!lp && (s.everAlive && !s.alive || !s.everAlive) && <span className="kpi-sub">We don&apos;t sample this launchpad yet, so there is no cohort to compare with.</span>}
+        {r.graduated ? <span className="kpi-sub">We don&apos;t have a reliable cohort for graduated tokens yet.</span> : !lp && (s.everAlive && !s.alive || !s.everAlive) && <span className="kpi-sub">We don&apos;t sample this launchpad yet, so there is no cohort to compare with.</span>}
         {ol?.kind === "ok" && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 18, marginTop: 6 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 1, background: "var(--line)", border: "1px solid var(--line)", borderRadius: 10, overflow: "hidden" }}>

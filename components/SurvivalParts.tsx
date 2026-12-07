@@ -81,7 +81,7 @@ export function Funnel({ rows }: { rows: FunnelRow[] }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="seg range-seg" style={{ flexWrap: "wrap", alignSelf: "flex-start" }}>
-        {LAUNCHPADS.filter((l) => rows.some((x) => x.launchpad === l.id)).map((l) => (<button key={l.id} data-on={l.id === id} onClick={() => setId(l.id)}><LaunchpadLabel id={l.id} name={l.id === "pumpswap" ? "PumpSwap (after graduation)" : l.name} size={13} /></button>))}
+        {LAUNCHPADS.filter((l) => rows.some((x) => x.launchpad === l.id)).map((l) => (<button key={l.id} data-on={l.id === id} onClick={() => setId(l.id)}><LaunchpadLabel id={l.id} name={l.name} size={13} /></button>))}
       </div>
       <p className="section-note" style={{ margin: 0 }}>
         Of {r.sampled.toLocaleString("en-US")} sampled {launchpadName(r.launchpad)} {r.afterGraduation ? "pools (graduated pump.fun tokens, counted from graduation)" : "tokens"}, {oneIn(shareOf(r.everAlive))} ever had a real market{r.alive24h ? `, ${oneIn(r.alive24h.survival)} was alive after a day` : `; too few are observed alive at a day yet (${r.aliveSoFar?.[24] ?? 0} so far)`}{r.alive7d ? ` and ${oneIn(r.alive7d.survival)} after a week` : ""}.

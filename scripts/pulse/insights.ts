@@ -118,7 +118,7 @@ export async function graduationFacts(db: Store, pools: PoolData[]) {
   });
 }
 
-/* ---------- C: pump.fun vs PumpSwap, conditional ---------- */
+/* ---------- C: pump.fun graduation share and survival (the PumpSwap sample is no longer compared, 7 December 2026) ---------- */
 export function pumpConditional(pools: PoolData[], definition: Definition) {
   /* weighted by launches per capture window when the pools carry weights (workspace.load), as every launch number */
   const lives = (launchpad: string) => pools.filter((p) => p.launchpad === launchpad).map((p) => ({ ...lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: (p as { w?: number }).w ?? 1 }));
@@ -131,10 +131,8 @@ export function pumpConditional(pools: PoolData[], definition: Definition) {
   const share = weightedShare(eligible.map((p) => ({ x: isGrad(p), w: (p as { w?: number }).w ?? 1 })));
   const pGraduate = { pct: share.pct, low: share.low, high: share.high };
   const pumpLives = lives("pump-fun");
-  const swapLives = lives("pumpswap");
   const at = [...new Set([1, ...CHECKPOINTS])];
   const pump = weightedKM(pumpLives, at);
-  const swap = weightedKM(swapLives, at);
   /* points with fewer than MIN_ALIVE tokens alive are left out (lib/core/best.ts) */
   const keep = (points: ReturnType<typeof weightedKM>, lv: typeof pumpLives) => points.filter((p) => enoughAlive(aliveAt(lv, p.hours)));
   const conditional = (points: ReturnType<typeof weightedKM>, lv: typeof pumpLives) => {
@@ -144,12 +142,10 @@ export function pumpConditional(pools: PoolData[], definition: Definition) {
   return {
     definition: definition.name,
     pumpFunPools: pumpLives.length,
-    pumpSwapPools: swapLives.length,
     pGraduate: { ...pGraduate, graduated: graduated.length, eligible: eligible.length },
     pumpFun: keep(weightedKM(pumpLives, CHECKPOINTS), pumpLives),
-    afterGraduation: keep(weightedKM(swapLives, CHECKPOINTS), swapLives),
-    perLaunchAfterGraduation: keep(swap, swapLives).filter((p) => CHECKPOINTS.includes(p.hours)).map((p) => ({ hours: p.hours, survival: (pGraduate.pct / 100) * p.survival })),
-    givenAlive1h: { pumpFun: conditional(pump, pumpLives), pumpSwap: conditional(swap, swapLives) },
+    /* PumpSwap sample left out (7 December 2026): most new PumpSwap pools are not graduated pump.fun tokens */
+    givenAlive1h: { pumpFun: conditional(pump, pumpLives) },
   };
 }
 
@@ -182,9 +178,9 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/insights.ts")) 
     console.log(`    first 24 h after: median volume ${usd(g.first24h.medianVolume)}, median traded minutes ${g.first24h.medianTradedMinutes}; no trade at all ${pc(g.first24h.noTrades)}`);
     console.log(`    ever alive after graduating: default ${pc(g.everAliveAfter.default)}, strict ${pc(g.everAliveAfter.strict)}`);
   }
-  console.log("\nC  pump.fun → PumpSwap (S = share alive; PumpSwap clock starts at graduation)");
+  console.log("\nC  pump.fun: graduation share and survival (S = share alive)");
   for (const c of result.pump) {
-    console.log(`  ${c.definition}: P(graduate | pump.fun launch) = ${pc(c.pGraduate)} (${c.pGraduate.graduated} of ${c.pGraduate.eligible}); pools pump.fun ${c.pumpFunPools}, PumpSwap ${c.pumpSwapPools}`);
+    console.log(`  ${c.definition}: P(graduate | pump.fun launch) = ${pc(c.pGraduate)} (${c.pGraduate.graduated} of ${c.pGraduate.eligible}); pools pump.fun ${c.pumpFunPools}`);
     console.log(`    ${"".padEnd(34)}${CHECKPOINTS.map((h) => (h < 24 ? `${h} h` : `${h / 24} d`).padStart(14)).join("")}`);
     const row = (label: string, points: Array<{ hours: number; survival: number; atRisk?: number }>) =>
       console.log(`    ${label.padEnd(34)}${CHECKPOINTS.map((h) => {
@@ -192,9 +188,6 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/insights.ts")) 
         return (p ? `${(p.survival * 100).toFixed(1)}%${p.atRisk !== undefined ? ` /${p.atRisk}` : ""}` : "-").padStart(14);
       }).join("")}`);
     row("pump.fun, from launch", c.pumpFun);
-    row("PumpSwap, after graduation", c.afterGraduation);
-    row("per pump.fun launch, after grad.", c.perLaunchAfterGraduation);
     row("pump.fun | alive at 1 h", c.givenAlive1h.pumpFun);
-    row("PumpSwap | alive at 1 h", c.givenAlive1h.pumpSwap);
   }
 }

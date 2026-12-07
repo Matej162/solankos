@@ -61,7 +61,7 @@ export default async function SurvivalPage() {
     return <span className={`dz-kpi-delta ${dv >= 0 ? "up" : "down"}`}>{dv >= 0 ? "▲" : "▼"} {Math.abs(dv).toFixed(1)} {unit} w/w</span>;
   };
   /* launchpads whose line ends by 3 h although they have tokens that ever had a real market, nearly all graduated */
-  const early = (d.curves as unknown as EarlyCurve[]).filter((c) => c.launchpad !== "pumpswap" && (c.everK ?? 0) >= MIN_ALIVE && (c.points.at(-1)?.hours ?? 0) <= 3 && (c.everGraduated ?? 0) / (c.everK ?? 1) >= 0.8);
+  const early = (d.curves as unknown as EarlyCurve[]).filter((c) => (c.everK ?? 0) >= MIN_ALIVE && (c.points.at(-1)?.hours ?? 0) <= 3 && (c.everGraduated ?? 0) / (c.everK ?? 1) >= 0.8);
   const rows = k.conditional24h.filter((c) => c.p24GivenX !== null);
   const fa = x.funnelAll;
   const floor = k.floorMinutes ?? rule.minTrades;
@@ -70,10 +70,10 @@ export default async function SurvivalPage() {
     { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has a real market: under the ${def} definition, at least $${rule.minVolumeUsd.toLocaleString("en-US")} of volume and ${rule.minTrades} traded minutes in the past 24 hours, still trading at its hourly pace. Its lifetime runs from launch to its last real trade. Switch the definition in the sidebar.`}</p> },
     { q: "Why do some lines stop early?", a: <p>{`A point is drawn only where at least ${MIN_ALIVE} sampled tokens of that launchpad are still alive and observed at that age; fewer would make the share one token's luck. The daily capture started on 1 Dec 2026, so the lines grow every day (${seen ?? "only days of data"}). All launches: ${curveEnd(d.all) || "the full week is shown"}. The ring marks where a line ends.`}</p> },
     ...early.map((c) => ({ q: `Why do ${launchpadName(c.launchpad)} tokens die so fast?`, a: <p>{`Of ${launchpadName(c.launchpad)} tokens in our sample, ${c.everK} ever had a real market, and ${c.everGraduated} of them had graduated. Trading peaks around graduation and stops soon after: ${c.aliveByHour?.[1] ?? 0} were still alive at 1 h and ${c.aliveByHour?.[3] ?? 0} at 3 h, so its line ends near 1 h.`}</p> })),
-    { q: "Why is PumpSwap not a launchpad here?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates, so its clock starts at graduation, not at launch. Its line is drawn for comparison, but it is never part of “all launches”, the funnel or the kill zone.</p> },
+    { q: "Why is PumpSwap not shown as its own row?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So the sample of new PumpSwap pools is not a cohort of graduates, and it has no line here. Graduation is measured directly from the tokens we follow, on the Launchpads page.</p> },
     { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n). The 95% interval is the range the true share most likely sits in, given only n tokens; a small n gives a wide range. Shares that mix launchpads are weighted by how many tokens each launchpad launches, so pump.fun counts as much as it launches.</p> },
     { q: "Why can no death in the first minutes be seen?", a: <p>{`Trades are counted as traded minutes, so a token needs ${floor} traded minutes before it can count as alive. A death before about ${floor} minutes therefore looks like “never alive”; those kill-zone bars are hatched.`}</p> },
-    { q: "Where does the data come from?", a: <p>Every day we take a random sample of the new tokens CoinGecko indexed on each launchpad in the previous 24 hours, starting on 1 Dec 2026, and read each pool&apos;s minute candles (CoinGecko on-chain minute OHLCV). Shares that mix launchpads are weighted by launches, so a launchpad counts as much as it launches. PumpSwap pools are graduated pump.fun tokens and are left out of every number about new launches. An earlier one-off rebuild of 23–30 Nov read tokens days after launch, so it is kept but used in no number.</p> },
+    { q: "Where does the data come from?", a: <p>Every day we take a random sample of the new tokens CoinGecko indexed on each launchpad in the previous 24 hours, starting on 1 Dec 2026, and read each pool&apos;s minute candles (CoinGecko on-chain minute OHLCV). Shares that mix launchpads are weighted by launches, so a launchpad counts as much as it launches. New PumpSwap pools are left out: most are not graduated pump.fun tokens. An earlier one-off rebuild of 23–30 Nov read tokens days after launch, so it is kept but used in no number.</p> },
   ];
 
   return (
@@ -103,7 +103,7 @@ export default async function SurvivalPage() {
 
         <div className="dz-block">
           <SurvivalCurves curves={d.curves as unknown as DCurve[]} lead={sentence}
-            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. PumpSwap's clock starts at graduation.`} /><span className="mono">log time · n={d.pools.toLocaleString("en-US")}</span></>}
+            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends.`} /><span className="mono">log time · n={d.pools.toLocaleString("en-US")}</span></>}
             right={<EmbedButton path="/embed/survival" title="Survival curves by launchpad" />} />
         </div>
 
