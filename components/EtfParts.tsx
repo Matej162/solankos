@@ -170,12 +170,15 @@ export function EtfFundTable({ rows, flowDate, head }: { rows: FundRow[]; funds:
 }
 
 const LAUNCH_RANGES = [7, 14, 21, 30] as const;
+/** A UTC day of the launches chart: launches per 24 h of the windows dated on it, or null when no window covers it. */
+export type LaunchDay = { date: string; launches: number | null; kind: string; windows: Array<{ from: string; to: string }> };
+const utcTime = (iso: string) => `${day(iso)} ${iso.slice(11, 16)}`;
 /**
  * Launches indexed per UTC day (estimate from the sampled windows): bars with a date axis and a count axis, a crosshair
  * and a tooltip that follow the pointer, and ranges of 7 to 30 days. A range longer than the stored days is locked
  * ("not enough days yet"). Faded bars: rebuilt later, undercounts older days.
  */
-export function LaunchBars({ days, head }: { days: Array<{ date: string; launches: number; kind: string }>; head: React.ReactNode }) {
+export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.ReactNode }) {
   const lastT = days.length ? Date.parse(days.at(-1)!.date) : 0;
   const covered = days.length ? Math.round((lastT - Date.parse(days[0].date)) / 86_400_000) + 1 : 0;
   const open = LAUNCH_RANGES.filter((n) => n <= covered);
@@ -191,8 +194,9 @@ export function LaunchBars({ days, head }: { days: Array<{ date: string; launche
   }, []);
 
   const H = 240, L = 56, R = 16, T = 12, B = 26, plotW = w - L - R, plotH = H - T - B;
-  const step = niceStep(Math.max(1, ...shown.map((d) => d.launches)));
-  const top = Math.max(step, Math.ceil(Math.max(0, ...shown.map((d) => d.launches)) / step) * step);
+  const vals = shown.flatMap((d) => (d.launches === null ? [] : [d.launches]));
+  const step = niceStep(Math.max(1, ...vals));
+  const top = Math.max(step, Math.ceil(Math.max(0, ...vals) / step) * step);
   const nSteps = Math.round(top / step);
   const y = (v: number) => T + ((top - v) / top) * plotH;
   const slot = plotW / Math.max(1, shown.length), bw = Math.max(3, Math.min(34, slot * 0.62));
@@ -205,7 +209,7 @@ export function LaunchBars({ days, head }: { days: Array<{ date: string; launche
     const i = Math.floor((mx - L) / slot);
     setHover(i >= 0 && i < shown.length && my >= T && my <= T + plotH ? { i, mx, my } : null);
   };
-  const h = hover ? shown[hover.i] : null;
+  const h = hover && shown[hover.i].launches !== null ? shown[hover.i] : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="section-head etf-head">{head}
@@ -221,7 +225,7 @@ export function LaunchBars({ days, head }: { days: Array<{ date: string; launche
               <text x={L - 8} y={y(v) + 4} textAnchor="end" className="etf-ax">{count(v)}</text>
             </g>
           ))}
-          {shown.map((d, i) => <rect key={d.date} x={x(i) - bw / 2} y={y(d.launches)} width={bw} height={Math.max(2, y(0) - y(d.launches))} rx={3} fill="var(--acc)" opacity={(d.kind === "backfill" ? 0.45 : 0.9) * (hover && hover.i !== i ? 0.6 : 1)} />)}
+          {shown.map((d, i) => d.launches === null ? null : <rect key={d.date} x={x(i) - bw / 2} y={y(d.launches)} width={bw} height={Math.max(2, y(0) - y(d.launches))} rx={3} fill="var(--acc)" opacity={(d.kind === "backfill" ? 0.45 : 0.9) * (hover && hover.i !== i ? 0.6 : 1)} />)}
           {hover && <>
             <line x1={x(hover.i)} x2={x(hover.i)} y1={T} y2={T + plotH} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
             <line x1={L} x2={L + plotW} y1={hover.my} y2={hover.my} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
@@ -231,7 +235,8 @@ export function LaunchBars({ days, head }: { days: Array<{ date: string; launche
         {hover && h && (
           <div className="etf-tip" style={{ left: hover.mx > w - 240 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, H - 80)), transform: hover.mx > w - 240 ? "translateX(-100%)" : undefined }}>
             <b>{day(h.date)}</b>
-            <span className="etf-tip-row"><span><i style={{ background: "var(--acc)" }} />Launches indexed</span><b>{`~${h.launches.toLocaleString("en-US")}`}</b></span>
+            <span className="etf-tip-row"><span><i style={{ background: "var(--acc)" }} />Launches per 24 h</span><b>{`~${h.launches!.toLocaleString("en-US")}`}</b></span>
+            {h.windows.map((v) => <span key={v.from} style={{ color: "var(--text2)" }}>{`window ${utcTime(v.from)} – ${utcTime(v.to)} UTC`}</span>)}
             {h.kind === "backfill" && <span style={{ color: "var(--text2)", maxWidth: 220, whiteSpace: "normal" }}>Rebuilt later: undercounts older days.</span>}
           </div>
         )}

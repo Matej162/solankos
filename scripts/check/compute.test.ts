@@ -10,6 +10,7 @@ import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
 import { isStablePair } from "../../lib/core/pools.ts";
+import { windowSpans } from "../pulse/cache.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
 let passed = 0;
@@ -182,11 +183,30 @@ test("traits: best vs worst band, × gap only with 30 tokens per band and 5 aliv
   assert.equal(traitOneBand([{ label: "Under 30%", k: 0, n: 0, pct: null }, { label: "30–60%", k: 0, n: 12, pct: 0 }, { label: "Over 60%", k: 30, n: 1834, pct: 1.6 }])?.label, "Over 60%");
 });
 
-test("Highlights pools: stablecoin pairs left out, look-alike letters too", () => {
+await test("Highlights pools: stablecoin pairs left out, look-alike letters too", () => {
   assert.equal(isStablePair("USDT / USDC 0.01%"), true);
   assert.equal(isStablePair("ՍЅᎠТ / ՍЅᎠТ"), true);
   assert.equal(isStablePair("SOL / USDC"), false);
   assert.equal(isStablePair("TRUMP / USDC"), false);
+});
+
+await test("launches chart: window bounds of daily, catch-up and backfill windows", async () => {
+  const runs = [
+    { job: "capture-backfill", started_at: "2026-12-01T17:56:09Z", finished_at: "2026-12-01T18:19:35Z", note: null },
+    { job: "capture-catchup", started_at: "2026-12-06T01:05:00Z", finished_at: "2026-12-06T01:20:00Z", note: "window 24-48h" },
+  ];
+  const db = { all: async () => runs } as unknown as Parameters<typeof windowSpans>[0];
+  const pool = (capture_kind: string, cohort_day: string, captured_at: string) => ({ capture_kind, cohort_day, captured_at, launchpad: "pump-fun" }) as unknown as Parameters<typeof windowSpans>[1][number];
+  const pools = [pool("daily", "2026-12-04", "2026-12-05T01:00:30Z"), pool("catchup", "2026-12-04", "2026-12-06T01:06:00Z"), pool("backfill", "2026-11-29", "2026-12-01T18:00:00Z")];
+  const windows = [
+    { key: "daily|2026-12-05", kind: "daily", day: "2026-12-05", capturedFrom: "2026-12-05T01:00:30Z", launches: 0, sampled: 0, byLaunchpad: {} },
+    { key: "catchup|2026-12-04", kind: "catchup", day: "2026-12-04", capturedFrom: null, launches: 0, sampled: 0, byLaunchpad: {} },
+    { key: "backfill|2026-11-29", kind: "backfill", day: "2026-11-29", capturedFrom: null, launches: 0, sampled: 0, byLaunchpad: {} },
+  ];
+  const spans = await windowSpans(db, pools, windows);
+  assert.deepEqual(spans.get("daily|2026-12-05"), { from: "2026-12-04T01:00:30.000Z", to: "2026-12-05T01:00:30Z" });
+  assert.deepEqual(spans.get("catchup|2026-12-04"), { from: "2026-12-04T01:05:00.000Z", to: "2026-12-05T01:05:00.000Z" });
+  assert.deepEqual(spans.get("backfill|2026-11-29"), { from: "2026-11-28T17:56:09.000Z", to: "2026-11-29T17:56:09.000Z" });
 });
 
 console.log(`compute tests: ${passed} passed`);

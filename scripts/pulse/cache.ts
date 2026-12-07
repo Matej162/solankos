@@ -9,7 +9,7 @@ import { chasing, chasingInputs, doublesAtGraduation } from "./chasing.ts";
 import { graduationSecond, migratedPools } from "./graduation-second.ts";
 import { fmtLiquidity, liquidityByLaunchpad, type GraduateLiquidity } from "../../lib/core/liquidity.ts";
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
-import { isLaunch, launchWindows, weightedShare } from "./weights.ts";
+import { isLaunch, launchWindows, weightedShare, windowKey } from "./weights.ts";
 
 /**
  * The app's data: everything the pages show that comes from our own database, computed once a day after the curves
@@ -184,6 +184,35 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
   };
 }
 
+/**
+ * From–to of each capture window (7 December 2026, Highlights "Daily memecoin launches"): a bar is dated by the middle of
+ * its window and normalised to 24 h, so a daily run GitHub delivered late (4 December's at 01:00 UTC on the 5th) sits on
+ * the day it mostly covers. Daily: the 24 h before the window's first capture. Catch-up: the run's "window A-Bh" note,
+ * hours before the run started. Backfill: the run's 24 h block whose middle falls on the window's day. Null when the run
+ * is not found (the page then uses the window's day and 24 h).
+ */
+export async function windowSpans(db: Store, pools: Pool[], windows: ReturnType<typeof launchWindows>) {
+  const H = 3_600_000;
+  const runs = await db.all<{ job: string; started_at: string; finished_at: string | null; note: string | null }>("SELECT job, started_at, finished_at, note FROM runs WHERE job IN ('capture-catchup', 'capture-backfill') ORDER BY started_at");
+  const firstAt = new Map<string, string>();
+  for (const p of pools) { const k = windowKey(p); const c = firstAt.get(k); if (!c || p.captured_at < c) firstAt.set(k, p.captured_at); }
+  const spans = new Map<string, { from: string; to: string } | null>();
+  for (const w of windows) {
+    if (w.kind === "daily") {
+      spans.set(w.key, w.capturedFrom ? { from: new Date(Date.parse(w.capturedFrom) - 24 * H).toISOString(), to: w.capturedFrom } : null);
+      continue;
+    }
+    const at = firstAt.get(w.key);
+    const run = at ? [...runs].reverse().find((r) => r.job === `capture-${w.kind}` && r.started_at <= at) : undefined;
+    const m = /window (\d+)-(\d+)h/.exec(run?.note ?? "");
+    const blocks: Array<[number, number]> = w.kind === "backfill" ? [1, 2, 3, 4, 5, 6, 7].map((d) => [24 * d, 24 * (d + 1)]) : m ? [[Number(m[1]), Number(m[2])]] : [];
+    const S = run ? Date.parse(run.started_at) : NaN;
+    const b = blocks.find(([lo, hi]) => new Date(S - ((lo + hi) / 2) * H).toISOString().slice(0, 10) === w.day) ?? (w.kind === "catchup" ? blocks[0] : undefined);
+    spans.set(w.key, run && b ? { from: new Date(S - b[1] * H).toISOString(), to: new Date(S - b[0] * H).toISOString() } : null);
+  }
+  return spans;
+}
+
 /** League table by launchpad and the liquidity of each graduate's new pool (latest snapshot, else read at lookup). */
 /** Every graduate's new-pool liquidity (latest snapshot, else the read at lookup; null when never read). One source for
  * Launchpads (Graduation theater) and Odds (lib/core/liquidity.ts). */
@@ -348,7 +377,10 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     }
   }
   /* Launches indexed per capture window (launchpads only, no PumpSwap): Overview, League table and SOL ETF read these */
-  await write(db, "launches", { computedAt, windows: launchWindows(pools).map((w) => ({ window: w.key, kind: w.kind, day: w.day, capturedFrom: w.capturedFrom, launches: w.launches, sampled: w.sampled, byLaunchpad: w.byLaunchpad })) });
+  {
+    const windows = launchWindows(pools), spans = await windowSpans(db, pools, windows);
+    await write(db, "launches", { computedAt, windows: windows.map((w) => ({ window: w.key, kind: w.kind, day: w.day, capturedFrom: w.capturedFrom, ...(spans.get(w.key) ?? {}), launches: w.launches, sampled: w.sampled, byLaunchpad: w.byLaunchpad })) });
+  }
   await write(db, "themes", { computedAt, ...themes(pools, DEFINITIONS.default) });
   await write(db, "etf", { computedAt, ...(await etfPanel(db)) });
   const keys = await db.all<{ key: string; computed_at: string }>("SELECT key, computed_at FROM workspace_cache ORDER BY key");
