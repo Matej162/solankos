@@ -69,6 +69,9 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   return out;
 }
 
+/** First capture that stored socials from Token Info (the card says "collecting since"). */
+const SOCIALS_SINCE = "7 Dec";
+
 /**
  * Launch traits against survival, from Token Info read near birth (daily capture only: a backfill read days later
  * would see survivors' later state). Outcome: ever alive by the definition, and (6 December 2026) alive at 24 h (every
@@ -96,9 +99,12 @@ function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
     eligible: base.length,
     overall: band("all", () => true),
     traits: [
-      { id: "top10", label: "Top-10 holder share", bands: [band("Under 30%", (p) => inRange(num(p.top10_pct), -1, 30)), band("30–60%", (p) => inRange(num(p.top10_pct), 30, 60.0001)), band("Over 60%", (p) => inRange(num(p.top10_pct), 60.0001, 1e9))] },
       { id: "dev", label: "Developer wallet share", bands: [band("0%", (p) => p.has_developer === 1 && num(p.dev_holding_pct) === 0), band("0–5%", (p) => inRange(num(p.dev_holding_pct), 1e-9, 5.0001)), band("Over 5%", (p) => inRange(num(p.dev_holding_pct), 5.0001, 1e9))] },
       { id: "gt", label: "GT Score at launch", bands: [band("Under 40", (p) => inRange(num(p.gt_score), -1, 40)), band("40–70", (p) => inRange(num(p.gt_score), 40, 70)), band("70 or higher", (p) => inRange(num(p.gt_score), 70, 1e9))] },
+      /* Socials at launch (Matej, 7 December 2026): stored from the capture of 7 December on, never filled in for earlier
+       * tokens (Token Info read today is not the state at launch). Top-10 holder share left the card the same day: on a
+       * bonding curve almost every token sits above 90%, so it cannot separate survivors (Q&A on /odds). */
+      { id: "socials", label: "Socials at launch", since: SOCIALS_SINCE, bands: [band("Has X or website", (p) => p.socials === "xweb"), band("No socials", (p) => p.socials === "none")] },
     ],
   };
 }

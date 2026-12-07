@@ -11,7 +11,7 @@ import { Info, Tooltip } from "@/components/Tooltip";
 export type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
 export type LotteryRow = { launchpads: string[]; weighted?: boolean; nEff?: number; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
 export type Band = TraitBand & { low: number; high: number; low24?: number; high24?: number };
-export type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[] }> };
+export type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[]; since?: string }> };
 
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
 /* a share in percent: two decimals under 1 %, one under 10 %, whole from 10 % */
@@ -79,7 +79,7 @@ export function Ladder({ rows, swap, head, lead }: { rows: LotteryRow[]; swap?: 
 }
 
 const PHRASE: Record<string, Record<string, string>> = {
-  top10: { "Under 30%": "its top 10 holders below 30%", "30–60%": "its top 10 holders at 30–60%", "Over 60%": "its top 10 holders above 60%" },
+  socials: { "Has X or website": "an X account or a website", "No socials": "no website, X, Telegram or Discord" },
   dev: { "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%" },
   gt: { "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" },
 };
@@ -124,8 +124,8 @@ function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who:
           <div className="od-trait" key={tr.id}>
             <div className="od-trait-head">
               <b>{tr.label}</b>
-              {tr.id === "top10" && <Info text="The top 10 includes the launch curve or pool itself, which holds most of the supply while a token is on its curve. “Over 60%” therefore mostly means “still on the curve”." />}
-              {!only && <span className="mono od-gap" data-on={c.gap !== null || undefined}>{c.gap !== null ? `${gapText(c.gap)} gap` : noneInWorst ? "none alive in the lower band" : "no clear difference yet"}</span>}
+              {tr.id === "socials" && <Info text={`Links listed in CoinGecko Token Info when the token was captured: a website or an X account, against none of website, X, Telegram and Discord (tokens with only Telegram or Discord are in neither band). Stored from the capture of ${tr.since ?? "7 Dec"} on; earlier tokens are not filled in, because Token Info read now is not the state at launch.`} />}
+              {!only && <span className="mono od-gap" data-on={c.gap !== null || undefined}>{c.gap !== null ? `${gapText(c.gap)} gap` : noneInWorst ? "none alive in the lower band" : `no clear difference yet${tr.since && c.gap === null ? ` · collecting since ${tr.since}` : ""}`}</span>}
             </div>
             {only ? (
               <p className="od-one">{`At launch almost every ${who} token has ${PHRASE[tr.id]?.[only.label] ?? `${tr.label.toLowerCase()} ${only.label}`}, so this trait cannot separate survivors (n=${big(only.n)}).`}</p>

@@ -29,7 +29,19 @@ export type Pool = Awaited<ReturnType<typeof poolsWithMinutes>>[number] & {
   /** launches this pool stands for in its capture window (weights.ts) */
   w: number;
   info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null;
+  /** socials at launch from Token Info (from 7 December 2026); null when read before that (or the read failed) */
+  socials: Socials | null;
 };
+
+/** "xweb": an X handle or a website; "none": no website, X, Telegram or Discord; "other": only Telegram or Discord. */
+export type Socials = "xweb" | "none" | "other";
+export function socialsOf(row: { websites?: string | null; twitter_handle?: string | null; telegram_handle?: string | null; discord_url?: string | null }): Socials | null {
+  if (row.websites == null) return null;
+  let sites: unknown[] = [];
+  try { const v = JSON.parse(row.websites); if (Array.isArray(v)) sites = v; } catch { /* unreadable: treat as no website */ }
+  if (sites.length || row.twitter_handle) return "xweb";
+  return row.telegram_handle || row.discord_url ? "other" : "none";
+}
 
 export const LAUNCHPADS = ["pump-fun", "pumpswap", "meteora-dbc", "bags-fm", "raydium-launchlab", "letsbonk-fun", "moonit"];
 /** Launchpads whose pools are new launches: every launch number uses these (PumpSwap = graduated pump.fun tokens). */
@@ -46,11 +58,11 @@ export const isHeadline = (kind: string) => HEADLINE_KINDS.includes(kind);
 
 export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
-  const stored = await db.all<{ address: string; launchpad: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; sample_page: number | null; captured_at: string; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
-    `SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer FROM pools WHERE capture_kind IN (${HEADLINE_KINDS.map((k) => `'${k}'`).join(", ")})`
+  const stored = await db.all<{ address: string; launchpad: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; sample_page: number | null; captured_at: string; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null; websites: string | null; twitter_handle: string | null; telegram_handle: string | null; discord_url: string | null }>(
+    `SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, info_status, gt_score, top10_pct, dev_holding_pct, has_developer, websites, twitter_handle, telegram_handle, discord_url FROM pools WHERE capture_kind IN (${HEADLINE_KINDS.map((k) => `'${k}'`).join(", ")})`
   );
   const extra = new Map(stored.map((row) => [row.address, row]));
-  const rows = base.filter((pool) => extra.has(pool.address)).map((pool) => ({ ...pool, ...extra.get(pool.address)! }));
+  const rows = base.filter((pool) => extra.has(pool.address)).map((pool) => { const row = extra.get(pool.address)!; return { ...pool, ...row, socials: socialsOf(row) }; });
   /* sampled pages are counted from every stored pool; only measured pools (with candles) get a weight */
   const isMeasured = new Set(base.map((p) => p.address));
   const weights = launchWeights(stored, (address) => isMeasured.has(address));

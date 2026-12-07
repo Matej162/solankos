@@ -74,13 +74,15 @@ async function lastPage(dex: string, hourMin: number, hourMax: number, cache: Ma
 
 const POOL_COLUMNS = ["address", "token_address", "launchpad", "name", "created_at", "cohort_day", "captured_at", "capture_kind", "age_hours_at_capture", "sample_page", "sample_pages_total", "initial_reserve_usd", "initial_fdv_usd"];
 const UPDATE_INFO = `UPDATE pools SET info_status = ?, gt_score = ?, gt_details = ?, mint_authority = ?, freeze_authority = ?, top10_pct = ?, holders_count = ?, dev_holding_pct = ?, has_developer = ?,
-  curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ?, token_name = ?, token_symbol = ?, token_description = ?, token_image = ? WHERE address = ?`;
+  curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ?, token_name = ?, token_symbol = ?, token_description = ?, token_image = ?,
+  websites = ?, twitter_handle = ?, telegram_handle = ?, discord_url = ? WHERE address = ?`;
 const ACTIVITY_CONFLICT = "ON CONFLICT (address, day_index) DO UPDATE SET volume_usd = excluded.volume_usd, active_hours = excluded.active_hours, fetched_at = excluded.fetched_at";
 type Pending = { address: string; token_address: string; created_at: string; capture_kind: string };
 const needsInfo = (dex: string, day: string) =>
   db.all<Pending>("SELECT address, token_address, created_at, capture_kind FROM pools WHERE info_status IS NULL AND launchpad = ? AND cohort_day = ?", [dex, day]);
 
 const num = (value: unknown) => (value == null || value === "" ? null : Number(value));
+const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 300) : null);
 
 async function readInfo(pool: { address: string; token_address: string }) {
   const result = await cg(`/onchain/networks/solana/tokens/${pool.token_address}/info`);
@@ -93,7 +95,11 @@ async function readInfo(pool: { address: string; token_address: string }) {
     Array.isArray(a.categories) ? a.categories.join("|") : null,
     a.name ?? null, a.symbol ?? null, typeof a.description === "string" ? a.description.slice(0, 2_000) : null,
     /* logo from the same response (no extra call); CoinGecko's "missing.png" placeholder is stored as none */
-    typeof a.image_url === "string" && a.image_url && !a.image_url.includes("missing") ? a.image_url : null, pool.address,
+    typeof a.image_url === "string" && a.image_url && !a.image_url.includes("missing") ? a.image_url : null,
+    /* socials at launch from the same response (7 December 2026); only for a successful read, so NULL stays "not read" */
+    result.status === 200 ? JSON.stringify(Array.isArray(a.websites) ? a.websites.filter((w: unknown) => typeof w === "string" && w).slice(0, 10) : []) : null,
+    text(a.twitter_handle), text(a.telegram_handle), text(a.discord_url),
+    pool.address,
   ]);
 }
 

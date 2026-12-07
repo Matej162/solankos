@@ -26,9 +26,9 @@ const RULES = { default: { v: 500, t: 10 }, strict: { v: 5_000, t: 25 } } as con
 type Def = keyof typeof RULES;
 
 const db = await openDb();
-const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; curve_completed: number | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null }>(
+const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; curve_completed: number | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null; websites: string | null; twitter_handle: string | null; telegram_handle: string | null; discord_url: string | null }>(
   `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_kind, p.cohort_day, p.sample_pages_total, p.sample_page, p.migrated_pool, p.curve_completed,
-          p.info_status, p.gt_score, p.top10_pct, p.dev_holding_pct, p.has_developer,
+          p.info_status, p.gt_score, p.top10_pct, p.dev_holding_pct, p.has_developer, p.websites, p.twitter_handle, p.telegram_handle, p.discord_url,
           f.observed_at, f.pools AS fetched_pools
      FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address`
 );
@@ -342,20 +342,25 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   add("lottery: default page equals strict page (10× 1 in N)", cache.get("odds:default")?.lottery?.[0]?.reached?.[1]?.oneIn ?? null, page?.reached?.[1]?.oneIn ?? null, "1in");
 }
 
+/* the traits on the card (7 December 2026: top-10 holder share replaced by socials, explained in the Q&A) */
+const TRAIT_IDS = ["dev", "gt", "socials"];
+expect.push({ path: "/odds", what: "traits: top-10 left the card, Q&A explains why", must: ["t top-10 holder share shown?", "bonding curve", "Socials at launch"], mustNot: ["Top-10 holder share</b>"] });
+const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
 /* ---------- launch traits, written again ----------
  * daily capture only, Token Info read (status 200), at least 24 h old when read; outcome: ever alive by the definition.
  * pump.fun unweighted; all launches (no PumpSwap) weighted by launches. */
 {
   const bands: Array<[string, string, (p: (typeof pools)[number]) => boolean]> = [
-    ["top10", "Under 30%", (p) => p.top10_pct !== null && Number(p.top10_pct) < 30],
-    ["top10", "30–60%", (p) => p.top10_pct !== null && Number(p.top10_pct) >= 30 && Number(p.top10_pct) <= 60],
-    ["top10", "Over 60%", (p) => p.top10_pct !== null && Number(p.top10_pct) > 60],
     ["dev", "0%", (p) => Number(p.has_developer) === 1 && p.dev_holding_pct !== null && Number(p.dev_holding_pct) === 0],
     ["dev", "0–5%", (p) => p.dev_holding_pct !== null && Number(p.dev_holding_pct) > 0 && Number(p.dev_holding_pct) <= 5],
     ["dev", "Over 5%", (p) => p.dev_holding_pct !== null && Number(p.dev_holding_pct) > 5],
     ["gt", "Under 40", (p) => p.gt_score !== null && Number(p.gt_score) < 40],
     ["gt", "40–70", (p) => p.gt_score !== null && Number(p.gt_score) >= 40 && Number(p.gt_score) < 70],
     ["gt", "70 or higher", (p) => p.gt_score !== null && Number(p.gt_score) >= 70],
+    /* socials at launch (stored from 7 December 2026; NULL websites = read before that): a website or an X handle, or
+     * none of website, X, Telegram, Discord; Telegram/Discord only is in neither band */
+    ["socials", "Has X or website", (p) => p.websites !== null && (sitesOf(p.websites) > 0 || !!p.twitter_handle)],
+    ["socials", "No socials", (p) => p.websites !== null && sitesOf(p.websites) === 0 && !p.twitter_handle && !p.telegram_handle && !p.discord_url],
   ];
   for (const def of ["strict", "default"] as Def[]) {
     const odds = cache.get(`odds:${def}`);
@@ -374,8 +379,8 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
       /* wording on /odds (strict): a trait where one band holds >= 90 % of the tokens with it read and the others fewer
        * than 30 together is one sentence; GT Score: the two bands with tokens, as counts; never a "× gap" ratio */
       if (def === "strict") {
-        const phrase: Record<string, string> = { "Under 30%": "its top 10 holders below 30%", "30–60%": "its top 10 holders at 30–60%", "Over 60%": "its top 10 holders above 60%", "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%", "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" };
-        for (const trait of ["top10", "dev", "gt"]) {
+        const phrase: Record<string, string> = { "Has X or website": "an X account or a website", "No socials": "no website, X, Telegram or Discord", "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%", "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" };
+        for (const trait of TRAIT_IDS) {
           const counts = bands.filter(([t]) => t === trait).map(([, b, test]) => ({ b, g: base.filter(test) }));
           const known = counts.reduce((s, c) => s + c.g.length, 0);
           const top = counts.reduce((a, c) => (c.g.length > a.g.length ? c : a));
@@ -399,18 +404,18 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
         };
         const outName = { ever: "ever alive", alive24: "alive at 24 h" } as const;
         let strongest: { trait: string; c: NonNullable<ReturnType<typeof compare>> } | null = null;
-        for (const trait of ["top10", "dev", "gt"]) {
+        for (const trait of TRAIT_IDS) {
           const c = compare(trait, "ever");
           if (!c) continue;
           if (c.gap !== null) { expect.push({ path: "/odds", what: `traits ${label} ${trait}: × gap`, must: [`${gapOf(c.gap)} gap`], mustNot: [] }); if (!strongest || c.gap > strongest.c.gap!) strongest = { trait, c }; }
-          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: no gap`, must: [c.worst && c.worst.pct === 0 && c.best!.k >= 5 ? "none alive in the lower band" : "no clear difference yet"], mustNot: [] });
+          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: no gap`, must: [c.worst && c.worst.pct === 0 && c.best!.k >= 5 ? "none alive in the lower band" : trait === "socials" ? "no clear difference yet · collecting since 7 Dec" : "no clear difference yet"], mustNot: [] });
           for (const x of c.shown) if (x.n < 30) expect.push({ path: "/odds", what: "a band under 30 shown", must: [], mustNot: [`n=${x.n}<`] });
         }
         if (label === "pump.fun") {
           const who = "pump.fun";
           if (strongest) { const { best, worst, gap } = strongest.c; expect.push({ path: "/odds", what: "traits pump.fun: strongest gap insight", must: [`${who} tokens with ${phrase[best!.b]} were ever alive ${gapOf(gap!)} as often as those with ${phrase[worst!.b]}: ${best!.k} of ${big(best!.n)} (${pcOf(best!.pct)}) against ${worst!.k} of ${big(worst!.n)} (${pcOf(worst!.pct)}).`, "A correlation, not a cause"], mustNot: [] }); }
           else expect.push({ path: "/odds", what: "traits pump.fun: no valid gap", must: [`No trait shows a clear difference yet: a band needs 30 tokens and the better one 5 ${outName.ever}.`], mustNot: [] });
-          const ok24 = ["top10", "dev", "gt"].some((t) => { const c = compare(t, "alive24"); return !!c && c.shown.length >= 2 && c.best!.k >= 5; });
+          const ok24 = TRAIT_IDS.some((t) => { const c = compare(t, "alive24"); return !!c && c.shown.length >= 2 && c.best!.k >= 5; });
           expect.push({ path: "/odds", what: `traits: "Alive 24 h" ${ok24 ? "enabled" : "disabled"}`, must: [`data-alive24="${ok24 ? "on" : "off"}"`], mustNot: [] });
         }
       }
