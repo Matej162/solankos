@@ -23,7 +23,10 @@ export type PanelDay = {
   total: { flow: Cell; assets: Cell };
   funds: Record<string, { flow: Cell; assets: Cell }>;
 };
-export type Panel = { tickers: string[]; days: PanelDay[] };
+/** Per fund, as SoSoValue gave it for its latest stored day (7 December 2026; stored by etf.ts, no extra call): shown in
+ * the fund table only, never summed. value_traded in USD, volume in shares, prem_dsc a fraction (0.003 = +0.3%). */
+export type FundInfo = { name: string; exchange: string; date: string | null; valueTraded: number | null; volume: number | null; premDsc: number | null };
+export type Panel = { tickers: string[]; days: PanelDay[]; funds: Record<string, FundInfo> };
 
 type FundRow = { ticker: string; date: string; net_inflow: number | null; net_assets: number | null };
 type SummaryRow = { date: string; total_net_inflow: number | null; total_net_assets: number | null };
@@ -76,7 +79,14 @@ export async function etfPanel(db: Store): Promise<Panel> {
     else if (flow.value !== null && Object.values(funds).some((fund) => fund.flow.reason === "duplicate")) flow = { value: null, reason: "duplicate" };
     days.push({ date, total: { flow, assets: cell(total?.total_net_assets, previousTotal?.total_net_assets) }, funds });
   }
-  return { tickers, days };
+  /* the latest stored row of each fund, for the table (raw values, no rule applies: they are not summed or charted) */
+  const info = await db.all<{ ticker: string; name: string; exchange: string }>("SELECT ticker, name, exchange FROM etf_funds");
+  const extra = await db.all<{ ticker: string; date: string; value_traded: number | null; volume: number | null; prem_dsc: number | null }>("SELECT ticker, date, value_traded, volume, prem_dsc FROM etf_fund_days ORDER BY date");
+  const latest = new Map<string, (typeof extra)[number]>();
+  for (const row of extra) latest.set(row.ticker, row);
+  const num = (v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  const funds: Panel["funds"] = Object.fromEntries(tickers.map((t) => { const i = info.find((x) => x.ticker === t), l = latest.get(t); return [t, { name: i?.name ?? t, exchange: i?.exchange ?? "", date: l?.date ?? null, valueTraded: num(l?.value_traded), volume: num(l?.volume), premDsc: num(l?.prem_dsc) }]; }));
+  return { tickers, days, funds };
 }
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/etf-panel.ts")) {

@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { GainersLosers } from "@/components/Movers";
+import { LaunchBars } from "@/components/EtfParts";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { TokenLogo } from "@/components/TokenLogo";
@@ -50,7 +51,14 @@ function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
 
 export default async function HighlightsPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
-  const [h, movers, trending, volume] = await Promise.all([cached<Highlights>(`highlights:${def}`), memeMovers(), trendingPools(), topVolumePools()]);
+  const [h, movers, trending, volume, launches] = await Promise.all([cached<Highlights>(`highlights:${def}`), memeMovers(), trendingPools(), topVolumePools(), cached<{ windows: Array<{ window: string; launches: number; sampled: number }> }>("launches")]);
+  /* Launches per UTC day (moved from SOL ETF, 7 December 2026; same numbers): the daily capture where present, else the
+   * backfill (which undercounts older days) */
+  const byDay = new Map<string, { launches: number; kind: string }>();
+  for (const w of launches?.windows ?? []) { const [kind, date] = w.window.split("|"); if (!byDay.has(date) || kind === "daily") byDay.set(date, { launches: w.launches, kind }); }
+  const launchDays = [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([date, v]) => ({ date, ...v }));
+  const dailyN = launchDays.filter((d) => d.kind === "daily").length;
+  const perDay = dailyN ? Math.round(launchDays.filter((d) => d.kind === "daily").reduce((t, d) => t + d.launches, 0) / dailyN) : null;
   const top10 = volume.slice(0, 10);
   const stocks = top10.filter((p) => p.stock).length;
   /* What the top 10 by volume are: their combined volume and the DEX that runs most of them (from the live list) */
@@ -116,6 +124,13 @@ export default async function HighlightsPage() {
         </div>
         <span className="src">Solana DEXes · 24 h · live</span>
       </section>
+      {launchDays.length > 0 && (
+        <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div className="section-head"><h2 className="section-title">Daily memecoin launches</h2><Info text="Launches indexed by CoinGecko per day (pages × 20), launchpads only (PumpSwap left out); a bar is the 24 h before that day's capture. Faded: rebuilt later, undercounts older days." /><span className="mono">{`n=${dailyN} daily captures`}</span></div>
+          <p className="section-note" style={{ margin: 0 }}>{`Launches never take a weekend off: about ${perDay !== null ? perDay.toLocaleString("en-US") : "–"} a day indexed.`}</p>
+          <LaunchBars days={launchDays} />
+        </section>
+      )}
       <Faq title="About Highlights" items={faq} />
     </div>
   );
