@@ -16,8 +16,9 @@ import { openStore } from "./store.ts";
  *   lastMinute  curve end against the close of the curve's traded minute before
  *   transition  first PumpSwap price (open of its first traded minute) against the curve end
  *   completed   the curve ended at its highest price of the half hour read (within 10%), as a completed curve does;
- *               in the local test (7 December 2026) 8 of 21 did not: their curve had fallen far below its high when the
- *               PumpSwap pool appeared, so that pool was not the curve's migration. Only completed graduates are counted.
+ *               the others are real migrations by timing (last curve trade in the graduation minute, GeckoTerminal
+ *               completed=1), but their minute prices end below the curve's starting price, which a pump.fun curve
+ *               cannot do (7 December 2026: 59 of 116). Only completed graduates are counted.
  * Only SELECTs on the database; the capture is not changed. Writes out/graduation-measure.json, which is kept as a static
  * table (lib/measured/graduation-measured.json) with the date of the measurement.
  *   npx tsx scripts/pulse/graduation-measure.ts [--limit N]
