@@ -6,6 +6,7 @@ import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights
 import { lifetime } from "./lifetimes.ts";
 import { DAY_LATER_HOURS, realMarketFrom, tradedMinutes } from "../../lib/core/survival-rules.ts";
 import { chasing, chasingInputs, doublesAtGraduation } from "./chasing.ts";
+import { graduationSecond, migratedPools } from "./graduation-second.ts";
 import { fmtLiquidity, liquidityByLaunchpad, type GraduateLiquidity } from "../../lib/core/liquidity.ts";
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
 import { isLaunch, launchWindows, weightedShare } from "./weights.ts";
@@ -330,7 +331,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
       windows: degenComponents(pools, definition).filter((w) => w.window.startsWith("daily|")),
     });
   }
-  await write(db, "launchpads", { computedAt, graduation: grad });
+  await write(db, "launchpads", { computedAt, graduation: grad, graduationSecond: graduationSecond(pools, chase.graduatedAt, await migratedPools(db), liquidity) });
   for (const definition of Object.values(DEFINITIONS)) {
     await write(db, `highlights:${definition.name}`, { computedAt, definition: definition.name, ...(await highlights(db, pools, definition)) });
     await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition, liquidity)), pump: pumpConditional(pools, definition) });

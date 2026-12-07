@@ -420,6 +420,49 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   }
 }
 
+/* ---------- Launchpads, written again (7 December 2026) ----------
+ * The graduation second: last close before the graduation minute against the first close after it (traded minutes),
+ * per launchpad; a median and "at least 2×" only from 30 graduates. Column heads without footnote marks. The chart opens
+ * on the launchpad (not pump.fun, not PumpSwap) whose curve from 1 h (points with 5 alive) differs most from all launches. */
+{
+  const lp = cache.get("launchpads")?.graduationSecond;
+  const mid = (v: number[]) => { const x = [...v].sort((a, b) => a - b); return x.length ? x[Math.floor(x.length / 2)] : null; };
+  const per = new Map<string, number[]>();
+  for (const p of measured.filter((x) => x.launchpad !== "pumpswap")) {
+    const raw = gradAtAll.get(p.address);
+    const t0 = Date.parse(p.created_at) / 1000;
+    if (raw === undefined || raw < t0 || !priced.get(p.address)?.length) continue;
+    const g = Math.floor(raw / 60) * 60;
+    const c = priced.get(p.address)!.filter(([, v]) => v > 0);
+    const before = c.filter(([t]) => t < g).at(-1), after = c.find(([t]) => t > g);
+    if (!before || !after || !(before[2] > 0)) continue;
+    per.set(p.launchpad, [...(per.get(p.launchpad) ?? []), after[2] / before[2]]);
+  }
+  for (const [launchpad, ratios] of per) {
+    const row = lp?.byLaunchpad?.find((x: { launchpad: string }) => x.launchpad === launchpad);
+    add(`graduation second ${launchpad}: graduates`, row?.n, ratios.length, "");
+    add(`graduation second ${launchpad}: median change (%)`, row?.medianChangePct ?? null, ratios.length ? (mid(ratios)! - 1) * 100 : null, "%");
+    add(`graduation second ${launchpad}: at least 2×`, row?.doubled, ratios.filter((r) => r >= 2).length, "");
+  }
+  const pf = per.get("pump-fun") ?? [];
+  expect.push({ path: "/launchpads", what: "graduation second: pump.fun claim", must: pf.length >= 30 ? ["On pump.fun the price often doubles in the last minute of the curve as bots complete it", `${pf.filter((r) => r >= 2).length} of ${big(pf.length)} graduates at least doubled`] : [`Too few pump.fun graduates yet (${pf.length}, a claim needs 30)`], mustNot: [] });
+  expect.push({ path: "/launchpads", what: "league heads: no footnote marks; new question", must: ["Median life", "Launches / day", "What happens in the last minute before graduation?", "The graduation second"], mustNot: ["Median lifetime*", "read ≥ 24 h†", "all sampled‡"] });
+  /* default chart */
+  const surv = cache.get("survival:strict");
+  if (surv) {
+    let best: { lp: string; gap: number } | null = null;
+    for (const c of surv.curves as Array<{ launchpad: string; points: Array<{ hours: number; survival: number; atRisk: number }> }>) {
+      if (c.launchpad === "pump-fun" || c.launchpad === "pumpswap") continue;
+      const sh = c.points.filter((p) => p.hours >= 1 && p.atRisk >= 5).map((p) => ({ p, a: surv.all.points.find((q: { hours: number }) => q.hours === p.hours) })).filter((x) => x.a);
+      if (sh.length < 2) continue;
+      const gap = sh.reduce((s, x) => s + Math.abs(x.p.survival - x.a.survival), 0) / sh.length;
+      if (!best || gap > best.gap) best = { lp: c.launchpad, gap };
+    }
+    const names: Record<string, string> = { "meteora-dbc": "Meteora DBC", "bags-fm": "Bags", "raydium-launchlab": "Raydium LaunchLab", "letsbonk-fun": "LetsBonk", moonit: "Moonit" };
+    if (best) expect.push({ path: "/launchpads", what: `league chart opens on ${best.lp}`, must: [`<b>${names[best.lp] ?? best.lp}<!-- --> vs all launches (weighted)</b>`], mustNot: [] });
+  }
+}
+
 /* ---------- chasing the pump, written again (7 December 2026) ----------
  * ratio = entry (volume-weighted close of minutes 5–15) ÷ open of the first traded minute with a price, if that minute is
  * in minute 0–1; graduation minute from graduations.migrated_created_at; graduated before minute 15: left out; outcome =

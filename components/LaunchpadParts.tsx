@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
+import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { SurvivalChart, type Curve } from "./SurvivalChart";
+import { Info } from "./Tooltip";
 
 type Row = {
   launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null;
@@ -10,16 +12,47 @@ type Row = {
 };
 const hrs = (h: number | null) => (h === null ? "–" : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
+const big = (v: number) => Math.round(v).toLocaleString("en-US");
+
+/* column heads (Matej, 7 December 2026): plain names, the definitions in "i" */
+const HEADS: Array<[string, string]> = [
+  ["Sampled", "Tokens in our daily random sample from this launchpad (daily capture and catch-ups)."],
+  ["Launches / day", "New pools CoinGecko indexes per day for this launchpad: the mean over our daily captures."],
+  ["Ever alive", "Share of sampled tokens that ever had a real market under the chosen definition, weighted by launches per capture day."],
+  ["Alive 24 h", "Share alive at 24 h (Kaplan–Meier); after the slash, the tokens still observed and alive. “–” while fewer than 5 are, with how many so far."],
+  ["Median life", "Among tokens that ever had a real market, the age by which half were dead."],
+  ["Graduated", "Share whose graduation status was read at 24 h or older, weighted by launches; k/n after it."],
+];
+
+/**
+ * The launchpad whose curve differs most from all launches (weighted): mean absolute gap over the hours both curves
+ * show. pump.fun is left out (about nine tenths of the weight, so its line is nearly the all-launches line) and so is
+ * PumpSwap (graduates, clock from graduation). Falls back to the first row.
+ */
+function mostDifferent(rows: Row[], curves: Curve[], all: Curve) {
+  let best: { lp: string; gap: number } | null = null;
+  for (const r of rows) {
+    if (r.launchpad === "pump-fun" || r.launchpad === "pumpswap") continue;
+    const c = curves.find((x) => x.launchpad === r.launchpad);
+    if (!c) continue;
+    /* only points the chart draws: from 1 h, with 5 tokens alive behind them */
+    const shared = c.points.filter((p) => p.hours >= 1 && p.atRisk >= 5).map((p) => ({ p, a: all.points.find((q) => q.hours === p.hours) })).filter((x) => x.a);
+    if (shared.length < 2) continue;
+    const gap = shared.reduce((s, x) => s + Math.abs(x.p.survival - x.a!.survival), 0) / shared.length;
+    if (!best || gap > best.gap) best = { lp: r.launchpad, gap };
+  }
+  return best?.lp ?? rows[0]?.launchpad ?? "pump-fun";
+}
 
 /** League table; a click on a row shows that launchpad's survival curve against all launches (weighted, no PumpSwap). */
 export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Curve[]; all: Curve; indexed: number }) {
-  const [sel, setSel] = useState(rows[0]?.launchpad ?? "pump-fun");
+  const [sel, setSel] = useState(() => mostDifferent(rows, curves, all));
   const curve = curves.find((c) => c.launchpad === sel);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <div style={{ overflowX: "auto" }}>
-        <table className="table" style={{ fontSize: 13 }}>
-          <thead><tr><th>Launchpad</th><th>Sampled</th><th>Indexed / day</th><th>Ever alive</th><th>Alive 24h</th><th>Median lifetime*</th><th>Graduated · read ≥ 24 h†</th></tr></thead>
+        <table className="table lp-league" style={{ fontSize: 13 }}>
+          <thead><tr><th>Launchpad</th>{HEADS.map(([h, i]) => <th key={h}><span className="lp-th">{h}<Info text={i} /></span></th>)}</tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.launchpad} onClick={() => setSel(r.launchpad)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(r.launchpad); }} style={{ background: r.launchpad === sel ? "var(--chip)" : undefined }} aria-selected={r.launchpad === sel}>
@@ -33,12 +66,12 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
               </tr>
             ))}
           </tbody>
-          <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>Launches indexed / day</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>mean of the daily captures, PumpSwap not counted</td></tr></tfoot>
+          <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>All launches</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>launches / day, PumpSwap not counted</td></tr></tfoot>
         </table>
       </div>
       {curve && (
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
-          <b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b>
+          <span className="lp-chart-head"><b>{launchpadName(sel)}{sel === "pumpswap" ? " (after graduation)" : ""} vs all launches (weighted)</b><Info text="Opens on the launchpad whose curve differs most from all launches; pump.fun is about nine tenths of the weight, so its line is nearly the all-launches line. Click a row to switch." /></span>
           <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} />
         </div>
       )}
@@ -47,37 +80,104 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
 }
 
 type Dot = { launchpad: string; reserve: number };
-/** Liquidity of each graduate's new pool, log scale, one row per launchpad, tick = median. */
+/* the axis (Design): $0 … $100k on a log scale; under 10 cents sits at the left edge ("$0"), over $100k at the right */
+const AX_LO = 0.1, AX_HI = 1e5;
+const TICKS: Array<[number, string]> = [[0.1, "$0"], [1, "$1"], [10, "$10"], [100, "$100"], [1e3, "$1k"], [1e4, "$10k"], [1e5, "$100k"]];
+/* 2–98 % of the track, so the edge dots stay on it */
+const ax = (v: number) => Math.round((2 + ((Math.log10(Math.min(AX_HI, Math.max(AX_LO, v))) - Math.log10(AX_LO)) / (Math.log10(AX_HI) - Math.log10(AX_LO))) * 96) * 100) / 100;
+
+/** Liquidity of each graduate's new pool (Design's rows): grey track, dots, white median tick, median on the right. */
 export function GraduationTheater({ dots }: { dots: Dot[] }) {
-  const lps = [...new Set(dots.map((d) => d.launchpad))];
-  const lo = 0.01, hi = 1e6;
-  /* rounded: server and browser differ in the last digit of log10 (hydration) */
-  const x = (v: number) => Math.round((4 + (Math.log10(Math.max(lo, v) / lo) / Math.log10(hi / lo)) * 92) * 100) / 100;
-  const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
-  const fmt = (v: number) => (v < 1 ? `$${v.toFixed(2)}` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : `$${v.toFixed(0)}`);
+  const lps = [...new Set(dots.map((d) => d.launchpad))].sort((a, b) => (medianOf(dots.filter((d) => d.launchpad === b).map((d) => d.reserve)) ?? 0) - (medianOf(dots.filter((d) => d.launchpad === a).map((d) => d.reserve)) ?? 0));
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div className="lp-theater">
       {lps.map((lp) => {
         const values = dots.filter((d) => d.launchpad === lp).map((d) => d.reserve);
-        const m = median(values);
+        const m = medianOf(values)!;
         return (
-          <div key={lp} style={{ display: "grid", gridTemplateColumns: "170px 1fr 110px", gap: 10, alignItems: "center" }}>
-            <span style={{ fontSize: 13 }}><span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 3, background: launchpadColor(lp), marginRight: 8 }} />{launchpadName(lp)} <span className="mono" style={{ color: "var(--dim)", fontSize: 11 }}>n={values.length}</span></span>
-            <svg viewBox="0 0 100 10" preserveAspectRatio="none" style={{ width: "100%", height: 22 }} role="img" aria-label={`${launchpadName(lp)}: median ${fmt(m)}`}>
-              <line x1="0" x2="100" y1="5" y2="5" stroke="var(--grid)" strokeWidth="0.3" />
-              {values.map((v, i) => (<circle key={i} cx={x(v)} cy={5 + ((i * 37) % 7) - 3} r="0.9" fill={launchpadColor(lp)} opacity="0.75"><title>{fmt(v)}</title></circle>))}
-              <line x1={x(m)} x2={x(m)} y1="0" y2="10" stroke="var(--text)" strokeWidth="0.5" />
-            </svg>
-            <span className="mono" style={{ fontSize: 12, textAlign: "right" }}>median {fmt(m)}</span>
+          <div className="lp-theater-row" key={lp}>
+            <span className="lp-theater-name"><span className="lp-dot" style={{ background: launchpadColor(lp) }} />{launchpadName(lp)} graduates <span className="mono">{`n=${big(values.length)}`}</span></span>
+            <span className="lp-track" role="img" aria-label={`${launchpadName(lp)}: median ${fmtLiquidity(m)}`}>
+              {values.map((v, i) => <span key={i} className="lp-pt" title={fmtLiquidity(v)} style={{ left: `${ax(v)}%`, top: `${30 + ((i * 37) % 41)}%`, background: launchpadColor(lp) }} />)}
+              <span className="lp-median" style={{ left: `${ax(m)}%` }} />
+            </span>
+            <span className="mono lp-theater-median">{`median ${fmtLiquidity(m)}`}</span>
           </div>
         );
       })}
-      <div style={{ display: "grid", gridTemplateColumns: "170px 1fr 110px", gap: 10 }}>
+      <div className="lp-theater-row lp-axis">
         <span />
-        <div style={{ position: "relative", height: 14 }}>
-          {[0.01, 1, 100, 1e4, 1e6].map((v) => (<span key={v} className="mono" style={{ position: "absolute", left: `${x(v)}%`, transform: "translateX(-50%)", fontSize: 10, color: "var(--dim)" }}>{v < 1 ? "≤1¢" : fmt(v)}</span>))}
-        </div>
+        <span className="lp-axis-ticks">{TICKS.map(([v, t]) => <span key={t} className="mono" style={{ left: `${ax(v)}%` }}>{t}</span>)}</span>
+        <span />
       </div>
     </div>
+  );
+}
+
+/* ---------- The graduation second ---------- */
+export type GraduationSecond = {
+  minGraduates: number;
+  byLaunchpad: Array<{ launchpad: string; n: number; medianChangePct: number | null; doubled: number; medianGapMinutes: number | null; liquidity: { median: number | null; known: number; unknown: number } | null }>;
+  example: { launchpad: string; name: string; address: string; migratedPool: string | null; graduatedAt: string; checked: boolean; changePct: number; minutes: Array<{ t: number; close: number; volume: number }>; graduationMinute: number } | null;
+};
+const signed = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v) >= 9.95 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`;
+const gt = (pool: string) => `https://www.geckoterminal.com/solana/pools/${pool}`;
+
+/** Minute closes around one real graduation, the graduation minute marked. */
+function ExampleChart({ e }: { e: NonNullable<GraduationSecond["example"]> }) {
+  const W = 100, H = 40;
+  const ts = e.minutes.map((m) => m.t), cs = e.minutes.map((m) => m.close);
+  const t0 = Math.min(...ts), t1 = Math.max(...ts), lo = Math.min(...cs) * 0.9, hi = Math.max(...cs) * 1.05;
+  const x = (t: number) => Math.round(((t - t0) / Math.max(1, t1 - t0)) * W * 100) / 100;
+  const y = (c: number) => Math.round((H - ((c - lo) / Math.max(1e-30, hi - lo)) * H) * 100) / 100;
+  const line = e.minutes.map((m, i) => `${i ? "L" : "M"}${x(m.t)},${y(m.close)}`).join(" ");
+  const gx = x(e.graduationMinute + 30);
+  return (
+    <figure className="lp-example">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${e.name}: minute closes around graduation`}>
+        <line x1={gx} x2={gx} y1="0" y2={H} className="lp-grad-line" />
+        <path d={line} className="lp-example-line" />
+        {e.minutes.map((m) => <circle key={m.t} cx={x(m.t)} cy={y(m.close)} r="0.9" className="lp-example-pt"><title>{`${new Date(m.t * 1000).toISOString().slice(11, 16)} UTC · $${m.close.toPrecision(3)}`}</title></circle>)}
+      </svg>
+      <figcaption className="mono">{`${e.name.split(" / ")[0]} · ${launchpadName(e.launchpad)} · minute closes, the line marks graduation (${e.graduatedAt.slice(0, 16).replace("T", " ")} UTC) · ${signed(e.changePct)} across it${e.checked ? " · checked trade by trade" : ""}`}</figcaption>
+      <span className="lp-links mono"><a href={gt(e.address)} target="_blank" rel="noreferrer">launch pool ↗</a>{e.migratedPool && <a href={gt(e.migratedPool)} target="_blank" rel="noreferrer">new pool ↗</a>}</span>
+    </figure>
+  );
+}
+
+export function GraduationSecondCard({ d }: { d: GraduationSecond }) {
+  const pf = d.byLaunchpad.find((x) => x.launchpad === "pump-fun");
+  const ok = (x?: { n: number }) => !!x && x.n >= d.minGraduates;
+  const lead = pf && ok(pf)
+    ? `On pump.fun the price often doubles in the last minute of the curve as bots complete it; the move to PumpSwap itself is small. Across the graduation minute the price moved a median ${signed(pf.medianChangePct!)}, and ${pf.doubled} of ${big(pf.n)} graduates at least doubled.`
+    : `Too few pump.fun graduates yet (${pf?.n ?? 0}, a claim needs ${d.minGraduates}).`;
+  const total = d.byLaunchpad.reduce((s, x) => s + x.n, 0);
+  const empty = d.byLaunchpad.filter((x) => ["meteora-dbc", "bags-fm"].includes(x.launchpad) && ok(x) && x.liquidity && x.liquidity.median !== null);
+  return (
+    <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="section-head">
+        <h2 className="section-title">The graduation second</h2>
+        <Info text={`Price change across the graduation minute: the last close before it (still on the launch curve) against the first close after it (on the new pool). Our minute series merges the two pools, so the minute itself is mixed. For three pump.fun tokens (Warren, $GRIND, $ABU) we read the two pools apart: the jump was inside the curve's last minute; the first new-pool price was close to the curve's last price for Warren and $GRIND and lower for $ABU. A claim needs ${d.minGraduates} graduates.`} />
+        <span className="mono">{`n=${big(total)} graduates with a price on both sides`}</span>
+      </div>
+      <p className="section-note" style={{ margin: 0 }}>{lead}{empty.length ? ` On ${empty.map((x) => launchpadName(x.launchpad)).join(" and ")} the new pool is nearly empty (median ${empty.map((x) => fmtLiquidity(x.liquidity!.median!)).join(" and ")}), so a price there rests on a few dollars.` : ""}</p>
+      <div className="lp-second">
+        <table className="table" style={{ fontSize: 12.5 }}>
+          <thead><tr><th>Launchpad</th><th>Graduates</th><th>Median change</th><th>Doubled</th><th>New pool liquidity</th></tr></thead>
+          <tbody>
+            {d.byLaunchpad.map((x) => (
+              <tr key={x.launchpad} style={{ cursor: "default" }}>
+                <td><span className="lp-dot" style={{ background: launchpadColor(x.launchpad) }} />{launchpadName(x.launchpad)}</td>
+                <td>{big(x.n)}</td>
+                <td>{ok(x) && x.medianChangePct !== null ? signed(x.medianChangePct) : <span style={{ color: "var(--dim)" }}>too few yet</span>}</td>
+                <td>{ok(x) ? `${x.doubled} of ${big(x.n)}` : <span style={{ color: "var(--dim)" }}>–</span>}</td>
+                <td>{x.liquidity && x.liquidity.median !== null ? `median ${fmtLiquidity(x.liquidity.median)}` : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {d.example && d.example.minutes.length >= 3 && <ExampleChart e={d.example} />}
+      </div>
+    </section>
   );
 }

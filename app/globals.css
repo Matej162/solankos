@@ -507,3 +507,31 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .content.dz .page-sub { font-size: 14px; }
 .content.dz .panel { border-radius: 10px; }
 .content.dz > section + section { margin-top: 4px; }
+
+/* ---------- Launchpads (7 December 2026, after Design) ---------- */
+.lp-th { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.lp-chart-head { display: inline-flex; align-items: center; gap: 6px; }
+.lp-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
+.lp-theater { display: flex; flex-direction: column; gap: 12px; }
+.lp-theater-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) 120px; gap: 14px; align-items: center; }
+.lp-theater-name { font-size: 13px; font-weight: 600; }
+.lp-theater-name .mono { font-weight: 400; font-size: 10.5px; color: var(--dim); margin-left: 4px; }
+.lp-track { position: relative; height: 30px; border-radius: 6px; background: var(--chip); }
+.lp-pt { position: absolute; width: 8px; height: 8px; border-radius: 50%; transform: translate(-50%, -50%); opacity: 0.85; }
+.lp-median { position: absolute; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.lp-theater-median { font-size: 12px; text-align: right; }
+.lp-axis { margin-top: -4px; }
+.lp-axis-ticks { position: relative; height: 14px; }
+.lp-axis-ticks span { position: absolute; transform: translateX(-50%); font-size: 10px; color: var(--dim); }
+.lp-second { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 1100px) { .lp-second { grid-template-columns: minmax(0, 1fr); } }
+.lp-example { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.lp-example svg { width: 100%; height: 160px; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in oklch, var(--chip) 50%, transparent); }
+.lp-example-line { fill: none; stroke: var(--up); stroke-width: 0.6; vector-effect: non-scaling-stroke; stroke-width: 2px; }
+.lp-example-pt { fill: var(--up); }
+.lp-grad-line { stroke: var(--muted); stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.lp-example figcaption { font-size: 10.5px; color: var(--dim); }
+.lp-links { display: flex; gap: 14px; font-size: 11px; }
+.lp-links a { color: var(--acc, var(--up)); }
+/* n in a card head (Launchpads, 7 December 2026): the same quiet mono line as the dz pages */
+.section-head > .mono { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); align-self: center; }
