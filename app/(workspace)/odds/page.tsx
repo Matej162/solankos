@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { LaunchHour } from "@/components/OddsParts";
-import { ChasingCard, Ladder, TraitsCard, type Chasing, type LotteryRow, type Reach, type Traits } from "@/components/OddsDesign";
+import { ChasingCard, Ladder, TraitsCard, type Chasing, type LotteryRow, type PoolLiquidity, type Reach, type Traits } from "@/components/OddsDesign";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
@@ -17,6 +17,7 @@ type Odds = {
   lottery: Lottery[];
   traits: Traits; traitsLaunches?: Traits;
   chasing?: Chasing; chasingLaunches?: Chasing;
+  newPoolLiquidity?: PoolLiquidity;
   doublesAtGraduation?: Array<{ launchpads: string[]; doubled: number; atGraduation: number }>;
   launchHour: Array<{ launchpads: string[]; pools: number; hours: Array<{ hour: number; n: number; k: number }>; byHour: { pValue: number; minExpected: number } }>;
 };
@@ -48,17 +49,19 @@ export default async function OddsPage() {
   /* the rarest level that any measured new token reached: its card is violet (Design) */
   const rarest = [...all.reached].reverse().find((r) => r.k > 0)?.multiple;
   const ladderLead = `${r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : r10.k ? `${r10.k} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: at best about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}${r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (at best about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}`;
-  const dg = d.doublesAtGraduation?.find((x) => x.launchpads.length === 1 && x.launchpads[0] === "pump-fun");
+  const dgOf = (lp: string | null) => d.doublesAtGraduation?.find((x) => (lp === null ? x.launchpads.length > 1 : x.launchpads.length === 1 && x.launchpads[0] === lp));
+  const dg = dgOf("pump-fun"), dgAll = dgOf(null), dgDbc = dgOf("meteora-dbc");
+  const dbcLiq = d.newPoolLiquidity?.["meteora-dbc"]?.median;
   /* explanations live in the questions at the foot (5 December 2026); every number in them comes from the cache */
   const faq = [
-    { q: "How are the odds measured?", a: <p>{`For every sampled new token we take its price in minutes 5–15 after launch (volume-weighted) and the highest price that later held for two consecutive traded minutes. "1 in N reached 10×" means one in N tokens got to ten times that minute 5–15 price. ${n(all.measured)} tokens still traded in that window; ${n(all.noBaseline)} of ${n(all.priced)} with prices did not and are left out${pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""}. Prices are recorded from 2 Dec 2026.`}</p> },
+    { q: "How are the odds measured?", a: <p>{`For every sampled new token we take its price in minutes 5–15 after launch (volume-weighted) and the highest price that later held for two consecutive traded minutes on the same pool. For a token that graduates later, only peaks before its graduation count; the “after graduation” rows show the rest, against the first price on the new pool. "1 in N reached 10×" means one in N tokens got to ten times that minute 5–15 price.${all.mixedEntry ? ` ${n(all.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes two pools, and are left out.` : ""} ${n(all.measured)} tokens still traded in that window; ${n(all.noBaseline)} of ${n(all.priced)} with prices did not and are left out${pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""}. Prices are recorded from 2 Dec 2026.`}</p> },
     { q: "Why is there sometimes no “1 in N”?", a: <p>{`With fewer than ${LOTTERY_RULE.minHitsForPoint} tokens at a level, one token would decide the number. Then we show the count ("k of n measured") and the best case the data allow ("at best about 1 in X", the end of the 95% interval). "None of n" means no sampled token got there.`}</p> },
     { q: "Why are the intervals so wide?", a: <p>{`"All launches" is weighted by how many tokens each launchpad launches, so pump.fun counts as much as it launches. Weighting makes the sample act smaller: ${n(all.measured)} tokens act like ${all.nEff ? n(all.nEff) : "fewer"}, which widens the 95% Wilson interval. Single-launchpad rows are not weighted.`}</p> },
     { q: "What counts as the peak?", a: <p>{`The highest price that held for two consecutive traded minutes, the first with at least ${LOTTERY_RULE.minMinuteUsd} of volume. A one-minute spike when a pool is drained is not a price anyone could sell at, so it does not count.`}</p> },
     { q: "Why is PumpSwap a separate row?", a: <p>PumpSwap pools hold pump.fun tokens that already graduated, priced from their new pool. They are not launches, so they are not part of “All launches”.</p> },
     { q: "Do launch traits predict survival?", a: <p>{`No. Traits read from CoinGecko Token Info near launch go with survival, they do not cause it. pump.fun is shown alone (${n(d.traits.eligible)} tokens from the daily capture, each read at least 24 h after launch, ${(d.traits.overall.pct ?? 0).toFixed(1)}% ever alive on average) because a mix of launchpads differs in how curves hold supply.`}</p> },
     { q: "How are the best and worst band chosen?", a: <p>{`Each trait has fixed bands. A band is shown only with at least ${TRAIT_RULE.minBand} tokens; of those, the one with the highest share alive is the best and the one with the lowest the worst (a middle band is named under them). The “× gap” is the best share divided by the worst, shown only when both bands have at least ${TRAIT_RULE.minBestAlive} tokens alive: with fewer, one token decides the ratio. When only the lower band has fewer, the card gives the counts (“few alive in the lower band” or “none alive in the lower band”); otherwise it says “no clear difference yet”. A trait where almost every token sits in one band cannot separate survivors and is described in one sentence. “Alive 24 h” uses the same bands and opens once a trait has ${TRAIT_RULE.minBestAlive} tokens alive at 24 h in its better band.`}</p> },
-    ...(dg && dg.doubled ? [{ q: "Why do so many doubles happen at graduation?", a: <p>{`On pump.fun, bots usually complete the bonding curve in its last seconds: a burst of large buys can double the price within one second, and the token then moves to PumpSwap. A buyer by hand rarely catches that move. Of the ${n(dg.doubled)} pump.fun tokens that doubled from their entry price (entry on the curve), ${n(dg.atGraduation)} (${Math.round((dg.atGraduation / dg.doubled) * 100)}%) had their peak in the graduation minute or later. The lottery above counts them as they happened; “Chasing the pump” counts only the doubles on the curve.`}</p> }] : []),
+    ...(dg && dgAll && dgAll.doubled ? [{ q: "What happens to the price at graduation?", a: <p>{`On pump.fun, bots usually complete the bonding curve in its last seconds: a burst of real buys can double the price within one second (Warren on 2 Dec, checked trade by trade), and the token then moves to PumpSwap. A buyer by hand rarely catches that move. Of the ${n(dg.doubled)} pump.fun tokens that doubled from their entry price when every peak counts, ${n(dg.atGraduation)} did so only at graduation or after it. Across all launchpads it is ${n(dgAll.atGraduation)} of ${n(dgAll.doubled)}${dgDbc && dgDbc.atGraduation ? `, ${n(dgDbc.atGraduation)} of them on Meteora DBC, where the new pool is nearly empty${dbcLiq != null ? ` (median liquidity ${n(dbcLiq)})` : ""}, so those peaks can rarely be sold` : ""}. The lottery above therefore counts only peaks on the pool of the entry price; the “after graduation” rows show the others.`}</p> }] : []),
     { q: "Why isn't top-10 holder share shown?", a: <p>On pump.fun a new token sits on a bonding curve: the curve itself holds most of the supply until the token graduates, and it counts as one of the top 10 holders. Almost every token therefore starts with its top 10 holding nearly all of the supply, so the share cannot separate tokens that survive from those that do not.</p> },
     { q: "Why is the launch hour shown for pump.fun only?", a: <p>Launchpads launch at different hours, so a pooled chart would show the mix of launchpads, not the effect of the hour.</p> },
     { q: "Where does the data come from?", a: <p>Prices are the CoinGecko on-chain minute candles of each sampled token. The all-launches row covers new launches only (PumpSwap left out) and is weighted by launches; single-launchpad rows are plain counts. Launch traits come from CoinGecko Token Info.</p> },
@@ -75,7 +78,7 @@ export default async function OddsPage() {
       </header>
 
       <div className="dz-section-head">
-        <h2>Lottery odds</h2><Info text={`The chance that a new token reached 2×, 10×, 100× or 1,000× its price in minutes 5–15 after launch, weighted by launches; from ${LOTTERY_RULE.minHitsForPoint} tokens a level shows “1 in N”, fewer show the count and the best case. The violet card is the rarest level any token reached.`} />
+        <h2>Lottery odds</h2><Info text={`The chance that a new token reached 2×, 10×, 100× or 1,000× its price in minutes 5–15 after launch, weighted by launches, counting only peaks on the pool of that price (before graduation); from ${LOTTERY_RULE.minHitsForPoint} tokens a level shows “1 in N”, fewer show the count and the best case. The violet card is the rarest level any token reached.`} />
         <span className="mono">{`n=${n(all.measured)} measured${all.nEff ? ` · effective ${n(all.nEff)}` : ""} · price at minutes 5–15 · 95% CI`}</span>
       </div>
 
@@ -83,7 +86,7 @@ export default async function OddsPage() {
         <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
           {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
         </div>
-        <Ladder rows={[all, ...rows]} swap={swap} lead={ladderLead}
+        <Ladder rows={[all, ...rows]} swap={swap} lead={ladderLead} liquidity={d.newPoolLiquidity}
           head={<><h3>Lottery ladder by launchpad</h3><Info text="Each cell: 1 in N tokens reached that multiple of its price at minutes 5–15, with the 95% interval under it; “k of n measured” and “at best about 1 in X” when fewer than 5 tokens got there; hatched: none got there. Single-launchpad rows are unweighted; PumpSwap holds graduated pump.fun tokens and is not part of All." /><span className="mono">{`n=${n(all.measured)} · single launchpads unweighted`}</span></>} />
         {d.chasing && <ChasingCard data={d.chasing} launches={d.chasingLaunches} />}
         <TraitsCard traits={d.traits} launches={d.traitsLaunches} def={def} />

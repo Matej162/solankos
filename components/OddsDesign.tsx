@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { lotteryText, noGapText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
 import { Info, Tooltip } from "@/components/Tooltip";
@@ -9,11 +9,13 @@ import { Info, Tooltip } from "@/components/Tooltip";
  */
 
 export type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
-export type LotteryRow = { launchpads: string[]; weighted?: boolean; nEff?: number; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
+export type LotteryRow = { launchpads: string[]; weighted?: boolean; nEff?: number; pools: number; priced: number; noBaseline: number; mixedEntry?: number; measured: number; reached: Reach[]; after?: { measured: number; nEff?: number; reached: Reach[] } };
+export type PoolLiquidity = Record<string, { median: number | null; graduated: number }>;
 export type Band = TraitBand & { low: number; high: number; low24?: number; high24?: number };
 export type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[]; since?: string; fixed?: "ever" | "day"; overall?: Band; eligible?: number }> };
 
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
+const usd = (v: number) => `${v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(0)}`;
 /* a share in percent: two decimals under 1 %, one under 10 %, whole from 10 % */
 const pc = (v: number) => (v === 0 ? `${v.toFixed(0)}%` : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
 
@@ -37,7 +39,7 @@ function Cell({ r, mode }: { r: Reach; mode: "oneIn" | "pct" }) {
 }
 
 /** The ladder: one row per launchpad (unweighted), "All launches" weighted first, PumpSwap last and apart. */
-export function Ladder({ rows, swap, head, lead }: { rows: LotteryRow[]; swap?: LotteryRow; head: React.ReactNode; lead: string }) {
+export function Ladder({ rows, swap, head, lead, liquidity = {} }: { rows: LotteryRow[]; swap?: LotteryRow; head: React.ReactNode; lead: string; liquidity?: PoolLiquidity }) {
   const [mode, setMode] = useState<"oneIn" | "pct">("oneIn");
   const levels = rows[0].reached.map((r) => r.multiple);
   return (
@@ -58,17 +60,32 @@ export function Ladder({ rows, swap, head, lead }: { rows: LotteryRow[]; swap?: 
           <tbody>
             {[...rows, ...(swap ? [swap] : [])].map((l) => {
               const all = l.launchpads.length > 1, isSwap = l === swap;
+              const liq = all || isSwap ? undefined : liquidity[l.launchpads[0]];
+              const after = !isSwap && l.after && l.after.measured > 0 ? l.after : null;
               return (
-                <tr key={l.launchpads.join()} data-swap={isSwap || undefined}>
-                  <td className="od-name">
-                    <span className="od-dot" style={{ background: all ? "linear-gradient(135deg, #9945ff, #14f195)" : launchpadColor(l.launchpads[0]) }} />
-                    <span>
-                      <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
-                      <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${isSwap ? " · after graduation, not in All" : ""}`}</span>
-                    </span>
-                  </td>
-                  {l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}
-                </tr>
+                <Fragment key={l.launchpads.join()}>
+                  <tr data-swap={isSwap || undefined}>
+                    <td className="od-name">
+                      <span className="od-dot" style={{ background: all ? "linear-gradient(135deg, #9945ff, #14f195)" : launchpadColor(l.launchpads[0]) }} />
+                      <span>
+                        <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
+                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} graduated in minutes 4–15, left out` : ""}${isSwap ? " · after graduation, not in All" : ""}`}</span>
+                      </span>
+                    </td>
+                    {l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}
+                  </tr>
+                  {after && (
+                    <tr data-after>
+                      <td className="od-name od-sub">
+                        <span>
+                          <span className="od-sub-label">after graduation{liq && liq.median !== null ? <Info text={`New pools are nearly empty (median liquidity ${usd(liq.median)} over ${big(liq.graduated)} sampled graduates), so these peaks can rarely be sold.`} /> : null}</span>
+                          <span className="mono">{`n=${big(after.measured)} graduates · base: first price on the new pool`}</span>
+                        </span>
+                      </td>
+                      {after.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}
+                    </tr>
+                  )}
+                </Fragment>
               );
             })}
           </tbody>

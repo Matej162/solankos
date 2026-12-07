@@ -235,7 +235,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/odds" kicker="Odds" action="Open odds" foot={lot ? `n=${n(lot.measured)} measured · base: price in minutes 5–15` : "no data"}>
+        <Card href="/odds" kicker="Odds" action="Open odds" foot={lot ? `n=${n(lot.measured)} measured · base: price in minutes 5–15 · peaks before graduation` : "no data"}>
           <p className="ex-lead">{oddsLead}</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
             {(lot?.reached ?? []).map((r) => {

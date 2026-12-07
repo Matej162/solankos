@@ -1,4 +1,4 @@
-import { LOTTERY_RULE, lotteryEntry, lotteryMultiple, lotteryPeak } from "../../lib/core/odds.ts";
+import { LOTTERY_RULE, lotteryEntry, lotteryMultiple, lotteryOnEntryPool, lotteryPeak } from "../../lib/core/odds.ts";
 import type { Store } from "./db.ts";
 import type { Pool } from "./workspace.ts";
 import { weightedShare } from "./weights.ts";
@@ -62,15 +62,17 @@ export function chasing(pools: Pool[], inputs: ChasingInputs, launchpads: string
   };
 }
 
-/** For the Q&A: of the tokens that doubled from their entry (entry on the curve, the page's lottery rule), how many had
- * their peak in the graduation minute or later. Counts, not weighted. */
+/** For the Q&A "What happens to the price at graduation?" (7 December 2026): of the tokens measured by the main lottery
+ * that doubled when every peak counts (the rule before 7 December), how many doubled only at graduation or after it (not
+ * on the pool of the entry price). Counts, not weighted. */
 export function doublesAtGraduation(pools: Pool[], inputs: ChasingInputs, launchpads: string[]) {
   let doubled = 0, atGraduation = 0;
-  for (const p of pools.filter((x) => launchpads.includes(x.launchpad))) {
-    const m = measure(p, inputs);
-    if (!m || !m.onCurve || !m.any2) continue;
+  for (const p of pools.filter((x) => launchpads.includes(x.launchpad) && x.minutes.some((m) => m.close != null))) {
+    const r = lotteryOnEntryPool(p.minutes, p.createdAt, inputs.graduatedAt.get(p.address) ?? null);
+    if (r.kind !== "measured") continue;
+    if ((lotteryMultiple(p.minutes, p.createdAt) ?? 0) < 2) continue;
     doubled += 1;
-    if (m.atGraduation2) atGraduation += 1;
+    if (r.onEntryPool < 2) atGraduation += 1;
   }
   return { launchpads, doubled, atGraduation };
 }

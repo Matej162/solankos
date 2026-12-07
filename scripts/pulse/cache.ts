@@ -243,7 +243,7 @@ function funnelAll(pools: Pool[], definition: Definition) {
 
 /** One week of the sample (tokens launched in [from, to)), for the Weekly report. Week-over-week only makes sense
  * when both weeks come from the daily capture: `daily` says which share of the week's tokens did. */
-function week(pools: Pool[], definition: Definition, from: number, to: number) {
+function week(pools: Pool[], definition: Definition, from: number, to: number, graduatedAt: Map<string, number>) {
   /* New launches only, weighted by launches; the same rules as Survival */
   const g = pools.filter((p) => isLaunch(p.launchpad) && p.createdAt >= from && p.createdAt < to);
   const lives = new Map(g.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
@@ -261,7 +261,7 @@ function week(pools: Pool[], definition: Definition, from: number, to: number) {
   }).sort((a, b) => b.pct - a.pct);
   /* named only under the best-launchpad rule (lib/core/best.ts) */
   const { best, reason: bestWhy } = bestOf(byLp, (x) => x.pct, (x) => x.backing);
-  const lot = lottery(g, LAUNCH_PADS);
+  const lot = lottery(g, LAUNCH_PADS, graduatedAt);
   return {
     from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
     /* the days of the week the daily capture covered (whole days of covered hours) */
@@ -306,14 +306,16 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     });
     await write(db, `odds:${def}`, {
       computedAt, definition: def,
-      lottery: [LAUNCH_PADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l)),
+      lottery: [LAUNCH_PADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l, chase.graduatedAt)),
+      /* median liquidity of the new pools after graduation, per launchpad (the ladder's "i": peaks there can rarely be sold) */
+      newPoolLiquidity: Object.fromEntries(grad.filter((x) => x.graduated).map((x) => [x.launchpad, { median: x.newPoolLiquidity.median, graduated: x.graduated }])),
       /* pump.fun alone first (largest n, one launchpad's holders); all launches weighted second */
       traits: traits(pools, definition, ["pump-fun"]), traitsLaunches: traits(pools, definition, LAUNCH_PADS),
       /* pump.fun only: a pooled mix of launchpads would differ by hour just because the mix does (3 December 2026) */
       launchHour: [launchHour(pools, definition, ["pump-fun"])],
       /* definition-independent (prices only): the same in both payloads */
       chasing: chasing(pools, chase, ["pump-fun"]), chasingLaunches: chasing(pools, chase, LAUNCH_PADS),
-      doublesAtGraduation: [doublesAtGraduation(pools, chase, ["pump-fun"]), doublesAtGraduation(pools, chase, LAUNCH_PADS)],
+      doublesAtGraduation: [LAUNCH_PADS, ...LAUNCH_PADS.map((l) => [l])].map((l) => doublesAtGraduation(pools, chase, l)),
     });
     await write(db, `degen:${def}`, {
       computedAt, definition: def, dailyDays, minDays: DEGEN_MIN_DAYS,
@@ -332,7 +334,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     const ref = w?.capturedFrom ? Date.parse(w.capturedFrom) : Date.now();
     const end = Math.floor(ref / 86_400_000) * 86_400;
     for (const definition of Object.values(DEFINITIONS)) {
-      await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400) });
+      await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end, chase.graduatedAt), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400, chase.graduatedAt) });
     }
   }
   /* Launches indexed per capture window (launchpads only, no PumpSwap): Overview, League table and SOL ETF read these */

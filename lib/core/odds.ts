@@ -42,6 +42,31 @@ export function lotteryPeak(minutes: Minute[], from: number, until = Infinity): 
   return best;
 }
 
+/**
+ * The main lottery from 7 December 2026 (Matej): peaks only on the pool of the entry price. The price often doubles in
+ * the last seconds of a launch curve as bots complete it, and a new pool after graduation is often nearly empty, so a
+ * peak across the graduation is not one a buyer at minutes 5–15 could sell at. One token (graduatedAt: unix seconds of
+ * the graduation, or null when none is known):
+ *   - graduated after the entry window: peaks before the graduation minute ("onEntryPool"); and, apart, the peak after
+ *     graduation against the first price on the new pool ("afterGraduation")
+ *   - graduated before minute 4: the entry is already on the new pool, peaks from minute 15 on, as before
+ *   - graduated during minutes 4–15: the entry mixes the two pools, left out ("mixed")
+ */
+export function lotteryOnEntryPool(minutes: Minute[], createdAt: number, graduatedAt: number | null) {
+  const entry = lotteryEntry(minutes, createdAt);
+  if (entry === null) return { kind: "noBaseline" as const };
+  const from = createdAt + LOTTERY_RULE.baselineFromMin * 60, to = createdAt + LOTTERY_RULE.baselineToMin * 60;
+  const g = graduatedAt !== null && graduatedAt >= createdAt ? Math.floor(graduatedAt / 60) * 60 : null;
+  if (g !== null && g >= from - 60 && g < to) return { kind: "mixed" as const };
+  const peak = g !== null && g >= to ? lotteryPeak(minutes, to, g) : lotteryPeak(minutes, to);
+  let afterGraduation: number | null = null;
+  if (g !== null && g >= to) {
+    const base = minutes.filter((m) => m.t > g && m.close != null && m.volume > 0).sort((a, b) => a.t - b.t)[0];
+    if (base) { const pk = lotteryPeak(minutes, base.t + 60); afterGraduation = pk ? pk.value / base.close! : 0; }
+  }
+  return { kind: "measured" as const, onEntryPool: peak ? peak.value / entry : 0, afterGraduation };
+}
+
 export function lotteryMultiple(minutes: Minute[], createdAt: number, fromMin = LOTTERY_RULE.baselineFromMin, toMin = LOTTERY_RULE.baselineToMin): number | null {
   const from = createdAt + fromMin * 60, to = createdAt + toMin * 60;
   const window = minutes.filter((m) => m.t >= from && m.t < to && m.close != null && m.volume > 0);

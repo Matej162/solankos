@@ -253,44 +253,91 @@ function share(items: Array<{ hit: boolean; w: number }>) {
  * "none of n" and "at best 1 in {CI end}". Checked on the live pages with --page <url>. */
 const MIN_POINT = 5;
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
+/* 7 December 2026: peaks only on the pool of the entry price. Graduation minute g (graduations.migrated_created_at):
+ * g at or after minute 15 → peaks before g; g before minute 4 → the entry is on the new pool, peaks from minute 15;
+ * g in minutes 4–15 → mixed entry, left out. "after graduation": graduates with g ≥ minute 15, base = first close after
+ * the minute g, peaks from the minute after that base. PumpSwap pools have no graduation of their own. */
+const gradAtAll = new Map(gradRows.map((r) => [r.address, Date.parse(r.migrated_created_at!) / 1000]));
+function peakIn(c: Array<[number, number, number]>, from: number, until: number) {
+  const later = c.filter(([t]) => t >= from && t < until);
+  let peak = 0;
+  for (let i = 0; i + 1 < later.length; i++) if (later[i][1] >= 50) peak = Math.max(peak, Math.min(later[i][2], later[i + 1][2]));
+  return peak;
+}
+function lotteryOf(p: (typeof measured)[number]): { kind: "none" | "mixed" } | { kind: "ok"; m: number; after: number | null } {
+  const c = priced.get(p.address)!;
+  const t0 = Date.parse(p.created_at) / 1000;
+  let vol = 0, value = 0;
+  for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
+  if (!vol) return { kind: "none" };
+  const raw = p.launchpad === "pumpswap" ? undefined : gradAtAll.get(p.address);
+  const g = raw !== undefined && raw >= t0 ? Math.floor(raw / 60) * 60 : null;
+  if (g !== null && g >= t0 + 240 && g < t0 + 900) return { kind: "mixed" };
+  const m = peakIn(c, t0 + 900, g !== null && g >= t0 + 900 ? g : Infinity) / (value / vol);
+  let after: number | null = null;
+  if (g !== null && g >= t0 + 900) {
+    const base = c.find(([t, v]) => t > g && v > 0);
+    if (base) after = peakIn(c, base[0] + 60, Infinity) / base[2];
+  }
+  return { kind: "ok", m, after };
+}
 function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pumpswap") {
   const items: Array<{ m: number; w: number }> = [];
+  const after: Array<{ m: number; w: number }> = [];
+  let pricedPools = 0, mixed = 0;
   for (const p of measured.filter((x) => keep(x.launchpad))) {
     const t0 = Date.parse(p.created_at) / 1000;
     if (t0 < from || t0 >= to) continue;
-    const c = priced.get(p.address);
-    if (!c?.length) continue;
-    let vol = 0, value = 0;
-    for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
-    if (!vol) continue;
-    const later = c.filter(([t]) => t >= t0 + 900);
-    let peak = 0;
-    for (let i = 0; i + 1 < later.length; i++) if (later[i][1] >= 50) peak = Math.max(peak, Math.min(later[i][2], later[i + 1][2]));
-    items.push({ m: peak / (value / vol), w: weight(p) });
+    if (!priced.get(p.address)?.length) continue;
+    pricedPools += 1;
+    const r = lotteryOf(p);
+    if (r.kind === "mixed") mixed += 1;
+    if (r.kind !== "ok") continue;
+    items.push({ m: r.m, w: weight(p) });
+    if (r.after !== null) after.push({ m: r.after, w: weight(p) });
   }
-  return items;
+  return Object.assign(items, { after, pricedPools, mixed });
 }
 
 {
-  const items: Array<{ m: number; w: number }> = [];
-  let pricedPools = 0;
-  for (const p of measured.filter((x) => x.launchpad !== "pumpswap")) {
-    const c = priced.get(p.address);
-    if (!c?.length) continue;
-    pricedPools += 1;
-    const t0 = Date.parse(p.created_at) / 1000;
-    let vol = 0, value = 0;
-    for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
-    if (!vol) continue;
-    const later = c.filter(([t]) => t >= t0 + 900);
-    let peak = 0;
-    for (let i = 0; i + 1 < later.length; i++) if (later[i][1] >= 50) peak = Math.max(peak, Math.min(later[i][2], later[i + 1][2]));
-    items.push({ m: peak / (value / vol), w: weight(p) });
-  }
+  const items = lotterySet(-Infinity, Infinity);
+  const pricedPools = items.pricedPools;
   const page = cache.get("odds:strict")?.lottery?.[0];
   add("lottery: with prices, new launches (pools)", page?.priced, pricedPools, "");
-  add("lottery: measured (traded in minutes 5–15)", page?.measured, items.length, "");
-  expect.push({ path: "/odds", what: "Q&A: how the odds are measured", must: [`${big(items.length)} tokens still traded in that window; ${big(pricedPools - items.length)} of ${big(pricedPools)} with prices did not`], mustNot: [] });
+  add("lottery: measured (traded in minutes 5–15, entry on one pool)", page?.measured, items.length, "");
+  add("lottery: graduated in minutes 4–15, left out", page?.mixedEntry, items.mixed, "");
+  expect.push({ path: "/odds", what: "Q&A: how the odds are measured", must: [`${big(items.length)} tokens still traded in that window; ${big(pricedPools - items.length - items.mixed)} of ${big(pricedPools)} with prices did not`, ...(items.mixed ? [`${big(items.mixed)} tokens graduated during minutes 4–15`] : [])], mustNot: [] });
+  /* Q&A "What happens to the price at graduation?": tokens measured that double when every peak counts, and of them
+   * those that double only at graduation or after it (not on the pool of the entry price); counts, not weighted */
+  {
+    const dbl = (keep: (lp: string) => boolean) => {
+        for (const p of measured.filter((x) => keep(x.launchpad) && priced.get(x.address)?.length)) {
+        const r = lotteryOf(p);
+        if (r.kind !== "ok") continue;
+        const c = priced.get(p.address)!, t0 = Date.parse(p.created_at) / 1000;
+        let vol = 0, value = 0;
+        for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
+        if (peakIn(c, t0 + 900, Infinity) / (value / vol) < 2) continue;
+        doubled += 1;
+        if (r.m < 2) atGrad += 1;
+      }
+      return { doubled, atGrad };
+    };
+    const qOf = (lp: string | null) => cache.get("odds:strict")?.doublesAtGraduation?.find((x: { launchpads: string[] }) => (lp === null ? x.launchpads.length > 1 : x.launchpads.length === 1 && x.launchpads[0] === lp));
+    const pf = dbl((lp) => lp === "pump-fun"), al = dbl((lp) => lp !== "pumpswap"), dbc = dbl((lp) => lp === "meteora-dbc");
+    add("Q&A graduation: pump.fun tokens that double (every peak)", qOf("pump-fun")?.doubled, pf.doubled, "");
+    add("Q&A graduation: pump.fun, only at graduation or after", qOf("pump-fun")?.atGraduation, pf.atGrad, "");
+    add("Q&A graduation: all launches that double", qOf(null)?.doubled, al.doubled, "");
+    add("Q&A graduation: all launches, only at graduation or after", qOf(null)?.atGraduation, al.atGrad, "");
+    add("Q&A graduation: Meteora DBC, only at graduation or after", qOf("meteora-dbc")?.atGraduation, dbc.atGrad, "");
+    if (al.doubled) expect.push({ path: "/odds", what: "Q&A: what happens at graduation", must: ["What happens to the price at graduation?", `Of the ${big(pf.doubled)} pump.fun tokens that doubled from their entry price when every peak counts, ${big(pf.atGrad)} did so only at graduation or after it. Across all launchpads it is ${big(al.atGrad)} of ${big(al.doubled)}`], mustNot: ["Why do so many doubles happen at graduation?"] });
+  }
+  /* after graduation (all launches, weighted): counts and the wording rule */
+  add("lottery after graduation: graduates measured", page?.after?.measured, items.after.length, "");
+  for (const x of [2, 10]) {
+    const s = share(items.after.map((i) => ({ hit: i.m >= x, w: i.w })));
+    add(`lottery after graduation ${x}×: tokens that got there`, page?.after?.reached?.find((y: { multiple: number }) => y.multiple === x)?.k, s.k, "");
+  }
   for (const x of [2, 10, 100, 1000]) {
     const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
     const r = page?.reached.find((y: { multiple: number }) => y.multiple === x);
@@ -315,6 +362,11 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   for (const lp of [...new Set(measured.map((p) => p.launchpad))].sort()) {
     const set = lotterySet(-Infinity, Infinity, (x) => x === lp);
     if (!set.length) continue;
+    const row = cache.get("odds:strict")?.lottery?.find((l: { launchpads: string[] }) => l.launchpads.length === 1 && l.launchpads[0] === lp);
+    add(`ladder ${lp}: measured`, row?.measured, set.length, "");
+    add(`ladder ${lp}: after graduation, graduates`, row?.after?.measured ?? 0, lp === "pumpswap" ? 0 : set.after.length, "");
+    for (const x of [2, 10]) add(`ladder ${lp} after graduation ${x}×: k`, row?.after?.reached?.find((y: { multiple: number }) => y.multiple === x)?.k ?? 0, lp === "pumpswap" ? 0 : share(set.after.map((i) => ({ hit: i.m >= x, w: 1 }))).k, "");
+    if (lp !== "pumpswap" && set.after.length) expect.push({ path: "/odds", what: `ladder ${lp}: after-graduation row`, must: [`n=${big(set.after.length)} graduates · base: first price on the new pool`], mustNot: [] });
     for (const x of [2, 10, 100, 1000]) {
       const s = share(set.map((i) => ({ hit: i.m >= x, w: 1 })));
       const end = big(100 / s.high);
@@ -358,7 +410,6 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   const odds = cache.get("odds:strict");
   for (const [label, key, keep, weighted] of [["pump.fun", "chasing", (lp: string) => lp === "pump-fun", false], ["all launches", "chasingLaunches", (lp: string) => lp !== "pumpswap", true]] as const) {
     const rows: Array<{ ratio: number; curve2: boolean; after2: boolean; any2: boolean; w: number }> = [];
-    let doubled = 0, atGrad = 0;
     for (const p of measured.filter((x) => keep(x.launchpad))) {
       const c = priced.get(p.address);
       if (!c?.length) continue;
@@ -372,7 +423,6 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
       if (gMin !== null && gMin < t0 + 900) continue;
       const curveX = peakOf(c, t0 + 900, gMin ?? Infinity) / entry, allX = peakOf(c, t0 + 900, Infinity) / entry;
       const after2 = gMin !== null && allX >= 2 && curveX < 2;
-      if (allX >= 2) { doubled += 1; if (after2) atGrad += 1; }
       const f = first.get(p.address);
       const s0 = Math.floor(t0 / 60) * 60;
       if (!f || f.t < s0 || f.t >= s0 + 120 || !(f.open > 0)) continue;
@@ -394,12 +444,6 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const gap = ok && hi.k >= 5 && lo.k >= 5 && lo.pct > 0 && hi.pct > lo.pct ? hi.pct / lo.pct : null;
     const gapOf = (x: number) => `${x >= 9.95 ? x.toFixed(0) : x.toFixed(1)}×`;
     expect.push({ path: "/odds", what: `chasing ${label}: ${gap !== null ? "× gap" : "no ratio"}`, must: [gap !== null ? `${gapOf(gap)} gap` : ok && hi.k >= 5 ? `${lo.k ? "few" : "none"} doubles in the lower band · ${lo.k} of ${big(lo.n)}` : "no clear difference yet"], mustNot: [] });
-    if (label === "pump.fun") {
-      const q = odds?.doublesAtGraduation?.find((x: { launchpads: string[] }) => x.launchpads.length === 1);
-      add("Q&A doubles at graduation: pump.fun tokens that doubled (entry on the curve)", q?.doubled, doubled, "");
-      add("Q&A doubles at graduation: of them peaked at graduation or later", q?.atGraduation, atGrad, "");
-      if (doubled) expect.push({ path: "/odds", what: "Q&A: doubles at graduation", must: ["Why do so many doubles happen at graduation?", `Of the ${big(doubled)} pump.fun tokens that doubled from their entry price (entry on the curve), ${big(atGrad)} (${Math.round((atGrad / doubled) * 100)}%) had their peak in the graduation minute or later.`], mustNot: [] });
-    }
   }
 }
 

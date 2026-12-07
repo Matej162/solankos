@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { openDb, type Store } from "./db.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { wilson } from "./insights.ts";
-import { LOTTERY_RULE, lotteryMultiple } from "../../lib/core/odds.ts";
+import { LOTTERY_RULE, lotteryOnEntryPool } from "../../lib/core/odds.ts";
 import { lifetime, poolsWithMinutes, type Lifetime } from "./lifetimes.ts";
 import { HOURS, type Curve } from "./survival.ts";
 import { backing, enoughAlive } from "../../lib/core/best.ts";
@@ -321,28 +321,42 @@ export function degenComponents(pools: Pool[], definition: Definition) {
 /* ---------- 3 lottery (rule in lib/core/odds.ts) ---------- */
 export const LOTTERY = LOTTERY_RULE;
 
-export function lottery(pools: Pool[], launchpads: string[], baselineFromMin = LOTTERY.baselineFromMin, baselineToMin = LOTTERY.baselineToMin) {
+/**
+ * The lottery (7 December 2026: peaks on the pool of the entry price, lib/core/odds.ts lotteryOnEntryPool). graduatedAt:
+ * graduation time per sampled pool (graduations table); without it a pool counts as not graduated. PumpSwap pools are
+ * graduated tokens already (their own row): no graduation of their own. `after` = the graduates' peaks after graduation
+ * against the first price on the new pool.
+ */
+export function lottery(pools: Pool[], launchpads: string[], graduatedAt: Map<string, number> = new Map()) {
   const group = pools.filter((p) => launchpads.includes(p.launchpad));
   const priced = group.filter((p) => p.minutes.some((m) => m.close != null));
   const multiples: Array<{ m: number; w: number }> = [];
-  let noBaseline = 0;
+  const after: Array<{ m: number; w: number }> = [];
+  let noBaseline = 0, mixedEntry = 0;
   for (const p of priced) {
-    const m = lotteryMultiple(p.minutes, p.createdAt, baselineFromMin, baselineToMin);
-    if (m === null) noBaseline += 1;
-    else multiples.push({ m, w: p.w });
+    const r = lotteryOnEntryPool(p.minutes, p.createdAt, p.launchpad === "pumpswap" ? null : graduatedAt.get(p.address) ?? null);
+    if (r.kind === "noBaseline") noBaseline += 1;
+    else if (r.kind === "mixed") mixedEntry += 1;
+    else {
+      multiples.push({ m: r.onEntryPool, w: p.w });
+      if (r.afterGraduation !== null) after.push({ m: r.afterGraduation, w: p.w });
+    }
   }
   /* Several launchpads: weighted by launches (weights.ts), interval on the effective sample size; one launchpad: plain. */
   const weighted = launchpads.length > 1;
+  const levels = (items: Array<{ m: number; w: number }>) => LOTTERY.multiples.map((x) => {
+    const share = weightedShare(items.map((r) => ({ x: r.m >= x, w: weighted ? r.w : 1 })));
+    const k = share.k;
+    /* "1 in N": N = 1/p; the interval is the inverse of the share's interval. */
+    /* a lower bound below 1e-9 % is 0 (floating point): the upper end of "1 in N" is then open (∞) */
+    return { multiple: x, k, n: items.length, pct: share.pct, oneIn: k ? 100 / share.pct : null, oneInLow: share.high ? 100 / share.high : null, oneInHigh: share.low > 1e-9 ? 100 / share.low : null };
+  });
   const nEff = weightedShare(multiples.map((r) => ({ x: false, w: weighted ? r.w : 1 }))).nEff;
   return {
-    launchpads, weighted, nEff, pools: group.length, priced: priced.length, noBaseline, measured: multiples.length, baselineFromMin, baselineToMin,
-    reached: LOTTERY.multiples.map((x) => {
-      const share = weightedShare(multiples.map((r) => ({ x: r.m >= x, w: weighted ? r.w : 1 })));
-      const k = share.k;
-      /* "1 in N": N = 1/p; the interval is the inverse of the share's interval. */
-      /* a lower bound below 1e-9 % is 0 (floating point): the upper end of "1 in N" is then open (∞) */
-      return { multiple: x, k, n: multiples.length, pct: share.pct, oneIn: k ? 100 / share.pct : null, oneInLow: share.high ? 100 / share.high : null, oneInHigh: share.low > 1e-9 ? 100 / share.low : null };
-    }),
+    launchpads, weighted, nEff, pools: group.length, priced: priced.length, noBaseline, mixedEntry, measured: multiples.length,
+    baselineFromMin: LOTTERY.baselineFromMin, baselineToMin: LOTTERY.baselineToMin,
+    reached: levels(multiples),
+    after: { measured: after.length, nEff: weightedShare(after.map((r) => ({ x: false, w: weighted ? r.w : 1 }))).nEff, reached: levels(after) },
   };
 }
 
