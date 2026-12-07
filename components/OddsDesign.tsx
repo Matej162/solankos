@@ -11,7 +11,7 @@ import { Info, Tooltip } from "@/components/Tooltip";
 export type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
 export type LotteryRow = { launchpads: string[]; weighted?: boolean; nEff?: number; pools: number; priced: number; noBaseline: number; measured: number; reached: Reach[] };
 export type Band = TraitBand & { low: number; high: number; low24?: number; high24?: number };
-export type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[]; since?: string }> };
+export type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[]; since?: string; fixed?: "ever" | "day"; overall?: Band; eligible?: number }> };
 
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
 /* a share in percent: two decimals under 1 %, one under 10 %, whole from 10 % */
@@ -78,70 +78,86 @@ export function Ladder({ rows, swap, head, lead }: { rows: LotteryRow[]; swap?: 
   );
 }
 
+
 const PHRASE: Record<string, Record<string, string>> = {
   socials: { "Has X or website": "an X account or a website", "No socials": "no website, X, Telegram or Discord" },
   dev: { "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%" },
   gt: { "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" },
+  early: { "0–2 min": "trades in 0–2 of their first 15 minutes", "3–9 min": "trades in 3–9 of their first 15 minutes", "10–15 min": "trades in 10–15 of their first 15 minutes" },
 };
-const OUT: Record<TraitOutcome, string> = { ever: "ever alive", alive24: "alive at 24 h" };
+type Shown = TraitOutcome | "day";
+const OUT: Record<Shown, string> = { ever: "ever alive", alive24: "alive at 24 h", day: "alive a day later" };
+type Trait = Traits["traits"][number];
+/* A trait with a fixed outcome (Early trading: alive a day later; Socials: ever alive) ignores the switch. Its numbers
+ * are read from k/pct (Early trading stores the same numbers in k24/pct24). */
+const shownOf = (tr: Trait, outcome: TraitOutcome): Shown => tr.fixed ?? outcome;
+const readOf = (tr: Trait, outcome: TraitOutcome): TraitOutcome => (tr.fixed ? "ever" : outcome);
 
-/** The strongest valid "× gap" of one set of traits, or null (the rule in lib/core/odds.ts). */
+/** The strongest valid "× gap" of one set of traits, or null (the rule in lib/core/odds.ts); each trait by its own outcome. */
 export function strongest(t: Traits, outcome: TraitOutcome) {
-  let top: { id: string; label: string; c: ReturnType<typeof traitCompare> } | null = null;
+  let top: { id: string; label: string; shown: Shown; c: ReturnType<typeof traitCompare> } | null = null;
   for (const tr of t.traits) {
     if (traitOneBand(tr.bands)) continue;
-    const c = traitCompare(tr.bands, outcome);
-    if (c.gap !== null && (!top || c.gap > top.c.gap!)) top = { id: tr.id, label: tr.label, c };
+    const c = traitCompare(tr.bands, readOf(tr, outcome));
+    if (c.gap !== null && (!top || c.gap > top.c.gap!)) top = { id: tr.id, label: tr.label, shown: shownOf(tr, outcome), c };
   }
   return top;
 }
-/* 24 h needs one trait whose best shown band has MIN_BEST_ALIVE tokens alive at 24 h */
-const can24 = (t: Traits) => t.traits.some((tr) => !traitOneBand(tr.bands) && traitCompare(tr.bands, "alive24").shown.length >= 2 && traitCompare(tr.bands, "alive24").bestAlive >= TRAIT_RULE.minBestAlive);
+/* 24 h needs one switchable trait whose best shown band has MIN_BEST_ALIVE tokens alive at 24 h */
+const can24 = (t: Traits) => t.traits.some((tr) => !tr.fixed && !traitOneBand(tr.bands) && traitCompare(tr.bands, "alive24").shown.length >= 2 && traitCompare(tr.bands, "alive24").bestAlive >= TRAIT_RULE.minBestAlive);
 
 export function insightText(t: Traits, outcome: TraitOutcome, who: string) {
   const s = strongest(t, outcome);
   if (!s) return `No trait shows a clear difference yet: a band needs ${TRAIT_RULE.minBand} tokens and the better one ${TRAIT_RULE.minBestAlive} ${OUT[outcome]}.`;
   const { best, worst, gap } = s.c;
-  const k = (b: Band | TraitBand) => (outcome === "ever" ? b.k : b.k24 ?? 0), p = (b: Band | TraitBand) => (outcome === "ever" ? b.pct : b.pct24) ?? 0;
-  return `${who} tokens with ${PHRASE[s.id]?.[best!.label] ?? best!.label} were ${OUT[outcome]} ${gapText(gap!)} as often as those with ${PHRASE[s.id]?.[worst!.label] ?? worst!.label}: ${k(best!)} of ${big(best!.n)} (${pc(p(best!))}) against ${k(worst!)} of ${big(worst!.n)} (${pc(p(worst!))}).`;
+  const o = s.shown === "alive24" ? "alive24" : "ever";
+  const k = (b: Band | TraitBand) => (o === "ever" ? b.k : b.k24 ?? 0), p = (b: Band | TraitBand) => (o === "ever" ? b.pct : b.pct24) ?? 0;
+  return `${who} tokens with ${PHRASE[s.id]?.[best!.label] ?? best!.label} were ${OUT[s.shown]} ${gapText(gap!)} as often as those with ${PHRASE[s.id]?.[worst!.label] ?? worst!.label}: ${k(best!)} of ${big(best!.n)} (${pc(p(best!))}) against ${k(worst!)} of ${big(worst!.n)} (${pc(p(worst!))}).`;
 }
 
+const NOTE: Record<string, (tr: Trait) => string> = {
+  socials: (tr) => `Links listed in CoinGecko Token Info when the token was captured: a website or an X account, against none of website, X, Telegram and Discord. Tokens with only Telegram or only Discord are in neither band. Stored from the capture of ${tr.since ?? "7 Dec"} on; earlier tokens are not filled in, because Token Info read now is not the state at launch. Outcome: ever alive.`,
+  early: () => "Minutes with at least one trade among the first 15 after launch, from the minute chart. Outcome: alive a day later, a real market at 25 h after launch or later. Its 24-hour window then starts after the first hour, so the first 15 minutes are not part of it and early volume cannot count twice. Tokens read at least 25 h after launch.",
+};
+
 function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who: string }) {
-  const avg = (outcome === "ever" ? t.overall.pct : t.overall.pct24) ?? 0;
-  const pctOf = (b: TraitBand) => (outcome === "ever" ? b.pct : b.pct24) ?? 0;
-  const kOf = (b: TraitBand) => (outcome === "ever" ? b.k : b.k24 ?? 0);
+  const avgOf = (tr: Trait) => { const o = readOf(tr, outcome), b = tr.overall ?? t.overall; return (o === "ever" ? b.pct : b.pct24) ?? 0; };
+  const pctOf = (tr: Trait, b: TraitBand) => (readOf(tr, outcome) === "ever" ? b.pct : b.pct24) ?? 0;
+  const kOf = (tr: Trait, b: TraitBand) => (readOf(tr, outcome) === "ever" ? b.k : b.k24 ?? 0);
   /* one scale for every bar in the card, so bars compare across traits */
-  const max = Math.max(avg, ...t.traits.flatMap((tr) => traitCompare(tr.bands, outcome).shown.map(pctOf)), 0.1) * 1.08;
+  const max = Math.max(...t.traits.map(avgOf), ...t.traits.flatMap((tr) => traitCompare(tr.bands, readOf(tr, outcome)).shown.map((b) => pctOf(tr, b))), 0.1) * 1.08;
   return (
     <div className="od-traits">
       {t.traits.map((tr) => {
         const only = traitOneBand(tr.bands);
-        const c = traitCompare(tr.bands, outcome);
+        const c = traitCompare(tr.bands, readOf(tr, outcome));
         const pair = c.worst ? [c.best!, c.worst] : c.best ? [c.best] : [];
-        const noneInWorst = c.gap === null && c.worst && pctOf(c.worst) === 0 && c.bestAlive >= TRAIT_RULE.minBestAlive;
+        const noneInWorst = c.gap === null && c.worst && pctOf(tr, c.worst) === 0 && c.bestAlive >= TRAIT_RULE.minBestAlive;
         const hidden = tr.bands.filter((b) => b.n > 0 && b.n < TRAIT_RULE.minBand);
+        const avg = avgOf(tr);
         return (
-          <div className="od-trait" key={tr.id}>
+          <div className="od-trait" key={tr.id} data-trait={tr.id}>
             <div className="od-trait-head">
               <b>{tr.label}</b>
-              {tr.id === "socials" && <Info text={`Links listed in CoinGecko Token Info when the token was captured: a website or an X account, against none of website, X, Telegram and Discord (tokens with only Telegram or Discord are in neither band). Stored from the capture of ${tr.since ?? "7 Dec"} on; earlier tokens are not filled in, because Token Info read now is not the state at launch.`} />}
+              {NOTE[tr.id] && <Info text={NOTE[tr.id](tr)} />}
               {!only && <span className="mono od-gap" data-on={c.gap !== null || undefined}>{c.gap !== null ? `${gapText(c.gap)} gap` : noneInWorst ? "none alive in the lower band" : `no clear difference yet${tr.since && c.gap === null ? ` · collecting since ${tr.since}` : ""}`}</span>}
             </div>
+            <span className="mono od-out" data-fixed={tr.fixed ? true : undefined}>{`${OUT[shownOf(tr, outcome)]}${tr.fixed ? " · own outcome" : ""}${tr.overall ? ` · avg ${pc(avg)}, n=${big(tr.overall.n)}` : ""}`}</span>
             {only ? (
               <p className="od-one">{`At launch almost every ${who} token has ${PHRASE[tr.id]?.[only.label] ?? `${tr.label.toLowerCase()} ${only.label}`}, so this trait cannot separate survivors (n=${big(only.n)}).`}</p>
             ) : pair.length ? pair.map((b, i) => (
               <div className="od-band" key={b.label}>
                 <span>{b.label}</span>
                 <span className="od-track">
-                  <span className="od-bar" data-best={i === 0 && pair.length > 1 && c.gap !== null ? true : undefined} style={{ width: `${(pctOf(b) / max) * 100}%` }} />
+                  <span className="od-bar" data-best={i === 0 && pair.length > 1 && c.gap !== null ? true : undefined} style={{ width: `${(pctOf(tr, b) / max) * 100}%` }} />
                   <span className="od-avg" style={{ left: `${(avg / max) * 100}%` }} />
                 </span>
-                <b>{pc(pctOf(b))}</b>
-                <Tooltip text={`${kOf(b)} of ${big(b.n)} ${OUT[outcome]}${t.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
+                <b>{pc(pctOf(tr, b))}</b>
+                <Tooltip text={`${kOf(tr, b)} of ${big(b.n)} ${OUT[shownOf(tr, outcome)]}${t.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
               </div>
-            )) : <p className="od-one">{`No band has ${TRAIT_RULE.minBand} tokens yet.`}</p>}
+            )) : <p className="od-one">{tr.since ? `Collecting since ${tr.since}: no band has ${TRAIT_RULE.minBand} tokens yet.` : `No band has ${TRAIT_RULE.minBand} tokens yet.`}</p>}
             {!only && hidden.length > 0 && <span className="od-few">{`${hidden.map((b) => `${b.label} (n=${b.n})`).join(", ")}: under ${TRAIT_RULE.minBand} tokens, not shown`}</span>}
-            {!only && c.shown.length > 2 && <span className="od-few">{`${c.shown.filter((b) => b !== c.best && b !== c.worst).map((b) => `${b.label} ${pc(pctOf(b))} (n=${big(b.n)})`).join(", ")}: middle band`}</span>}
+            {!only && c.shown.length > 2 && <span className="od-few">{`${c.shown.filter((b) => b !== c.best && b !== c.worst).map((b) => `${b.label} ${pc(pctOf(tr, b))} (n=${big(b.n)})`).join(", ")}: middle band`}</span>}
           </div>
         );
       })}
@@ -149,20 +165,20 @@ function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who:
   );
 }
 
-/** "What goes with survival": best vs worst band per trait, Ever alive / Alive 24 h. */
+/** "What goes with survival": best vs worst band per trait in a 2×2 grid; the switch applies to GT Score and developer share. */
 export function TraitsCard({ traits, launches, def }: { traits: Traits; launches?: Traits; def: string }) {
   const [outcome, setOutcome] = useState<TraitOutcome>("ever");
   const ok24 = can24(traits);
   const avg = (t: Traits) => pc((outcome === "ever" ? t.overall.pct : t.overall.pct24) ?? 0);
   const button = (o: TraitOutcome, label: string, disabled = false) => {
     const b = <button className="mono" data-on={outcome === o} disabled={disabled} onClick={() => setOutcome(o)}>{label}</button>;
-    return disabled ? <Tooltip text={`not enough data yet: no trait has ${TRAIT_RULE.minBestAlive} tokens alive at 24 h in its better band`}>{b}</Tooltip> : b;
+    return disabled ? <Tooltip text={`not enough data yet: neither GT Score nor developer share has ${TRAIT_RULE.minBestAlive} tokens alive at 24 h in its better band`}>{b}</Tooltip> : b;
   };
   return (
     <div className="dz-block" data-alive24={ok24 ? "on" : "off"} style={{ borderTop: "1px solid var(--line)" }}>
       <div className="dz-block-head">
         <h3>What goes with survival</h3>
-        <Info text={`Launch traits read from CoinGecko Token Info near launch, against the share ${OUT[outcome]}. Each trait shows its best and worst band; a band needs ${TRAIT_RULE.minBand} tokens, a “× gap” also ${TRAIT_RULE.minBestAlive} alive in the better band. The dashed line is the average.`} />
+        <Info text={`Launch traits against survival. Each trait shows its best and worst band; a band needs ${TRAIT_RULE.minBand} tokens, a “× gap” also ${TRAIT_RULE.minBestAlive} alive in the better band. The switch sets the outcome for GT Score and developer share; Early trading and Socials keep their own outcome, written under their name. The dashed line is the average for that outcome.`} />
         <span className="mono">{`best vs worst band · n=${big(traits.eligible)} pump.fun · ${def}`}</span>
         <span className="dz-head-right">
           <span className="mono od-avg-key">{`avg ${avg(traits)}`}</span>

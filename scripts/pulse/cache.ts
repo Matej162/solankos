@@ -4,6 +4,7 @@ import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
 import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights.ts";
 import { lifetime } from "./lifetimes.ts";
+import { DAY_LATER_HOURS, realMarketFrom, tradedMinutes } from "../../lib/core/survival-rules.ts";
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
 import { isLaunch, launchWindows, weightedShare } from "./weights.ts";
 
@@ -98,15 +99,37 @@ function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
     launchpads, weighted,
     eligible: base.length,
     overall: band("all", () => true),
+    /* the 2×2 grid on /odds, in this order (Matej, 7 December 2026) */
     traits: [
-      { id: "dev", label: "Developer wallet share", bands: [band("0%", (p) => p.has_developer === 1 && num(p.dev_holding_pct) === 0), band("0–5%", (p) => inRange(num(p.dev_holding_pct), 1e-9, 5.0001)), band("Over 5%", (p) => inRange(num(p.dev_holding_pct), 5.0001, 1e9))] },
       { id: "gt", label: "GT Score at launch", bands: [band("Under 40", (p) => inRange(num(p.gt_score), -1, 40)), band("40–70", (p) => inRange(num(p.gt_score), 40, 70)), band("70 or higher", (p) => inRange(num(p.gt_score), 70, 1e9))] },
+      { id: "dev", label: "Developer wallet share", bands: [band("0%", (p) => p.has_developer === 1 && num(p.dev_holding_pct) === 0), band("0–5%", (p) => inRange(num(p.dev_holding_pct), 1e-9, 5.0001)), band("Over 5%", (p) => inRange(num(p.dev_holding_pct), 5.0001, 1e9))] },
+      early(pools, definition, launchpads),
       /* Socials at launch (Matej, 7 December 2026): stored from the capture of 7 December on, never filled in for earlier
        * tokens (Token Info read today is not the state at launch). Top-10 holder share left the card the same day: on a
        * bonding curve almost every token sits above 90%, so it cannot separate survivors (Q&A on /odds). */
-      { id: "socials", label: "Socials at launch", since: SOCIALS_SINCE, bands: [band("Has X or website", (p) => p.socials === "xweb"), band("No socials", (p) => p.socials === "none")] },
+      { id: "socials", label: "Socials at launch", fixed: "ever" as const, since: SOCIALS_SINCE, bands: [band("Has X or website", (p) => p.socials === "xweb"), band("No socials", (p) => p.socials === "none")] },
     ],
   };
+}
+
+/**
+ * Early trading (Matej, 7 December 2026): minutes with a trade among the first 15 after launch, against "alive a day
+ * later" (a real trade at 25 h or later: its 24 h window starts after the first hour, so the first 15 minutes are not in
+ * it and the link is not mechanical). Its own base: daily capture, read at least 25 h after launch (no Token Info
+ * needed). The outcome is fixed (the Ever alive / Alive 24 h switch does not apply); k/pct and k24/pct24 carry the same
+ * numbers so the shared bar code reads them either way.
+ */
+function early(pools: Pool[], definition: Definition, launchpads: string[]) {
+  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.capture_kind === "daily" && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
+  const weighted = launchpads.length > 1;
+  const hit = new Map(base.map((p) => [p.address, realMarketFrom(p.minutes, p.createdAt, DAY_LATER_HOURS, definition)]));
+  const traded = new Map(base.map((p) => [p.address, tradedMinutes(p.minutes, p.createdAt)]));
+  const band = (label: string, lo: number, hi: number) => {
+    const g = label === "all" ? base : base.filter((p) => traded.get(p.address)! >= lo && traded.get(p.address)! <= hi);
+    const s = weightedShare(g.map((p) => ({ x: hit.get(p.address)!, w: weighted ? p.w : 1 })));
+    return { label, k: s.k, n: s.n, pct: s.pct, low: s.low, high: s.high, k24: s.k, pct24: s.pct, low24: s.low, high24: s.high };
+  };
+  return { id: "early", label: "Early trading", fixed: "day" as const, eligible: base.length, overall: band("all", 0, 15), bands: [band("0–2 min", 0, 2), band("3–9 min", 3, 9), band("10–15 min", 10, 15)] };
 }
 
 /** Launch hour (UTC): share ever alive per hour, and a chi-square test of "the same in every hour". */

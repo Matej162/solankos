@@ -54,7 +54,7 @@ const rebuilt = pools.filter((p) => !HEADLINE.has(p.capture_kind));
 const MIN_ALIVE = 5;
 
 /* ---------- the rule, written again ---------- */
-type Life = { hours: number; alive: boolean; ever: boolean };
+type Life = { hours: number; alive: boolean; ever: boolean; last: number };
 function life(address: string, created: number, observed: number, def: Def): Life {
   const c = candles.get(address) ?? [];
   const { v, t } = RULES[def];
@@ -69,8 +69,8 @@ function life(address: string, created: number, observed: number, def: Def): Lif
     const vol24 = pre[i + 1] - pre[from24], minutes24 = i + 1 - from24, vol1 = pre[i + 1] - pre[from1];
     if (vol24 >= v && minutes24 >= t && vol1 >= v / 24) last = c[i][0] + 60;
   }
-  if (last >= 0 && last >= observed - 6 * 3_600) return { hours: (observed - created) / 3_600, alive: true, ever: true };
-  return { hours: last < 0 ? 0 : Math.max(0, (last - created) / 3_600), alive: false, ever: last >= 0 };
+  if (last >= 0 && last >= observed - 6 * 3_600) return { hours: (observed - created) / 3_600, alive: true, ever: true, last };
+  return { hours: last < 0 ? 0 : Math.max(0, (last - created) / 3_600), alive: false, ever: last >= 0, last };
 }
 /* alive (and observed) at t, and state known at t */
 const aliveAt = (l: Life, t: number) => l.ever && (l.hours > t || (l.alive && l.hours >= t));
@@ -343,7 +343,12 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
 }
 
 /* the traits on the card (7 December 2026: top-10 holder share replaced by socials, explained in the Q&A) */
-const TRAIT_IDS = ["dev", "gt", "socials"];
+const TRAIT_IDS = ["gt", "dev", "early", "socials"];
+/* the Ever alive / Alive 24 h switch applies to these; Early trading (alive a day later) and Socials (ever alive) are fixed */
+const SWITCHED = ["gt", "dev"];
+/* early trading, written again: traded minutes among the first 15 candles from launch (launch minute first) */
+const tradedIn15 = (address: string, created: number) => { const first = Math.floor(created / 60); return new Set((candles.get(address) ?? []).filter(([t, v]) => v > 0 && Math.floor(t / 60) >= first && Math.floor(t / 60) < first + 15).map(([t]) => Math.floor(t / 60))).size; };
+const EARLY: Array<[string, number, number]> = [["0–2 min", 0, 2], ["3–9 min", 3, 9], ["10–15 min", 10, 15]];
 expect.push({ path: "/odds", what: "traits: top-10 left the card, Q&A explains why", must: ["t top-10 holder share shown?", "bonding curve", "Socials at launch"], mustNot: ["Top-10 holder share</b>"] });
 const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
 /* ---------- launch traits, written again ----------
@@ -373,14 +378,26 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
       const shareOf = (g: typeof base) => share(g.map((p) => ({ hit: !!ever.get(p.address), w: weighted ? weight(p) : 1 })));
       const shareOf24 = (g: typeof base) => share(g.map((p) => ({ hit: !!at24.get(p.address), w: weighted ? weight(p) : 1 })));
       const page = odds?.[key];
+      /* early trading: its own base (daily, read >= 25 h after launch); hit = a real trade at 25 h or later */
+      const earlyBase = measured.filter((p) => filter(p.launchpad) && p.capture_kind === "daily" && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 25 * 3_600_000);
+      const dayHit = new Map(earlyBase.map((p) => { const c = Date.parse(p.created_at) / 1000; return [p.address, life(p.address, c, Date.parse(p.observed_at!) / 1000, def).last >= c + 25 * 3_600]; }));
+      const earlyBands = EARLY.map(([b, lo, hi]) => { const g = earlyBase.filter((p) => { const m = tradedIn15(p.address, Date.parse(p.created_at) / 1000); return m >= lo && m <= hi; }); const sh = share(g.map((p) => ({ hit: !!dayHit.get(p.address), w: weighted ? weight(p) : 1 }))); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; });
+      const pageEarly = page?.traits?.find((t: { id: string }) => t.id === "early");
+      add(`${def}: traits ${label}, early: average alive a day later (%)`, pageEarly?.overall?.pct, share(earlyBase.map((p) => ({ hit: !!dayHit.get(p.address), w: weighted ? weight(p) : 1 }))).pct, "%");
+      add(`${def}: traits ${label}, early: n (read >= 25 h)`, pageEarly?.eligible, earlyBase.length, "");
+      for (const e of earlyBands) {
+        const b = pageEarly?.bands?.find((x: { label: string }) => x.label === e.b);
+        add(`${def}: traits ${label}, early ${e.b} alive a day later (%)`, e.n ? b?.pct : null, e.n ? e.pct : null, "%");
+        add(`${def}: traits ${label}, early ${e.b} (n)`, b?.n, e.n, "");
+      }
       add(`${def}: traits ${label}, average ever alive (%)`, page?.overall?.pct, shareOf(base).pct, "%");
       add(`${def}: traits ${label}, n`, page?.eligible, base.length, "");
       add(`${def}: traits ${label}, average alive at 24 h (%)`, page?.overall?.pct24, shareOf24(base).pct, "%");
       /* wording on /odds (strict): a trait where one band holds >= 90 % of the tokens with it read and the others fewer
        * than 30 together is one sentence; GT Score: the two bands with tokens, as counts; never a "× gap" ratio */
       if (def === "strict") {
-        const phrase: Record<string, string> = { "Has X or website": "an X account or a website", "No socials": "no website, X, Telegram or Discord", "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%", "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" };
-        for (const trait of TRAIT_IDS) {
+        const phrase: Record<string, string> = { "0–2 min": "trades in 0–2 of their first 15 minutes", "3–9 min": "trades in 3–9 of their first 15 minutes", "10–15 min": "trades in 10–15 of their first 15 minutes", "Has X or website": "an X account or a website", "No socials": "no website, X, Telegram or Discord", "0%": "a developer wallet holding 0%", "0–5%": "a developer wallet holding up to 5%", "Over 5%": "a developer wallet holding over 5%", "Under 40": "a GT Score under 40", "40–70": "a GT Score of 40–70", "70 or higher": "a GT Score of 70 or higher" };
+        for (const trait of TRAIT_IDS.filter((t) => t !== "early")) {
           const counts = bands.filter(([t]) => t === trait).map(([, b, test]) => ({ b, g: base.filter(test) }));
           const known = counts.reduce((s, c) => s + c.g.length, 0);
           const top = counts.reduce((a, c) => (c.g.length > a.g.length ? c : a));
@@ -394,7 +411,7 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
         const gapOf = (x: number) => `${x >= 9.95 ? x.toFixed(0) : x.toFixed(1)}×`;
         const pcOf = (v: number) => (v === 0 ? "0%" : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
         const compare = (trait: string, outcome: "ever" | "alive24") => {
-          const all = bands.filter(([t]) => t === trait).map(([, b, test]) => { const g = base.filter(test); const sh = outcome === "ever" ? shareOf(g) : shareOf24(g); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; });
+          const all = trait === "early" ? earlyBands : bands.filter(([t]) => t === trait).map(([, b, test]) => { const g = base.filter(test); const sh = outcome === "ever" ? shareOf(g) : shareOf24(g); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; });
           const known = all.reduce((x, c) => x + c.n, 0), top = all.reduce((x, c) => (c.n > x.n ? c : x));
           if (known && top.n / known >= 0.9 && known - top.n < 30) return null;
           const shown = all.filter((c) => c.n >= 30).sort((x, y) => y.pct - x.pct);
@@ -403,6 +420,8 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
           return { shown, best, worst, gap: best.k >= 5 && worst.pct > 0 && best.pct > worst.pct ? best.pct / worst.pct : null };
         };
         const outName = { ever: "ever alive", alive24: "alive at 24 h" } as const;
+        const outOf = (trait: string) => (trait === "early" ? "alive a day later" : "ever alive");
+        expect.push({ path: "/odds", what: "traits: outcome named on fixed traits", must: ["alive a day later · own outcome", "ever alive · own outcome"], mustNot: [] });
         let strongest: { trait: string; c: NonNullable<ReturnType<typeof compare>> } | null = null;
         for (const trait of TRAIT_IDS) {
           const c = compare(trait, "ever");
@@ -413,9 +432,9 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
         }
         if (label === "pump.fun") {
           const who = "pump.fun";
-          if (strongest) { const { best, worst, gap } = strongest.c; expect.push({ path: "/odds", what: "traits pump.fun: strongest gap insight", must: [`${who} tokens with ${phrase[best!.b]} were ever alive ${gapOf(gap!)} as often as those with ${phrase[worst!.b]}: ${best!.k} of ${big(best!.n)} (${pcOf(best!.pct)}) against ${worst!.k} of ${big(worst!.n)} (${pcOf(worst!.pct)}).`, "A correlation, not a cause"], mustNot: [] }); }
+          if (strongest) { const { best, worst, gap } = strongest.c; expect.push({ path: "/odds", what: "traits pump.fun: strongest gap insight", must: [`${who} tokens with ${phrase[best!.b]} were ${outOf(strongest.trait)} ${gapOf(gap!)} as often as those with ${phrase[worst!.b]}: ${best!.k} of ${big(best!.n)} (${pcOf(best!.pct)}) against ${worst!.k} of ${big(worst!.n)} (${pcOf(worst!.pct)}).`, "A correlation, not a cause"], mustNot: [] }); }
           else expect.push({ path: "/odds", what: "traits pump.fun: no valid gap", must: [`No trait shows a clear difference yet: a band needs 30 tokens and the better one 5 ${outName.ever}.`], mustNot: [] });
-          const ok24 = TRAIT_IDS.some((t) => { const c = compare(t, "alive24"); return !!c && c.shown.length >= 2 && c.best!.k >= 5; });
+          const ok24 = SWITCHED.some((t) => { const c = compare(t, "alive24"); return !!c && c.shown.length >= 2 && c.best!.k >= 5; });
           expect.push({ path: "/odds", what: `traits: "Alive 24 h" ${ok24 ? "enabled" : "disabled"}`, must: [`data-alive24="${ok24 ? "on" : "off"}"`], mustNot: [] });
         }
       }

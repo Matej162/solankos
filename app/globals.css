@@ -475,7 +475,11 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .od-cell[data-kind="none"] { background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in oklch, var(--muted) 16%, transparent) 5px 6px); box-shadow: inset 0 0 0 1px var(--line); }
 .od-cell[data-kind="none"] b, .od-cell[data-kind="empty"] b { font-weight: 500; color: var(--text2); }
 .od-ladder tr[data-swap] > td { padding-top: 12px; }
-.od-traits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 40px; }
+/* 2×2 grid (Design): two columns from 900px, one below */
+.od-traits { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 40px; }
+@media (min-width: 900px) { .od-traits { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.od-out { font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--dim); margin-top: -4px; }
+.od-out[data-fixed] { color: var(--text2); }
 .od-trait { display: flex; flex-direction: column; gap: 8px; padding: 14px 0; border-top: 1px solid var(--line); }
 .od-trait-head { display: flex; align-items: center; gap: 4px; }
 .od-trait-head b { font: 600 13.5px/1.2 var(--font-geist), sans-serif; }
