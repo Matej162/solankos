@@ -3,9 +3,8 @@ import { resolve } from "node:path";
 import { LOTTERY_RULE, lotteryMultiple, traitCompare, TRAIT_RULE, type TraitBand } from "../../lib/core/odds.ts";
 import { DAY_LATER_HOURS, DEFINITIONS, lifetime, realMarketFrom, tradedMinutes, type Definition } from "../../lib/core/survival-rules.ts";
 import { openStore } from "./store.ts";
-import { LAUNCH_PADS, load, lottery, type Pool } from "./workspace.ts";
+import { LAUNCH_PADS, load, type Pool } from "./workspace.ts";
 import { weightedShare } from "./weights.ts";
-import measured from "../../lib/measured/graduation-measured.json" with { type: "json" };
 
 /**
  * Read-only report for decisions on Odds (Matej, 7 December 2026), run after cache.ts in the cache-only workflow: only
@@ -32,8 +31,6 @@ const grads = new Map(gradRows.map((r) => [r.address, r.migrated_created_at]));
 const gradPool = new Map(gradRows.map((r) => [r.address, r.migrated_pool]));
 /* which pools' minute candles were read into ohlcv_minutes for a sampled pool (launch pool, and the migrated pool once found) */
 const fetchedPools = new Map((await db.all<{ address: string; pools: string }>("SELECT address, pools FROM lifetime_fetch")).map((r) => [r.address, r.pools.split(",").filter(Boolean)]));
-/* C (7 December 2026): token mints of PumpSwap and pump.fun pools, for the PumpSwap sample check */
-const mintOf = new Map((await db.all<{ address: string; token_address: string }>("SELECT address, token_address FROM pools WHERE launchpad IN ('pumpswap', 'pump-fun')")).map((r) => [r.address, r.token_address]));
 await db.close();
 
 const lines: string[] = [];
@@ -291,50 +288,6 @@ for (const def of Object.values(DEFINITIONS) as Definition[]) {
     const rows = B_BANDS.map(([label, lo, hi]) => share(gItems.filter((i) => i.minutesToGrad >= lo && i.minutesToGrad < hi).map((i) => ({ x: test(lifetime(i.after, i.g, i.p.observedAt, def)), w: 1 })), label));
     say(`| ${name} | ${rows.map((r) => `${r.label}: ${r.k}/${big(r.n)} ${pc(r.pct)}${r.n ? ` [${pc(r.low)}–${pc(r.high)}]` : ""}`).join(" · ")} | ${verdict(rows)} |`);
   }
-}
-
-/* ---------- C PumpSwap sample and odd-price pump.fun graduates (Matej, 7 December 2026; read only, no call) ---------- */
-{
-  say();
-  say("## C PumpSwap sample: which tokens, and the key numbers by group");
-  say();
-  say('Mint suffix: pump.fun gives its token mints the suffix "pump"; its share among sampled pump.fun curves tells how good a marker it is. Quote = the pool name after " / ". Same pools as the page (daily capture and catch-ups).');
-  const pumpMint = (p: Pool) => (mintOf.get(p.address) ?? "").endsWith("pump");
-  const quoteSol = (p: Pool) => (p.name ?? "").split(" / ")[1] === "SOL";
-  const curves = pools.filter((p) => p.launchpad === "pump-fun"), swaps = pools.filter((p) => p.launchpad === "pumpswap");
-  const cShare = curves.filter(pumpMint).length / Math.max(1, curves.length), sShare = swaps.filter(pumpMint).length / Math.max(1, swaps.length);
-  say();
-  say(`- pump.fun curves with a "pump" mint: ${big(curves.filter(pumpMint).length)} of ${big(curves.length)} (${pc(cShare * 100)})`);
-  say(`- PumpSwap pools with a "pump" mint: ${big(swaps.filter(pumpMint).length)} of ${big(swaps.length)} (${pc(sShare * 100)}); quote SOL: ${big(swaps.filter(quoteSol).length)}`);
-  say(`- estimate of PumpSwap pools that are pump.fun tokens: ${pc((sShare / Math.max(1e-9, cShare)) * 100)} (share of "pump" mints over the marker's hit rate; an estimate, not a per-pool class)`);
-  const curveMints = new Set(curves.map((c) => mintOf.get(c.address)));
-  say(`- PumpSwap pools whose pump.fun curve is also sampled: ${big(swaps.filter((s) => curveMints.has(mintOf.get(s.address))).length)}`);
-  say();
-  say("| group | n | definition | ever alive | alive at 24 h (observed ≥ 24 h) | lottery 2× | lottery 10× |");
-  say("|---|---|---|---|---|---|---|");
-  const groups: Array<[string, Pool[]]> = [["all PumpSwap", swaps], ['"pump" mint', swaps.filter(pumpMint)], ["other mint", swaps.filter((p) => !pumpMint(p))]];
-  for (const [label, g] of groups) {
-    const lot = lottery(g, ["pumpswap"]);
-    const lk = (i: number) => `${lot.reached[i].k} of ${big(lot.measured)}`;
-    for (const def of Object.values(DEFINITIONS)) {
-      const items = g.map((p) => ({ p, l: lifetime(p.minutes, p.createdAt, p.observedAt, def) }));
-      const ever = items.filter((x) => x.l.everAlive).length;
-      const old = items.filter((x) => x.p.observedAt - x.p.createdAt >= 86_400);
-      const a24 = old.filter((x) => x.l.everAlive && x.l.hours >= 24).length;
-      say(`| ${label} | ${big(g.length)} | ${def.name} | ${ever} of ${big(g.length)} (${pc((ever / Math.max(1, g.length)) * 100)}) | ${a24} of ${big(old.length)} (${pc((a24 / Math.max(1, old.length)) * 100)}) | ${lk(0)} | ${lk(1)} |`);
-    }
-  }
-  say();
-  say("## C2 pump.fun lottery (b) and the graduates whose curve prices end below the curve's starting price");
-  say();
-  const odd = new Set((measured as { rows: Array<{ address: string; completed?: boolean }> }).rows.filter((r) => r.completed === false).map((r) => r.address));
-  const gAt = new Map([...grads].flatMap(([a, t]) => (t ? [[a, Date.parse(t) / 1000] as [string, number]] : [])));
-  const all = lottery(curves, ["pump-fun"], gAt), without = lottery(curves.filter((p) => !odd.has(p.address)), ["pump-fun"], gAt), only = lottery(curves.filter((p) => odd.has(p.address)), ["pump-fun"], gAt);
-  say(`Odd-price graduates (graduation-measured.json, completed = false): ${odd.size}; in the sampled pump.fun pools here: ${curves.filter((p) => odd.has(p.address)).length}.`);
-  say();
-  say("| pump.fun pools | measured | 2× | 10× | 100× |");
-  say("|---|---|---|---|---|");
-  for (const [label, l] of [["all (as the page)", all], ["without odd-price graduates", without], ["odd-price graduates only", only]] as const) say(`| ${label} | ${big(l.measured)} | ${l.reached[0].k} | ${l.reached[1].k} | ${l.reached[2].k} |`);
 }
 
 const text = lines.join("\n") + "\n";
