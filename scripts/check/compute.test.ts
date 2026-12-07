@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { gapText, lotteryMultiple, traitCompare, traitOneBand } from "../../lib/core/odds.ts";
+import { gapText, lotteryMultiple, noGapText, traitCompare, traitOneBand } from "../../lib/core/odds.ts";
 import { DEFINITIONS, lifetime } from "../../lib/core/survival-rules.ts";
 import { openDb } from "../pulse/db.ts";
 import { etfPanel } from "../pulse/etf-panel.ts";
@@ -170,6 +170,13 @@ test("traits: best vs worst band, × gap only with 30 tokens per band and 5 aliv
   /* the better band under 5 alive: no gap */
   assert.equal(traitCompare([{ label: "a", k: 4, n: 40, pct: 10 }, { label: "b", k: 1, n: 400, pct: 0.25 }], "ever").gap, null);
   assert.equal(gapText(22.4), "22×");
+  /* both bands need 5 alive (7 Dec 2026): production early trading, weighted, 14 of 567 against 1 of 2,710 gave "1597×" */
+  const early = traitCompare([{ label: "10–15 min", k: 14, n: 567, pct: 3.9 }, { label: "0–2 min", k: 1, n: 2710, pct: 0.00244 }], "ever");
+  assert.equal(early.gap, null);
+  assert.equal(noGapText(early, String), "few alive in the lower band · 1 of 2710");
+  assert.equal(noGapText(traitCompare([{ label: "a", k: 6, n: 139, pct: 4.3 }, { label: "b", k: 0, n: 1871, pct: 0 }], "ever"), String), "none alive in the lower band · 0 of 1871");
+  /* the better band under 5: no counts line, "no clear difference yet" */
+  assert.equal(noGapText(traitCompare([{ label: "a", k: 4, n: 40, pct: 10 }, { label: "b", k: 1, n: 400, pct: 0.25 }], "ever"), String), null);
   /* top 10: one band holds 90 % and the rest fewer than 30 → one sentence */
   assert.equal(traitOneBand([{ label: "Under 30%", k: 0, n: 0, pct: null }, { label: "30–60%", k: 0, n: 12, pct: 0 }, { label: "Over 60%", k: 30, n: 1834, pct: 1.6 }])?.label, "Over 60%");
 });

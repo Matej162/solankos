@@ -46,7 +46,7 @@ function verdict(bands: Row[]) {
   if (c.gap !== null) return `${gapOf(c.gap)} gap (${c.best!.label} vs ${c.worst!.label})`;
   if (c.shown.length < 2) return `no clear difference yet (${c.shown.length} band(s) with ≥${TRAIT_RULE.minBand})`;
   if (c.bestAlive < TRAIT_RULE.minBestAlive) return `no clear difference yet (better band ${c.bestAlive} hits, <${TRAIT_RULE.minBestAlive})`;
-  return "no clear difference yet (lower band at 0%)";
+  return `${c.worstAlive ? "few" : "none"} alive in the lower band: ${c.best!.label} ${c.bestAlive}/${big(c.best!.n)} vs ${c.worst!.label} ${c.worstAlive}/${big(c.worst!.n)}, no ratio`;
 }
 function table(title: string, outcome: string, bands: Row[]) {
   say(`| ${title} | ${outcome} | ${bands.map((b) => `${b.label}: ${b.k}/${big(b.n)} ${pc(b.pct)}${b.low !== undefined && b.n ? ` [${pc(b.low)}–${pc(b.high)}]` : ""}`).join(" · ")} | ${verdict(bands)} |`);
@@ -56,7 +56,7 @@ const share = (items: Array<{ x: boolean; w: number }>, label: string): Row => {
 /* ---------- 1 launch traits ---------- */
 say(`# Trait report (${new Date().toISOString()})`);
 say();
-say(`Rule: a band is shown with ≥${TRAIT_RULE.minBand} tokens; a "× gap" when the better shown band has ≥${TRAIT_RULE.minBestAlive} hits and the worse a share above 0. k = pool count, share weighted by launches in the "all" view.`);
+say(`Rule: a band is shown with ≥${TRAIT_RULE.minBand} tokens; a "× gap" only when both bands compared have ≥${TRAIT_RULE.minBestAlive} hits (from 7 December 2026); otherwise counts, no ratio. k = pool count, share weighted by launches in the "all" view.`);
 for (const def of Object.values(DEFINITIONS)) {
   const odds = cache.get(`odds:${def.name}`);
   for (const view of VIEWS) {

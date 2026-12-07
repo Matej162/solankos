@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
-import { lotteryText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
+import { lotteryText, noGapText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
 import { Info, Tooltip } from "@/components/Tooltip";
 
 /*
@@ -132,7 +132,7 @@ function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who:
         const only = traitOneBand(tr.bands);
         const c = traitCompare(tr.bands, readOf(tr, outcome));
         const pair = c.worst ? [c.best!, c.worst] : c.best ? [c.best] : [];
-        const noneInWorst = c.gap === null && c.worst && pctOf(tr, c.worst) === 0 && c.bestAlive >= TRAIT_RULE.minBestAlive;
+        const fewInWorst = noGapText(c, big);
         const hidden = tr.bands.filter((b) => b.n > 0 && b.n < TRAIT_RULE.minBand);
         const avg = avgOf(tr);
         return (
@@ -140,7 +140,7 @@ function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who:
             <div className="od-trait-head">
               <b>{tr.label}</b>
               {NOTE[tr.id] && <Info text={NOTE[tr.id](tr)} />}
-              {!only && <span className="mono od-gap" data-on={c.gap !== null || undefined}>{c.gap !== null ? `${gapText(c.gap)} gap` : noneInWorst ? "none alive in the lower band" : `no clear difference yet${tr.since && c.gap === null ? ` · collecting since ${tr.since}` : ""}`}</span>}
+              {!only && <span className="mono od-gap" data-on={c.gap !== null || undefined}>{c.gap !== null ? `${gapText(c.gap)} gap` : fewInWorst ? fewInWorst : `no clear difference yet${tr.since && c.gap === null ? ` · collecting since ${tr.since}` : ""}`}</span>}
             </div>
             <span className="mono od-out" data-fixed={tr.fixed ? true : undefined}>{`${OUT[shownOf(tr, outcome)]}${tr.fixed ? " · own outcome" : ""}${tr.overall ? ` · avg ${pc(avg)}, n=${big(tr.overall.n)}` : ""}`}</span>
             {only ? (
@@ -178,7 +178,7 @@ export function TraitsCard({ traits, launches, def }: { traits: Traits; launches
     <div className="dz-block" data-alive24={ok24 ? "on" : "off"} style={{ borderTop: "1px solid var(--line)" }}>
       <div className="dz-block-head">
         <h3>What goes with survival</h3>
-        <Info text={`Launch traits against survival. Each trait shows its best and worst band; a band needs ${TRAIT_RULE.minBand} tokens, a “× gap” also ${TRAIT_RULE.minBestAlive} alive in the better band. The switch sets the outcome for GT Score and developer share; Early trading and Socials keep their own outcome, written under their name. The dashed line is the average for that outcome.`} />
+        <Info text={`Launch traits against survival. Each trait shows its best and worst band; a band needs ${TRAIT_RULE.minBand} tokens, a “× gap” also ${TRAIT_RULE.minBestAlive} alive in both bands compared (with fewer in the lower band the card gives the counts, not a ratio). The switch sets the outcome for GT Score and developer share; Early trading and Socials keep their own outcome, written under their name. The dashed line is the average for that outcome.`} />
         <span className="mono">{`best vs worst band · n=${big(traits.eligible)} pump.fun · ${def}`}</span>
         <span className="dz-head-right">
           <span className="mono od-avg-key">{`avg ${avg(traits)}`}</span>

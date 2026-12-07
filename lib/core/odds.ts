@@ -36,8 +36,9 @@ export function lotteryMultiple(minutes: Minute[], createdAt: number, fromMin = 
 
 /**
  * Launch traits on Odds (Matej, 6 December 2026): "best vs worst band". A band is shown only with TRAIT_RULE.minBand
- * tokens; a "× gap" only when the two shown bands compared both have that many and the best has minBestAlive tokens
- * alive (by the chosen outcome), and the worst band's share is above zero. Otherwise "no clear difference yet".
+ * tokens; a "× gap" only when the two shown bands compared both have that many and both have minBestAlive tokens alive
+ * (by the chosen outcome; 7 December 2026: the worse band too). With the better band at minBestAlive and the worse
+ * below it: "few/none alive in the lower band" with counts. Otherwise "no clear difference yet".
  * A trait where one band holds oneBandShare of the tokens with it read (the rest fewer than minBand together) cannot
  * separate survivors and is one sentence. Pure: the page and the tests use it; scripts/pulse/audit.ts writes it again.
  */
@@ -56,11 +57,22 @@ export function traitCompare(bands: TraitBand[], outcome: TraitOutcome) {
   const k = (b: TraitBand) => (outcome === "ever" ? b.k : b.k24 ?? 0);
   const pct = (b: TraitBand) => (outcome === "ever" ? b.pct : b.pct24 ?? null) ?? 0;
   const shown = bands.filter((b) => b.n >= TRAIT_RULE.minBand);
-  if (shown.length < 2) return { shown, best: shown[0] ?? null, worst: null, gap: null as number | null, bestAlive: shown[0] ? k(shown[0]) : 0 };
+  if (shown.length < 2) return { shown, best: shown[0] ?? null, worst: null, gap: null as number | null, bestAlive: shown[0] ? k(shown[0]) : 0, worstAlive: null as number | null };
   const sorted = [...shown].sort((a, b) => pct(b) - pct(a));
   const best = sorted[0], worst = sorted[sorted.length - 1];
-  const gap = k(best) >= TRAIT_RULE.minBestAlive && pct(worst) > 0 && pct(best) > pct(worst) ? pct(best) / pct(worst) : null;
-  return { shown, best, worst, gap, bestAlive: k(best) };
+  /* both bands need minBestAlive hits (Matej, 7 December 2026): with 1–4 in the lower band one token, or one token's
+   * launch weight, decides the ratio (a weighted 1 of 2,710 gave "1597×"); then counts only, no ratio */
+  const gap = k(best) >= TRAIT_RULE.minBestAlive && k(worst) >= TRAIT_RULE.minBestAlive && pct(worst) > 0 && pct(best) > pct(worst) ? pct(best) / pct(worst) : null;
+  return { shown, best, worst, gap, bestAlive: k(best), worstAlive: k(worst) };
+}
+
+/** The label when there is no "× gap": counts without a ratio. */
+export function noGapText(c: ReturnType<typeof traitCompare>, n: (v: number) => string) {
+  if (c.gap !== null) return null;
+  if (c.worst && c.bestAlive >= TRAIT_RULE.minBestAlive && (c.worstAlive ?? 0) < TRAIT_RULE.minBestAlive) {
+    return `${c.worstAlive ? "few" : "none"} alive in the lower band · ${c.worstAlive} of ${n(c.worst.n)}`;
+  }
+  return null;
 }
 
 /** "6.9×" under 10, "22×" from 10 (the same rounding as shares elsewhere). */

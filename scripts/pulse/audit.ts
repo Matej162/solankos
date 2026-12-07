@@ -417,7 +417,8 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
           const shown = all.filter((c) => c.n >= 30).sort((x, y) => y.pct - x.pct);
           if (shown.length < 2) return { shown, gap: null as number | null, best: shown[0], worst: undefined };
           const best = shown[0], worst = shown[shown.length - 1];
-          return { shown, best, worst, gap: best.k >= 5 && worst.pct > 0 && best.pct > worst.pct ? best.pct / worst.pct : null };
+          /* 7 December 2026: both bands need 5 alive for a ratio */
+          return { shown, best, worst, gap: best.k >= 5 && worst.k >= 5 && worst.pct > 0 && best.pct > worst.pct ? best.pct / worst.pct : null };
         };
         const outName = { ever: "ever alive", alive24: "alive at 24 h" } as const;
         const outOf = (trait: string) => (trait === "early" ? "alive a day later" : "ever alive");
@@ -426,8 +427,9 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
         for (const trait of TRAIT_IDS) {
           const c = compare(trait, "ever");
           if (!c) continue;
+          if (c.gap === null) expect.push({ path: "/odds", what: `traits ${label} ${trait}: no ratio`, must: [], mustNot: [`${c.best && c.worst && c.worst.pct > 0 ? gapOf(c.best.pct / c.worst.pct) : "none×"} gap`] });
           if (c.gap !== null) { expect.push({ path: "/odds", what: `traits ${label} ${trait}: × gap`, must: [`${gapOf(c.gap)} gap`], mustNot: [] }); if (!strongest || c.gap > strongest.c.gap!) strongest = { trait, c }; }
-          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: no gap`, must: [c.worst && c.worst.pct === 0 && c.best!.k >= 5 ? "none alive in the lower band" : trait === "socials" ? "no clear difference yet · collecting since 7 Dec" : "no clear difference yet"], mustNot: [] });
+          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: no gap`, must: [c.worst && c.best!.k >= 5 && c.worst.k < 5 ? `${c.worst.k ? "few" : "none"} alive in the lower band · ${c.worst.k} of ${big(c.worst.n)}` : trait === "socials" ? "no clear difference yet · collecting since 7 Dec" : "no clear difference yet"], mustNot: [] });
           for (const x of c.shown) if (x.n < 30) expect.push({ path: "/odds", what: "a band under 30 shown", must: [], mustNot: [`n=${x.n}<`] });
         }
         if (label === "pump.fun") {
