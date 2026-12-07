@@ -1,4 +1,5 @@
 "use client";
+import { LaunchpadMark, LaunchpadLabel } from "@/components/LaunchpadMark";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
@@ -54,7 +55,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
           <button key={c.launchpad} onClick={() => setHidden((h) => (h.includes(c.launchpad) ? h.filter((x) => x !== c.launchpad) : [...h, c.launchpad]))} aria-pressed={!hidden.includes(c.launchpad)}
             style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6, opacity: hidden.includes(c.launchpad) ? 0.4 : 1 }}>
             <span style={{ width: 14, height: 3, borderRadius: 2, background: launchpadColor(c.launchpad) }} />
-            <span style={{ color: "var(--text)" }}>{launchpadName(c.launchpad)}</span><span className="mono" style={{ color: "var(--dim)", fontSize: 11 }}>n={c.pools.toLocaleString("en-US")}</span>
+            {c.launchpad !== "all" && <LaunchpadMark id={c.launchpad} size={13} />}<span style={{ color: "var(--text)" }}>{launchpadName(c.launchpad)}</span><span className="mono" style={{ color: "var(--dim)", fontSize: 11 }}>n={c.pools.toLocaleString("en-US")}</span>
           </button>
         ))}
         <button className="btn" style={{ height: 26, fontSize: 11.5, padding: "0 9px", marginLeft: "auto" }} onClick={() => setTable(!table)}>{table ? "Chart" : "Table"}</button>
@@ -63,7 +64,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
         <div style={{ overflowX: "auto" }}>
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Launchpad</th><th>n</th>{[1, 3, 6, 12, 24, 72, 168].map((h) => <th key={h}>{label(h)}</th>)}</tr></thead>
-            <tbody>{curves.map((c) => (<tr key={c.launchpad} style={{ cursor: "default" }}><td>{launchpadName(c.launchpad)}</td><td style={{ textAlign: "left" }}>{c.pools}</td>
+            <tbody>{curves.map((c) => (<tr key={c.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={c.launchpad} /></td><td style={{ textAlign: "left" }}>{c.pools}</td>
               {[1, 3, 6, 12, 24, 72, 168].map((h) => { const p = c.points.find((q) => q.hours === h); return <td key={h}>{ok(p) ? <>{pct(value(c, p))} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{p.atRisk}</span></> : "–"}</td>; })}</tr>))}</tbody>
           </table>
           <div className="kpi-sub" style={{ marginTop: 6 }}>Share alive · after the slash: pools still observed and alive at that time. “–”: fewer than {MIN_ALIVE} tokens alive and observed this long yet.</div>
@@ -94,7 +95,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
           {hx !== null && (
             <div className="chart-tip" style={tipAt(x(hx) / width, 12)}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{label(hx)} after launch</div>
-              {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{launchpadName(c.launchpad)}</span><span>{ok(p) ? `${pct(value(c, p))} (${p.atRisk})` : "–"}</span></div>); })}
+              {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><LaunchpadLabel id={c.launchpad} size={12} /><span>{ok(p) ? `${pct(value(c, p))} (${p.atRisk})` : "–"}</span></div>); })}
             </div>
           )}
         </div>

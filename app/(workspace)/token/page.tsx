@@ -1,3 +1,4 @@
+import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
 import Link from "next/link";
@@ -47,7 +48,7 @@ async function Search({ message }: { message?: string }) {
         {recent.length > 0 && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
             <span className="kicker">From today&apos;s sample</span>
-            {recent.map((r) => (<Link key={r.token_address} href={`/token?address=${r.token_address}`} className="btn" style={{ height: 28, fontSize: 12 }}><TokenLogo src={r.token_image} symbol={r.name} size={16} />{r.name.split(" / ")[0]} <span style={{ color: "var(--dim)" }}>{launchpadName(r.launchpad)}</span></Link>))}
+            {recent.map((r) => (<Link key={r.token_address} href={`/token?address=${r.token_address}`} className="btn" style={{ height: 28, fontSize: 12 }}><TokenLogo src={r.token_image} symbol={r.name} size={16} />{r.name.split(" / ")[0]} <span style={{ color: "var(--dim)" }}><LaunchpadLabel id={r.launchpad} size={12} /></span></Link>))}
           </div>
         )}
       </section>

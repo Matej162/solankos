@@ -1,4 +1,5 @@
 "use client";
+import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { useState } from "react";
 import { launchpadName } from "@/lib/launchpads";
 import { Tooltip } from "./Tooltip";
@@ -17,7 +18,7 @@ export function LaunchHour({ data, def }: { data: HourData[]; def: string }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {data.length > 1 && (
         <div className="seg range-seg" style={{ alignSelf: "flex-start" }}>
-          {data.map((x, j) => (<button key={j} data-on={j === i} onClick={() => setI(j)}>{launchpadName(x.launchpads[0])}</button>))}
+          {data.map((x, j) => (<button key={j} data-on={j === i} onClick={() => setI(j)}><LaunchpadLabel id={x.launchpads[0]} size={13} /></button>))}
         </div>
       )}
       <p className="section-note" style={{ margin: 0 }}>

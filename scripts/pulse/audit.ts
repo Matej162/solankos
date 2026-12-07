@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { openDb } from "./db.ts";
 
 /**
@@ -445,7 +447,15 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     add(`graduation second ${launchpad}: at least 2×`, row?.doubled, ratios.filter((r) => r >= 2).length, "");
   }
   const pf = per.get("pump-fun") ?? [];
-  expect.push({ path: "/launchpads", what: "graduation second: pump.fun claim", must: pf.length >= 30 ? ["On pump.fun the price often doubles in the last minute of the curve as bots complete it", `${pf.filter((r) => r >= 2).length} of ${big(pf.length)} graduates at least doubled`] : [`Too few pump.fun graduates yet (${pf.length}, a claim needs 30)`], mustNot: [] });
+  /* pump.fun measured once (lib/measured/graduation-measured.json), written again here: completed curves only */
+  const meas = JSON.parse(readFileSync(resolve("lib", "measured", "graduation-measured.json"), "utf8")) as { measuredAt: string; rows: Array<{ completed?: boolean; lastMinute?: number; transition?: number | null }> };
+  const done = meas.rows.filter((r) => r.completed === true && typeof r.lastMinute === "number");
+  const lmv = done.map((r) => r.lastMinute!), trv = done.flatMap((r) => (typeof r.transition === "number" ? [r.transition] : []));
+  const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v) >= 9.95 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`;
+  const dbl = lmv.filter((v) => v >= 2).length, near = trv.filter((v) => Math.abs(v - 1) <= 0.1).length;
+  expect.push({ path: "/launchpads", what: `graduation second: pump.fun measured (${done.length} completed)`, must: done.length >= 30
+    ? [`doubles in the last minute of the curve as buyers complete it (${dbl} of ${done.length}; median ${sg((mid(lmv)! - 1) * 100)})`, `(${near} of ${trv.length} within ten percent; median ${sg((mid(trv)! - 1) * 100)})`, `measured ${meas.measuredAt.slice(0, 10)}`]
+    : [`Too few completed pump.fun graduates measured yet (${done.length}, a claim needs 30)`], mustNot: ["as bots complete it; the move to PumpSwap itself is small"] });
   expect.push({ path: "/launchpads", what: "league heads: no footnote marks; new question", must: ["Median life", "Launches / day", "What happens in the last minute before graduation?", "The graduation second"], mustNot: ["Median lifetime*", "read ≥ 24 h†", "all sampled‡"] });
   /* default chart */
   const surv = cache.get("survival:strict");

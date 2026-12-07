@@ -1,4 +1,5 @@
 "use client";
+import { LaunchpadMark } from "@/components/LaunchpadMark";
 import { Fragment, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { lotteryText, noGapText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
@@ -69,7 +70,7 @@ export function Ladder({ rows, swap, head, lead, liquidity = {} }: { rows: Lotte
                 <Fragment key={l.launchpads.join()}>
                   <tr data-swap={isSwap || undefined}>
                     <td className="od-name">
-                      <span className="od-dot" style={{ background: all ? "linear-gradient(135deg, #9945ff, #14f195)" : launchpadColor(l.launchpads[0]) }} />
+                      <LaunchpadMark id={all ? "all" : l.launchpads[0]} />
                       <span>
                         <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
                         <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out` : ""}${isSwap ? " · after graduation, not in All" : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>

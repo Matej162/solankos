@@ -1,4 +1,5 @@
 "use client";
+import { LaunchpadMark, LaunchpadLabel } from "@/components/LaunchpadMark";
 import { useEffect, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE, tooFew } from "@/lib/core/best";
@@ -97,7 +98,7 @@ export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]
         {hx !== null && (
           <div className="chart-tip" style={tipAt(x(hx) / width, 10)}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>{hrs(hx)} after launch</div>
-            {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = line(c).at(-1)!; return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: launchpadColor(c.launchpad), marginRight: 6 }} />{name(c.launchpad)}</span><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : hx > last.hours ? `observed so far: to ${hrs(last.hours)}` : "–"}</span></div>); })}
+            {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = line(c).at(-1)!; return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><LaunchpadLabel id={c.launchpad} name={name(c.launchpad)} size={12} /><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : hx > last.hours ? `observed so far: to ${hrs(last.hours)}` : "–"}</span></div>); })}
           </div>
         )}
       </div>
@@ -108,7 +109,7 @@ export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]
             <button key={c.launchpad} className="dz-chip" data-off={none || hidden.includes(c.launchpad)} disabled={none} title={none ? `Fewer than ${MIN_ALIVE} sampled tokens alive at 1 h yet (${c.aliveSoFar?.[1] ?? 0} so far)` : undefined}
               onClick={() => setHidden((h) => (h.includes(c.launchpad) ? h.filter((v) => v !== c.launchpad) : [...h, c.launchpad]))} aria-pressed={!hidden.includes(c.launchpad)}>
               <span style={{ width: 12, height: 3, borderRadius: 2, background: launchpadColor(c.launchpad) }} />
-              <b>{name(c.launchpad)}</b><span className="mono">n={c.pools.toLocaleString("en-US")}</span>
+              <LaunchpadMark id={c.launchpad} size={13} /><b>{name(c.launchpad)}</b><span className="mono">n={c.pools.toLocaleString("en-US")}</span>
             </button>
           );
         })}

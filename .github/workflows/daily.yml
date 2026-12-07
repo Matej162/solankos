@@ -17,12 +17,15 @@ on:
   #   cache-only  only recomputes workspace_cache in the database with the code of this commit (4 December 2026): no
   #               CoinGecko or SoSoValue call (their keys are not even given to the step), no capture, no refresh. It
   #               is its own kind of run, so the rule that skips a second daily run (B) neither skips it nor counts it.
+  #   graduation-measure  one-off (7 December 2026, about 200 calls confirmed by Matej): reads every sampled pump.fun
+  #               graduate's curve and new PumpSwap pool apart (scripts/pulse/graduation-measure.ts). Only SELECTs on the
+  #               database, no capture; out/graduation-measure.json goes into the artifact and is kept as a static table.
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily = whole job; cache-only = recompute workspace_cache only (no API calls, no capture)"
+        description: "daily = whole job; cache-only = recompute workspace_cache only (no API calls, no capture); graduation-measure = one-off read of pump.fun graduates"
         type: choice
-        options: [daily, cache-only]
+        options: [daily, cache-only, graduation-measure]
         default: daily
 
 concurrency:
@@ -44,7 +47,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Daily job
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode != 'cache-only' }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.mode == 'daily' }}
         run: node node_modules/tsx/dist/cli.mjs scripts/pulse/daily.ts
         env:
           COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
@@ -62,6 +65,12 @@ jobs:
         run: node node_modules/tsx/dist/cli.mjs scripts/pulse/trait-report.ts
         env:
           PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+      - name: Graduation measure (one-off, read only on the database)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'graduation-measure' }}
+        run: node node_modules/tsx/dist/cli.mjs scripts/pulse/graduation-measure.ts
+        env:
+          COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
+          PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
       - name: Keep the log and the computed curves
         if: always()
         uses: actions/upload-artifact@v4
@@ -72,5 +81,6 @@ jobs:
             out/survival-*.json
             out/insights.json
             out/trait-report.md
+            out/graduation-measure.json
           retention-days: 14
           if-no-files-found: ignore

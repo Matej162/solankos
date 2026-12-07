@@ -1,3 +1,4 @@
+import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
@@ -257,7 +258,7 @@ export default async function OverviewPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: "auto" }}>
             {lpRows.slice(0, 5).map((r) => (
               <div key={r.id} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", font: "500 12.5px/1 var(--font-geist), sans-serif" }}><span>{launchpadName(r.id)}</span><span className="mono" style={{ color: r.v !== null ? "var(--text)" : "var(--dim)" }}>{r.text}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", font: "500 12.5px/1 var(--font-geist), sans-serif" }}><LaunchpadLabel id={r.id} size={13} /><span className="mono" style={{ color: r.v !== null ? "var(--text)" : "var(--dim)" }}>{r.text}</span></div>
                 <div className="ex-track" style={{ height: 6, borderRadius: 3 }}>{r.v !== null && <div style={{ width: `${Math.max(2, (r.v / lpMax) * 100)}%`, background: launchpadColor(r.id), borderRadius: 3 }} />}</div>
               </div>
             ))}
@@ -301,7 +302,7 @@ export default async function OverviewPage() {
               <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
               <div><b>{w.alive1h.shown !== false && w.alive1h.pct !== null ? pct(w.alive1h.pct) : "–"}</b><span>{w.alive1h.shown !== false && w.alive1h.pct !== null ? "alive at 1 h" : `alive at 1 h: ${tooFew(w.alive1h.k)}`}</span></div>
               <div><b>{w.medianLifeHours !== null ? fmtHours(w.medianLifeHours) : "–"}</b><span>median lifetime, ever alive</span></div>
-              <div><b>{w.bestLaunchpad ? launchpadName(w.bestLaunchpad.launchpad) : "–"}</b><span>{w.bestLaunchpad ? `best launchpad, ${pct(w.bestLaunchpad.pct)} ever alive` : (w.bestWhy === "fewLaunchpads" ? `best launchpad: ${TOO_FEW_LAUNCHPADS}` : "best launchpad: too few tokens to name one")}</span></div>
+              <div><b>{w.bestLaunchpad ? <LaunchpadLabel id={w.bestLaunchpad.launchpad} size={18} /> : "–"}</b><span>{w.bestLaunchpad ? `best launchpad, ${pct(w.bestLaunchpad.pct)} ever alive` : (w.bestWhy === "fewLaunchpads" ? `best launchpad: ${TOO_FEW_LAUNCHPADS}` : "best launchpad: too few tokens to name one")}</span></div>
             </div>
           )}
         </Card>

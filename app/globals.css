@@ -535,3 +535,17 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .lp-links a { color: var(--acc, var(--up)); }
 /* n in a card head (Launchpads, 7 December 2026): the same quiet mono line as the dz pages */
 .section-head > .mono { font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); align-self: center; }
+
+.lp-mark { display: inline-block; flex: 0 0 auto; vertical-align: -2px; object-fit: cover; }
+.lp-label { display: inline-flex; align-items: center; gap: 7px; }
+
+.lp-mark { display: inline-block; flex: 0 0 auto; vertical-align: -2px; object-fit: cover; }
+.lp-label { display: inline-flex; align-items: center; gap: 7px; }
+.lp-measured { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--chip); }
+.lp-measured-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 13px; }
+.lp-measured-head > .mono { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); }
+.lp-measured-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.lp-measured-tiles > div { display: flex; flex-direction: column; gap: 3px; }
+.lp-measured-tiles b { font-size: 22px; font-weight: 700; }
+.lp-measured-tiles span { font-size: 12.5px; color: var(--text2); }
+.lp-measured-tiles span.mono { font-size: 10.5px; color: var(--dim); }

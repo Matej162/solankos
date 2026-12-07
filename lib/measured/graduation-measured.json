@@ -1,0 +1,598 @@
+{
+ "measuredAt": "2026-12-07T14:28:09.935Z",
+ "calls": 44,
+ "graduates": 22,
+ "rows": [
+  {
+   "address": "6vFsQpTeqBPBW4e3Dyb3hnE2PGAuGhNtmJEXv6eCmd5C",
+   "name": "Sisyphus / SOL",
+   "migratedPool": "7Anuz4f24P4UH5z7JbXvNxgaRc4ttNdCbJFTSro34Q7j",
+   "graduatedAt": "2026-11-24T23:27:07Z",
+   "curveAfter": 0,
+   "curveMax": 0.000025977999962737267,
+   "completed": true,
+   "curvePrev": {
+    "t": 1795562760,
+    "close": 0.00002124122240656147
+   },
+   "curveLast": {
+    "t": 1795562820,
+    "open": 0.00002124122240656147,
+    "high": 0.000025977999962737267,
+    "close": 0.000025977999962737267,
+    "volume": 1433.178391463559
+   },
+   "newFirst": {
+    "t": 1795562820,
+    "open": 0.00002796321450855101,
+    "close": 0.00003691323571626177
+   },
+   "lastMinute": 1.2229992919198753,
+   "transition": 1.0764190680060561,
+   "minutesBetween": 0
+  },
+  {
+   "address": "DniG7oGkBVgogpHcmuTdNLdZhAiRsJ9GRrDjGdhjdTxj",
+   "name": "fun / SOL",
+   "migratedPool": "7YMRkhNXngZ96SvAJhC3mMVrUpUqbxUyndQRBNFg9FKu",
+   "graduatedAt": "2026-11-25T19:39:08Z",
+   "curveAfter": 0,
+   "curveMax": 0.0000046999027643345975,
+   "completed": false,
+   "curvePrev": {
+    "t": 1795635480,
+    "close": 1.630259938114912e-8
+   },
+   "curveLast": {
+    "t": 1795635540,
+    "open": 1.630259938114912e-8,
+    "high": 5.456965082188778e-8,
+    "close": 5.456965082188778e-8,
+    "volume": 33.83117190273833
+   },
+   "newFirst": {
+    "t": 1795635540,
+    "open": 6.011156829168715e-8,
+    "close": 4.208248374285744e-9
+   },
+   "lastMinute": 3.3472975410895076,
+   "transition": 1.1015567698589068,
+   "minutesBetween": 0
+  },
+  {
+   "address": "78pMAxSTExPCjP1TN43fhDYkJDvXjCvT7tT1tQzSwk3V",
+   "name": "uinhim / SOL",
+   "migratedPool": "BYXYv9pdn23ZMASjrUWdZheY4xhGwYQ4vYAGmUqsvngJ",
+   "graduatedAt": "2026-11-26T09:38:58Z",
+   "curveAfter": 0,
+   "curveMax": 3.2454502891428185e-7,
+   "completed": true,
+   "curvePrev": {
+    "t": 1795684620,
+    "close": 2.6466719351067053e-7
+   },
+   "curveLast": {
+    "t": 1795685880,
+    "open": 2.6466719351067053e-7,
+    "high": 3.2454502891428185e-7,
+    "close": 3.2454502891428185e-7,
+    "volume": 9.072799882826832
+   },
+   "newFirst": {
+    "t": 1795685880,
+    "open": 2.8680377113451145e-7,
+    "close": 2.945886987689583e-7
+   },
+   "lastMinute": 1.2262382224610593,
+   "transition": 0.8837102576920427,
+   "minutesBetween": 0
+  },
+  {
+   "address": "DhwGrAprSKvB9FVBmN9f8LgUof2Q6rbCJ3QPUf1ejzJH",
+   "name": "George / SOL",
+   "migratedPool": "9Jegz9zoejKs75u3bEXjVU3J4qEMhj5LgwT42FdfufdZ",
+   "graduatedAt": "2026-11-26T19:33:12Z",
+   "missing": "fewer than two curve minutes"
+  },
+  {
+   "address": "91qBsYyY8Jy2cGtjkvqd3LLPgfiEvjAKpKHAG12a4Vdi",
+   "name": "Rockstar / SOL",
+   "migratedPool": "9ChiGzyZPxjSrrYj5deQx4M2CKdLRpgJMBx7aMPjq3f6",
+   "graduatedAt": "2026-11-27T01:44:47Z",
+   "curveAfter": 0,
+   "curveMax": 0.000029255217226113684,
+   "completed": true,
+   "curvePrev": {
+    "t": 1795743780,
+    "close": 0.000012739566819620833
+   },
+   "curveLast": {
+    "t": 1795743840,
+    "open": 0.000012739566819620833,
+    "high": 0.000029255217226113684,
+    "close": 0.000016251380958695112,
+    "volume": 2815.452147703014
+   },
+   "newFirst": {
+    "t": 1795743840,
+    "open": 0.00003184778350946303,
+    "close": 0.0000340899096555574
+   },
+   "lastMinute": 2.2964059642166395,
+   "transition": 1.0886189380619322,
+   "minutesBetween": 0
+  },
+  {
+   "address": "BzQaiC2i2jkdDMvhCxvYvGX7VFCVXEV8fjPmQWhcuWYo",
+   "name": "DC / SOL",
+   "migratedPool": "9yUN6Sp14SuMU9vMifoEw84xWKTuwDwRSDJSaCLEk6hZ",
+   "graduatedAt": "2026-11-28T11:19:31Z",
+   "curveAfter": 0,
+   "curveMax": 0.00000273272984610194,
+   "completed": false,
+   "curvePrev": {
+    "t": 1795841580,
+    "close": 3.885676817555492e-9
+   },
+   "curveLast": {
+    "t": 1795864740,
+    "open": 3.885676817555492e-9,
+    "high": 2.794245378067393e-8,
+    "close": 2.794245378067393e-8,
+    "volume": 50.103613722108264
+   },
+   "newFirst": {
+    "t": 1795864740,
+    "open": 2.370996595792138e-7,
+    "close": 2.6066681838628854e-7
+   },
+   "lastMinute": 7.191142005024683,
+   "transition": 8.485284128597216,
+   "minutesBetween": 0
+  },
+  {
+   "address": "6AtvmVeg6xSFxEVPof8gZ3UgVE4kUh17bHHpvt6yezgW",
+   "name": "$LOAD / SOL",
+   "migratedPool": "6w8jEVJsUTxEnX6Pr5631ztoMVAQraBgLHvwxMBLmEzn",
+   "graduatedAt": "2026-11-30T11:29:48Z",
+   "curveAfter": 0,
+   "curveMax": 0.00000790428990860848,
+   "completed": false,
+   "curvePrev": {
+    "t": 1796038080,
+    "close": 2.1352267775857607e-7
+   },
+   "curveLast": {
+    "t": 1796038140,
+    "open": 2.1352267775857607e-7,
+    "high": 2.1443863933042688e-7,
+    "close": 2.1443863933042688e-7,
+    "volume": 343.23424552269205
+   },
+   "newFirst": {
+    "t": 1796038140,
+    "open": 2.0373340303550529e-7,
+    "close": 3.095447687794943e-8
+   },
+   "lastMinute": 1.00428976248081,
+   "transition": 0.9500778575710603,
+   "minutesBetween": 0
+  },
+  {
+   "address": "HVSYZMBJ8SvqEdViXmRswWw7Ua3MX7JdDpzUokqptNu4",
+   "name": "SSI / SOL",
+   "migratedPool": "A6ZzyTiUcnL5jiuY2BjMESQNWY42He45LzD8H8NE6Dwr",
+   "graduatedAt": "2026-11-30T18:42:19Z",
+   "curveAfter": 0,
+   "curveMax": 0.000028762647378154004,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796064060,
+    "close": 0.00002257996143324022
+   },
+   "curveLast": {
+    "t": 1796064120,
+    "open": 0.00002257996143324022,
+    "high": 0.000028762647378154004,
+    "close": 0.000028762647378154004,
+    "volume": 2985.897931871046
+   },
+   "newFirst": {
+    "t": 1796064120,
+    "open": 0.00003107053937126106,
+    "close": 0.00003683082415991827
+   },
+   "lastMinute": 1.2738129541626313,
+   "transition": 1.0802392061747403,
+   "minutesBetween": 0
+  },
+  {
+   "address": "9yFDoLkdYJAhX7j7DhKp8h82cHk1hmP41MJHBUD3xMCp",
+   "name": "$SUSDUCK / SOL",
+   "migratedPool": "2vJQEN65nou4MfnBWCpt6akunRKyw4FcvXtTrGmsmjcd",
+   "graduatedAt": "2026-11-30T20:37:05Z",
+   "curveAfter": 0,
+   "curveMax": 0.000005074580881981636,
+   "completed": false,
+   "curvePrev": {
+    "t": 1796070960,
+    "close": 3.241989909284934e-8
+   },
+   "curveLast": {
+    "t": 1796071020,
+    "open": 3.241989909284934e-8,
+    "high": 7.233578311571792e-8,
+    "close": 7.233578311571792e-8,
+    "volume": 21.733340952071913
+   },
+   "newFirst": {
+    "t": 1796071020,
+    "open": 1.0750186672621132e-7,
+    "close": 1.0268646330400667e-9
+   },
+   "lastMinute": 2.231215554019802,
+   "transition": 1.4861505895946001,
+   "minutesBetween": 0
+  },
+  {
+   "address": "Amadr9rJ8N8ZMybnmhnsBnYwJgMEvZvSqRVsEaucssht",
+   "name": "Lone / SOL",
+   "migratedPool": "6fzv9eC9sattpRXmNNproAH9rbzN8rcYPc7pHHnYEEfp",
+   "graduatedAt": "2026-12-01T00:20:43Z",
+   "curveAfter": 0,
+   "curveMax": 0.000004787157296805116,
+   "completed": false,
+   "curvePrev": {
+    "t": 1796084340,
+    "close": 2.2046394373835914e-8
+   },
+   "curveLast": {
+    "t": 1796084400,
+    "open": 2.2046394373835914e-8,
+    "high": 6.806854854368627e-8,
+    "close": 6.806854854368627e-8,
+    "volume": 103.84917263548792
+   },
+   "newFirst": {
+    "t": 1796084400,
+    "open": 7.424596346035032e-8,
+    "close": 3.463667450169933e-9
+   },
+   "lastMinute": 3.087513875941013,
+   "transition": 1.090752852070871,
+   "minutesBetween": 0
+  },
+  {
+   "address": "49xG1TAe9YUVHyXAxH9F1xtruPGKDurt9iWRN6JcMQ7F",
+   "name": "Burncoin / SOL",
+   "migratedPool": "4CacXRL3Nw5oj2i5HrPbK9FfpiTjqtmySYVoE3vCVnsh",
+   "graduatedAt": "2026-12-01T00:24:47Z",
+   "curveAfter": 0,
+   "curveMax": 0.000029589736557190417,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796084580,
+    "close": 0.000025287057911595797
+   },
+   "curveLast": {
+    "t": 1796084640,
+    "open": 0.000025287057911595797,
+    "high": 0.000029589736557190417,
+    "close": 0.000029559415346647022,
+    "volume": 2122.3756758477157
+   },
+   "newFirst": {
+    "t": 1796084640,
+    "open": 0.00002905462219462806,
+    "close": 0.000036540224336334576
+   },
+   "lastMinute": 1.1701533907438697,
+   "transition": 0.9819155415078435,
+   "minutesBetween": 0
+  },
+  {
+   "address": "3qVsSZyn2Ct4i5xuXTXQwF6rg2d6Bq2u3iNwx8n7ZVUc",
+   "name": "FOLD / SOL",
+   "migratedPool": "DZ9JMhhWYZqB3m4UBn49Z3wQktuE7MJE9xhzSzQpbK6L",
+   "graduatedAt": "2026-12-01T07:19:27Z",
+   "curveAfter": 0,
+   "curveMax": 0.000025407347771087497,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796109480,
+    "close": 0.000021509490662255495
+   },
+   "curveLast": {
+    "t": 1796109540,
+    "open": 0.000021509490662255495,
+    "high": 0.000025407347771087497,
+    "close": 0.000025407347771087497,
+    "volume": 1286.5788352263683
+   },
+   "newFirst": {
+    "t": 1796109540,
+    "open": 0.00003003745493892668,
+    "close": 0.00003289144365498236
+   },
+   "lastMinute": 1.18121568613765,
+   "transition": 1.1822349664181813,
+   "minutesBetween": 0
+  },
+  {
+   "address": "2nZRJqzdx6ip1U5dVg92PqUXYiGd7xRGsDJGxtpViwtP",
+   "name": "GSANTA / SOL",
+   "migratedPool": "Ex3C16JLCSExzcUmesGGTqkFQJasiEhgxRjpKt2yWbBx",
+   "graduatedAt": "2026-12-01T11:12:22Z",
+   "curveAfter": 0,
+   "curveMax": 0.000011383611686631306,
+   "completed": false,
+   "curvePrev": {
+    "t": 1796123460,
+    "close": 3.339488205756615e-8
+   },
+   "curveLast": {
+    "t": 1796123520,
+    "open": 3.339488205756615e-8,
+    "high": 5.8786326098664766e-8,
+    "close": 5.8786326098664766e-8,
+    "volume": 59.41384724207256
+   },
+   "newFirst": {
+    "t": 1796123520,
+    "open": 7.135493433543106e-8,
+    "close": 1.7476513178586903e-9
+   },
+   "lastMinute": 1.7603393836615084,
+   "transition": 1.2138015601735617,
+   "minutesBetween": 0
+  },
+  {
+   "address": "3sv8vR2CzKHJPSfbyPs991hbAUFYBbCc2QDmNoC3i7QT",
+   "name": "fomo / SOL",
+   "migratedPool": "AvmysGR97AedzV3BzKZiWBTxH7RKnwhAYHdHWhnkbpLq",
+   "graduatedAt": "2026-12-01T12:46:13Z",
+   "curveAfter": 0,
+   "curveMax": 0.000030079477814762912,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796129100,
+    "close": 0.00002369757531486168
+   },
+   "curveLast": {
+    "t": 1796129160,
+    "open": 0.00002369757531486168,
+    "high": 0.000030079477814762912,
+    "close": 0.000027966836431380476,
+    "volume": 854.2603676353962
+   },
+   "newFirst": {
+    "t": 1796129160,
+    "open": 0.00003195237536574549,
+    "close": 0.000034286550178608337
+   },
+   "lastMinute": 1.269306138501811,
+   "transition": 1.0622649622615243,
+   "minutesBetween": 0
+  },
+  {
+   "address": "FGnLesKZJbLkPm6GoGDeMwX28kHNhw3ZRPactVzkbyZz",
+   "name": "MrBeast / SOL",
+   "migratedPool": "5GEi743fsLYv5AcntqJ1kZQazKGk5dbSQuuXzN7Kx2gS",
+   "graduatedAt": "2026-12-01T20:42:01Z",
+   "curveAfter": 0,
+   "curveMax": 0.000029653387828814066,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796157660,
+    "close": 0.000027628966248200592
+   },
+   "curveLast": {
+    "t": 1796157720,
+    "open": 0.000027628966248200592,
+    "high": 0.000029653387828814066,
+    "close": 0.000028783948509097507,
+    "volume": 299.61884230776855
+   },
+   "newFirst": {
+    "t": 1796157720,
+    "open": 0.000030632287677693266,
+    "close": 0.00003300238283566126
+   },
+   "lastMinute": 1.073271709206468,
+   "transition": 1.0330114000643127,
+   "minutesBetween": 0
+  },
+  {
+   "address": "H9XN6tMxArgMmbLXzSGkutEzqRtAK3eHV7VFJ7aPddb1",
+   "name": ". / ABR",
+   "migratedPool": "4wC6sQB1iC61ayMDjBzjGzMcFod3GqSjWpYptAps1LQw",
+   "graduatedAt": "2026-12-01T23:12:31Z",
+   "curveAfter": 0,
+   "curveMax": 0.0000020554450897679555,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796146740,
+    "close": 0.0000020554450897679555
+   },
+   "curveLast": {
+    "t": 1796166720,
+    "open": 0.0000020554450897679555,
+    "high": 0.0000020554450897679555,
+    "close": 3.1676871396548554e-11,
+    "volume": 0.025122925595877917
+   },
+   "newFirst": null,
+   "lastMinute": 1,
+   "transition": null,
+   "minutesBetween": null
+  },
+  {
+   "address": "Eq2cxU1fBZJBxKbvgoJRbLTbjtcGVFQ3usRNLvmY8p2T",
+   "name": "GLUMLOT / SOL",
+   "migratedPool": "Cd4FskcsdLaKoYr8pnkDnL7RkQFyX87f22xJ7eAfxe9P",
+   "graduatedAt": "2026-12-02T00:02:05Z",
+   "curveAfter": 0,
+   "curveMax": 0.000029682885280423182,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796169660,
+    "close": 0.000028457890577090513
+   },
+   "curveLast": {
+    "t": 1796169720,
+    "open": 0.000028457890577090513,
+    "high": 0.000029682885280423182,
+    "close": 0.000029682885280423182,
+    "volume": 193.5793981445728
+   },
+   "newFirst": {
+    "t": 1796169720,
+    "open": 0.00003054204340317506,
+    "close": 0.00002045669133700824
+   },
+   "lastMinute": 1.0430458715839896,
+   "transition": 1.0289445623171452,
+   "minutesBetween": 0
+  },
+  {
+   "address": "7a4GKiUjmkKjkKgs9BpUUT284iHtL9bFJxDxBca9gJqr",
+   "name": "HATE / SOL",
+   "migratedPool": "4W74LfnH69zfHQc3hgLowPvoqQ9WnMfuwxfh1Vnvkc1S",
+   "graduatedAt": "2026-12-02T02:38:53Z",
+   "curveAfter": 0,
+   "curveMax": 0.000029438463271072845,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796179020,
+    "close": 0.00001394860872938425
+   },
+   "curveLast": {
+    "t": 1796179080,
+    "open": 0.00001394860872938425,
+    "high": 0.000029438463271072845,
+    "close": 0.000029438463271072845,
+    "volume": 23475.642663874103
+   },
+   "newFirst": {
+    "t": 1796179080,
+    "open": 0.000032458889270286084,
+    "close": 0.0000305901336721065
+   },
+   "lastMinute": 2.11049459069402,
+   "transition": 1.1026013474752674,
+   "minutesBetween": 0
+  },
+  {
+   "address": "5unkLZ6jy8zKTPQhBz2Cs6mk6ZNa8729ZgzNiw6YZmzB",
+   "name": "Warren / SOL",
+   "migratedPool": "G6vHuu7bct7FHQJCNgAWKk1etLTRW7EX9XUvF3itAJcv",
+   "graduatedAt": "2026-12-02T09:35:04Z",
+   "curveAfter": 0,
+   "curveMax": 0.000028706811921189456,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796204040,
+    "close": 0.000014317747946159923
+   },
+   "curveLast": {
+    "t": 1796204100,
+    "open": 0.000014317747946159923,
+    "high": 0.000028706811921189456,
+    "close": 0.000015375606661997613,
+    "volume": 2563.825436791192
+   },
+   "newFirst": {
+    "t": 1796204100,
+    "open": 0.00003145818693067927,
+    "close": 0.00003372831160121605
+   },
+   "lastMinute": 2.004980952949988,
+   "transition": 1.0958439765810055,
+   "minutesBetween": 0
+  },
+  {
+   "address": "ELTxXkCmJUN2Yj4m4GbHAzpzG9KJt6eZPP15Ae8kSajj",
+   "name": "4DTESSE / SOL",
+   "migratedPool": "5EsjmttuPSdoEN287shpjUPAJt5MukAT3xmaKSZ3ehui",
+   "graduatedAt": "2026-12-02T14:31:05Z",
+   "curveAfter": 0,
+   "curveMax": 0.000005025483427398212,
+   "completed": false,
+   "curvePrev": {
+    "t": 1796221680,
+    "close": 1.5293272152519903e-8
+   },
+   "curveLast": {
+    "t": 1796221860,
+    "open": 1.5293272152519903e-8,
+    "high": 1.960361260493411e-8,
+    "close": 1.960361260493411e-8,
+    "volume": 0.6201082151883476
+   },
+   "newFirst": {
+    "t": 1796221860,
+    "open": 2.032152713470941e-8,
+    "close": 4.268672539348863e-8
+   },
+   "lastMinute": 1.281845533737133,
+   "transition": 1.0366215423780925,
+   "minutesBetween": 0
+  },
+  {
+   "address": "8Pe6S33JPT9mb45Zjt7M71C7wQYVKSCEW9oNZqe1nNQj",
+   "name": "$Solana / SOL",
+   "migratedPool": "8fYFq9QWrGuzk4C3795wKqGFf6zzwTfZoKxjiRJX4kFu",
+   "graduatedAt": "2026-12-02T15:00:53Z",
+   "curveAfter": 0,
+   "curveMax": 0.0000020542586132140275,
+   "completed": false,
+   "curvePrev": {
+    "t": 1796223540,
+    "close": 1.18196929349039e-8
+   },
+   "curveLast": {
+    "t": 1796223600,
+    "open": 1.18196929349039e-8,
+    "high": 7.628546654728102e-8,
+    "close": 6.447502638196624e-8,
+    "volume": 119.23488318966804
+   },
+   "newFirst": {
+    "t": 1796223600,
+    "open": 4.832141487086377e-8,
+    "close": 3.133174538987071e-8
+   },
+   "lastMinute": 6.454098847357344,
+   "transition": 0.63342884376167,
+   "minutesBetween": 0
+  },
+  {
+   "address": "5NiUZ3gGKMiRjpF4jKhLKZG1kyxb97g78DnkSFgED1WX",
+   "name": "TIT / PUMP",
+   "migratedPool": "4xL33zYAHXt7kyaRwrFgReRkGowZNM4rfqLX9cpvAST2",
+   "graduatedAt": "2026-12-02T17:58:18Z",
+   "curveAfter": 0,
+   "curveMax": 0.00004395559294221243,
+   "completed": true,
+   "curvePrev": {
+    "t": 1796234220,
+    "close": 0.000023477270172882515
+   },
+   "curveLast": {
+    "t": 1796234280,
+    "open": 0.000023477270172882515,
+    "high": 0.00004395559294221243,
+    "close": 0.000037831359889229926,
+    "volume": 4614.20814130993
+   },
+   "newFirst": {
+    "t": 1796234280,
+    "open": 0.000046713213752000974,
+    "close": 0.00003562035838914956
+   },
+   "lastMinute": 1.8722616649436294,
+   "transition": 1.0627365171347805,
+   "minutesBetween": 0
+  }
+ ]
+}

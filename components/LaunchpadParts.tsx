@@ -1,4 +1,6 @@
 "use client";
+import { LaunchpadMark, LaunchpadLabel } from "@/components/LaunchpadMark";
+import { measuredLead, type MeasuredSummary } from "@/lib/core/graduation-measured";
 import { useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
@@ -56,7 +58,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
           <tbody>
             {rows.map((r) => (
               <tr key={r.launchpad} onClick={() => setSel(r.launchpad)} tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(r.launchpad); }} style={{ background: r.launchpad === sel ? "var(--chip)" : undefined }} aria-selected={r.launchpad === sel}>
-                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: launchpadColor(r.launchpad) }} /><b>{launchpadName(r.launchpad)}</b>{r.launchpad === "pumpswap" && <span style={{ color: "var(--dim)", fontSize: 11.5 }}>after graduation, not ranked</span>}</span></td>
+                <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><LaunchpadMark id={r.launchpad} /><b>{launchpadName(r.launchpad)}</b>{r.launchpad === "pumpswap" && <span style={{ color: "var(--dim)", fontSize: 11.5 }}>after graduation, not ranked</span>}</span></td>
                 <td style={{ textAlign: "right" }}>{r.sampled.toLocaleString("en-US")}</td>
                 <td>{r.launchesPerDay ? `~${Math.round(r.launchesPerDay).toLocaleString("en-US")}` : "–"}</td>
                 <td>{r.everAlivePct.toFixed(1)}%</td>
@@ -96,7 +98,7 @@ export function GraduationTheater({ dots }: { dots: Dot[] }) {
         const m = medianOf(values)!;
         return (
           <div className="lp-theater-row" key={lp}>
-            <span className="lp-theater-name"><span className="lp-dot" style={{ background: launchpadColor(lp) }} />{launchpadName(lp)} graduates <span className="mono">{`n=${big(values.length)}`}</span></span>
+            <span className="lp-theater-name"><LaunchpadLabel id={lp} name={`${launchpadName(lp)} graduates`} /> <span className="mono">{`n=${big(values.length)}`}</span></span>
             <span className="lp-track" role="img" aria-label={`${launchpadName(lp)}: median ${fmtLiquidity(m)}`}>
               {values.map((v, i) => <span key={i} className="lp-pt" title={fmtLiquidity(v)} style={{ left: `${ax(v)}%`, top: `${30 + ((i * 37) % 41)}%`, background: launchpadColor(lp) }} />)}
               <span className="lp-median" style={{ left: `${ax(m)}%` }} />
@@ -145,29 +147,45 @@ function ExampleChart({ e }: { e: NonNullable<GraduationSecond["example"]> }) {
   );
 }
 
-export function GraduationSecondCard({ d }: { d: GraduationSecond }) {
-  const pf = d.byLaunchpad.find((x) => x.launchpad === "pump-fun");
+/** pump.fun, measured once: the curve and the new pool read apart (lib/measured/graduation-measured.json). */
+function Measured({ m }: { m: MeasuredSummary }) {
+  const tile = (v: string | null, label: string, sub: string) => (
+    <div><b>{m.enough && v !== null ? v : <span style={{ color: "var(--dim)" }}>too few yet</span>}</b><span>{label}</span>{m.enough && <span className="mono">{sub}</span>}</div>
+  );
+  return (
+    <div className="lp-measured">
+      <span className="lp-measured-head"><LaunchpadLabel id="pump-fun" name={<b>pump.fun, curve and new pool read apart</b>} /><span className="mono">{`measured ${m.measuredOn} · n=${big(m.completed)} completed curves`}</span></span>
+      <div className="lp-measured-tiles">
+        {tile(m.lastMinutePct !== null ? signed(m.lastMinutePct) : null, "last minute of the curve", "median")}
+        {tile(`${m.doubled} of ${big(m.completed)}`, "doubled in that minute", "k of n")}
+        {tile(m.transitionPct !== null ? signed(m.transitionPct) : null, "curve → first PumpSwap price", `median · ${m.closeK} of ${big(m.transitionN)} within ten percent`)}
+      </div>
+    </div>
+  );
+}
+
+export function GraduationSecondCard({ d, m }: { d: GraduationSecond; m: MeasuredSummary }) {
   const ok = (x?: { n: number }) => !!x && x.n >= d.minGraduates;
-  const lead = pf && ok(pf)
-    ? `On pump.fun the price often doubles in the last minute of the curve as bots complete it; the move to PumpSwap itself is small. Across the graduation minute the price moved a median ${signed(pf.medianChangePct!)}, and ${pf.doubled} of ${big(pf.n)} graduates at least doubled.`
-    : `Too few pump.fun graduates yet (${pf?.n ?? 0}, a claim needs ${d.minGraduates}).`;
-  const total = d.byLaunchpad.reduce((s, x) => s + x.n, 0);
+  const lead = measuredLead(m);
+  const others = d.byLaunchpad.filter((x) => x.launchpad !== "pump-fun");
+  const total = others.reduce((s, x) => s + x.n, 0);
   const empty = d.byLaunchpad.filter((x) => ["meteora-dbc", "bags-fm"].includes(x.launchpad) && ok(x) && x.liquidity && x.liquidity.median !== null);
   return (
     <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="section-head">
         <h2 className="section-title">The graduation second</h2>
-        <Info text={`Price change across the graduation minute: the last close before it (still on the launch curve) against the first close after it (on the new pool). Our minute series merges the two pools, so the minute itself is mixed. For three pump.fun tokens (Warren, $GRIND, $ABU) we read the two pools apart: the jump was inside the curve's last minute; the first new-pool price was close to the curve's last price for Warren and $GRIND and lower for $ABU. A claim needs ${d.minGraduates} graduates.`} />
-        <span className="mono">{`n=${big(total)} graduates with a price on both sides`}</span>
+        <Info text={`pump.fun: measured once on ${m.measuredOn}. For each of the ${m.graduates} pump.fun graduates in our sample we read the bonding curve and the new PumpSwap pool apart (two calls each). The curve's end is the high of its last traded minute: a curve completes at its highest price. The last minute is that end against the minute before; the move to PumpSwap is the first PumpSwap price against it. ${m.notCompleted} graduates are left out: their curve had fallen far below its high when the PumpSwap pool appeared, so that pool was not the curve's migration. Other launchpads: the change across the graduation minute in our merged minute series, the last close before it against the first close after it. A claim needs ${d.minGraduates} graduates.`} />
+        <span className="mono">{`n=${big(m.completed + total)} graduates`}</span>
       </div>
+      <Measured m={m} />
       <p className="section-note" style={{ margin: 0 }}>{lead}{empty.length ? ` On ${empty.map((x) => launchpadName(x.launchpad)).join(" and ")} the new pool is nearly empty (median ${empty.map((x) => fmtLiquidity(x.liquidity!.median!)).join(" and ")}), so a price there rests on a few dollars.` : ""}</p>
       <div className="lp-second">
         <table className="table" style={{ fontSize: 12.5 }}>
-          <thead><tr><th>Launchpad</th><th>Graduates</th><th>Median change</th><th>Doubled</th><th>New pool liquidity</th></tr></thead>
+          <thead><tr><th>Other launchpads</th><th>Graduates</th><th><span className="lp-th">Median change<Info text="Across the graduation minute: the last close before it against the first close after it." /></span></th><th>Doubled</th><th>New pool liquidity</th></tr></thead>
           <tbody>
-            {d.byLaunchpad.map((x) => (
+            {others.map((x) => (
               <tr key={x.launchpad} style={{ cursor: "default" }}>
-                <td><span className="lp-dot" style={{ background: launchpadColor(x.launchpad) }} />{launchpadName(x.launchpad)}</td>
+                <td><LaunchpadLabel id={x.launchpad} /></td>
                 <td>{big(x.n)}</td>
                 <td>{ok(x) && x.medianChangePct !== null ? signed(x.medianChangePct) : <span style={{ color: "var(--dim)" }}>too few yet</span>}</td>
                 <td>{ok(x) ? `${x.doubled} of ${big(x.n)}` : <span style={{ color: "var(--dim)" }}>–</span>}</td>

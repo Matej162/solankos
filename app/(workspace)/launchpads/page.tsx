@@ -1,8 +1,11 @@
+import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
+import measuredData from "@/lib/measured/graduation-measured.json";
+import { measuredLead, summarizeMeasured, type Measured } from "@/lib/core/graduation-measured";
 import { GraduationSecondCard, GraduationTheater, League, type GraduationSecond } from "@/components/LaunchpadParts";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
@@ -39,7 +42,7 @@ export default async function LaunchpadsPage() {
   const hi = medians[0], lo = medians.at(-1);
   const p = l.pump;
   const gs = g?.graduationSecond;
-  const gsPf = gs?.byLaunchpad.find((x) => x.launchpad === "pump-fun");
+  const measured = summarizeMeasured(measuredData as Measured);
   const day = p.afterGraduation.find((x) => x.hours === 24);
 
   const faq = [
@@ -48,7 +51,7 @@ export default async function LaunchpadsPage() {
     { q: "Why is PumpSwap at the bottom of the table?", a: <p>A PumpSwap pool is where a pump.fun token moves when it graduates. Its clock starts at graduation, so it is a separate row and never part of a launchpad comparison.</p> },
     { q: "What does “graduated” mean, and why can a graduate be dead?", a: <p>{`A token graduates when its launch curve fills and it moves to a regular pool. The chart shows that new pool's liquidity at its latest read: on some launchpads graduation happens within minutes and the new pool is left almost empty, so "graduated" says little about whether anyone can trade.${g ? ` The table counts every sampled token, whatever its age, without weights; the League table's "Graduated" uses tokens read at 24 h or older, weighted by launches, so the two measure different groups.` : ""}`}</p> },
     { q: "How likely is a pump.fun token to graduate and then live?", a: <p>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%, ${p.pGraduate.graduated} of ${p.pGraduate.eligible} read at 24 h or older).${day ? ` Of those, ${(day.survival * 100).toFixed(1)}% are alive a day after graduating, so ${((p.pGraduate.pct / 100) * day.survival * 100).toFixed(2)}% of all pump.fun launches reach that.` : ""} The PumpSwap line on Survival is therefore conditional on graduating.`}</p> },
-    ...(gs ? [{ q: "What happens in the last minute before graduation?", a: <p>{`On pump.fun the curve usually completes in its last seconds: bots buy what is left, the price often doubles within that minute, and the token then moves to PumpSwap. We read the launch curve and the new pool apart for three tokens (Warren on 2 Dec, $GRIND, $ABU): each time the jump was inside the curve's last minute. A buyer by hand rarely catches it, and on Odds the lottery counts only peaks on the pool of the entry price.${gsPf && gsPf.n >= gs.minGraduates ? ` Across the graduation minute the price of the ${gsPf.n.toLocaleString("en-US")} pump.fun graduates with a price on both sides moved a median ${gsPf.medianChangePct! >= 0 ? "+" : "−"}${Math.abs(gsPf.medianChangePct!).toFixed(0)}%.` : ""}`}</p> }] : []),
+    ...(gs ? [{ q: "What happens in the last minute before graduation?", a: <p>{`On pump.fun the curve completes in its last seconds: buyers, many of them bots, take what is left at the curve's highest price, and the token moves to PumpSwap. We read the curve and the new pool apart for every pump.fun graduate in our sample, once, on ${measured.measuredOn}. ${measuredLead(measured)} A buyer by hand rarely catches that minute, and on Odds the lottery counts only peaks on the pool of the entry price.`}</p> }] : []),
     { q: "Does the launch hour matter?", a: <p>On pump.fun the launch hour does not change the odds significantly; the test is on the Odds page.</p> },
     { q: "Where does the data come from?", a: <p>Survival per launchpad comes from our daily random sample of new tokens (CoinGecko on-chain pools and minute OHLCV), weighted by launches wherever launchpads are mixed. Graduation, liquidity and holders come from CoinGecko Token Info and the pool a token moved to.</p> },
   ];
@@ -81,11 +84,11 @@ export default async function LaunchpadsPage() {
         {g && (
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Launchpad</th><th>Graduated<Info text="Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches." /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({def})</th></tr></thead>
-            <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td>{launchpadName(x.launchpad)}</td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
+            <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={x.launchpad} /></td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
           </table>
         )}
       </section>
-      {gs && <GraduationSecondCard d={gs} />}
+      {gs && <GraduationSecondCard d={gs} m={measured} />}
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text="Graduation share of pump.fun launches read at 24 h or older, and the share of graduates alive a day after graduating (PumpSwap curve)." /><span className="mono">{`n=${p.pGraduate.eligible.toLocaleString("en-US")} pump.fun · read at 24 h or older · ${def}`}</span></div>
