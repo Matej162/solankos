@@ -6,6 +6,7 @@ import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights
 import { lifetime } from "./lifetimes.ts";
 import { DAY_LATER_HOURS, realMarketFrom, tradedMinutes } from "../../lib/core/survival-rules.ts";
 import { chasing, chasingInputs, doublesAtGraduation } from "./chasing.ts";
+import { fmtLiquidity, liquidityByLaunchpad, type GraduateLiquidity } from "../../lib/core/liquidity.ts";
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
 import { isLaunch, launchWindows, weightedShare } from "./weights.ts";
 
@@ -54,7 +55,7 @@ function latestCohort(pools: Pool[], definition: Definition) {
 }
 
 /** Insight candidates, each a sentence made of computed numbers; the app shows one a day (rotation by date). */
-function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnType<typeof graduationFacts>>) {
+function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnType<typeof graduationFacts>>, liquidity: GraduateLiquidity[]) {
   const out: Array<{ id: string; highlight: string; text: string; note: string; link: string }> = [];
   const pump = neverAlive(pools, definition).find((r) => r.launchpad === "pump-fun");
   if (pump) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never trade a real day", note: `${definition.name} definition, sample n=${pump.pools}`, link: "/survival" });
@@ -67,7 +68,7 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   const median = kz.deathQuartilesAmongAlive[1];
   if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market (Kaplan–Meier: tokens still alive count as alive)", note: `${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
-  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch, and the new pool is left almost empty", note: `median liquidity after ${Math.round(dbc.newPoolLiquidity.median ?? 0)} $, sample n=${dbc.graduated}`, link: "/launchpads" });
+  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch, and the new pool is left almost empty", note: (() => { const q = liquidityByLaunchpad(liquidity)["meteora-dbc"]; return q && q.median !== null ? `median liquidity after ${fmtLiquidity(q.median)} (n=${q.known} with a known liquidity), sample n=${dbc.graduated}` : `sample n=${dbc.graduated}`; })(), link: "/launchpads" });
   return out;
 }
 
@@ -183,19 +184,25 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
 }
 
 /** League table by launchpad and the liquidity of each graduate's new pool (latest snapshot, else read at lookup). */
-async function league(db: Store, pools: Pool[], definition: Definition) {
+/** Every graduate's new-pool liquidity (latest snapshot, else the read at lookup; null when never read). One source for
+ * Launchpads (Graduation theater) and Odds (lib/core/liquidity.ts). */
+async function graduateLiquidity(db: Store): Promise<GraduateLiquidity[]> {
+  const grads = await db.all<{ address: string; launchpad: string; reserve_usd: number | null; migrated_dex: string | null }>(
+    "SELECT g.address, p.launchpad, g.reserve_usd, g.migrated_dex FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap' AND p.capture_kind != 'backfill'"
+  );
+  const latest = new Map<string, number>();
+  for (const r of await db.all<{ address: string; reserve_usd: number | null }>("SELECT address, reserve_usd FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 ORDER BY day")) if (r.reserve_usd !== null) latest.set(r.address, Number(r.reserve_usd));
+  return grads.map((g) => ({ launchpad: g.launchpad, dex: g.migrated_dex, reserve: latest.get(g.address) ?? (g.reserve_usd === null ? null : Number(g.reserve_usd)) }));
+}
+
+async function league(db: Store, pools: Pool[], definition: Definition, liquidity: GraduateLiquidity[]) {
   const f = funnel(pools, definition);
   const curves = weightedCurves(pools, definition);
   const rows = f.map((r) => {
     const c = curves.find((x) => x.launchpad === r.launchpad);
     return { ...r, medianAliveHours: c?.medianAliveHours ?? null, everAlivePct: c?.everAlivePct ?? 0 };
   });
-  const grads = await db.all<{ address: string; launchpad: string; reserve_usd: number | null; migrated_dex: string | null }>(
-    "SELECT g.address, p.launchpad, g.reserve_usd, g.migrated_dex FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap' AND p.capture_kind != 'backfill'"
-  );
-  const latest = new Map<string, number>();
-  for (const r of await db.all<{ address: string; reserve_usd: number | null }>("SELECT address, reserve_usd FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 ORDER BY day")) if (r.reserve_usd !== null) latest.set(r.address, Number(r.reserve_usd));
-  const dots = grads.map((g) => ({ launchpad: g.launchpad, dex: g.migrated_dex, reserve: latest.get(g.address) ?? (g.reserve_usd === null ? null : Number(g.reserve_usd)) })).filter((d) => d.reserve !== null);
+  const dots = liquidity.filter((d) => d.reserve !== null);
   return { rows, dots };
 }
 
@@ -281,6 +288,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   const db = await openDb();
   const pools = await load(db);
   const chase = await chasingInputs(db);
+  const liquidity = await graduateLiquidity(db);
   const grad = await graduationFacts(db, pools);
   const computedAt = new Date().toISOString();
   const dailyDays = new Set(pools.filter((p) => p.capture_kind === "daily").map((p) => p.cohort_day)).size;
@@ -290,7 +298,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     await write(db, `overview:${def}`, {
       computedAt, definition: def,
       cohort: latestCohort(pools, definition),
-      insights: insights(pools, definition, grad),
+      insights: insights(pools, definition, grad, liquidity),
     });
     await write(db, `survival:${def}`, {
       computedAt, definition: def, pools: pools.length,
@@ -308,7 +316,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
       computedAt, definition: def,
       lottery: [LAUNCH_PADS, ...LAUNCHPADS.map((l) => [l])].map((l) => lottery(pools, l, chase.graduatedAt)),
       /* median liquidity of the new pools after graduation, per launchpad (the ladder's "i": peaks there can rarely be sold) */
-      newPoolLiquidity: Object.fromEntries(grad.filter((x) => x.graduated).map((x) => [x.launchpad, { median: x.newPoolLiquidity.median, graduated: x.graduated }])),
+      newPoolLiquidity: liquidityByLaunchpad(liquidity),
       /* pump.fun alone first (largest n, one launchpad's holders); all launches weighted second */
       traits: traits(pools, definition, ["pump-fun"]), traitsLaunches: traits(pools, definition, LAUNCH_PADS),
       /* pump.fun only: a pooled mix of launchpads would differ by hour just because the mix does (3 December 2026) */
@@ -325,7 +333,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   await write(db, "launchpads", { computedAt, graduation: grad });
   for (const definition of Object.values(DEFINITIONS)) {
     await write(db, `highlights:${definition.name}`, { computedAt, definition: definition.name, ...(await highlights(db, pools, definition)) });
-    await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition)), pump: pumpConditional(pools, definition) });
+    await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition, liquidity)), pump: pumpConditional(pools, definition) });
   }
   /* Weekly report: the 7 closed UTC days before the day of the latest daily capture, and the 7 before those. The page
    * reads the market at the same end (00:00 UTC of that day), so every number in the report ends on the same day. */

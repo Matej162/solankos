@@ -8,6 +8,7 @@ import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { survival } from "@/lib/server/survival";
 import { launchpadName } from "@/lib/launchpads";
+import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS, bestOf, type Backing } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Launchpads" };
@@ -20,8 +21,8 @@ type LeagueData = {
 };
 type GradFacts = Array<{ launchpad: string; graduated: number; sampled: number; minutesToGraduate: { median: number | null }; within60min: { pct: number }; everAliveAfter: Record<string, { pct: number }> }>;
 
-const fmt = (v: number) => (v < 1 ? `$${v.toFixed(2)}` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : `$${v.toFixed(0)}`);
-const median = (v: number[]) => { const s = [...v].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
+/* one rule with Odds (lib/core/liquidity.ts) */
+const fmt = fmtLiquidity, median = medianOf;
 
 export default async function LaunchpadsPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);

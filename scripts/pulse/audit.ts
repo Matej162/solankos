@@ -48,6 +48,9 @@ for (const r of await db.all<{ address: string; t: number; volume: number; close
 const cache = new Map((await db.all<{ key: string; payload: string }>("SELECT key, payload FROM workspace_cache")).map((r) => [r.key, JSON.parse(r.payload)]));
 /* chasing the pump (7 December 2026): the first traded minute with a price, and graduation times */
 const firstOpenRows = (await db.all<{ address: string; t: number; open: number | null }>("SELECT address, t, open FROM ohlcv_minutes WHERE open IS NOT NULL AND volume > 0 ORDER BY address, t")).reverse();
+/* new-pool liquidity (7 December 2026): every graduate, latest non-null snapshot of the destination, else the read at lookup */
+const liqGrads = await db.all<{ address: string; launchpad: string; reserve_usd: number | null }>("SELECT g.address, p.launchpad, g.reserve_usd FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap' AND p.capture_kind != 'backfill'");
+const liqSnaps = await db.all<{ address: string; reserve_usd: number | null; day: string }>("SELECT address, reserve_usd, day FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 AND reserve_usd IS NOT NULL ORDER BY day");
 const gradRows = await db.all<{ address: string; migrated_created_at: string | null }>("SELECT address, migrated_created_at FROM graduations WHERE migrated_created_at IS NOT NULL");
 await db.close();
 /* daily capture and catch-ups only; the rebuild stays stored, so every count below is checked against both */
@@ -396,6 +399,25 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   add("lottery: effective n of the weights", page?.nEff, share(items.map((i) => ({ hit: false, w: i.w }))).nEff, "n");
   /* the default page shows the same lottery (it does not depend on the definition) */
   add("lottery: default page equals strict page (10× 1 in N)", cache.get("odds:default")?.lottery?.[0]?.reached?.[1]?.oneIn ?? null, page?.reached?.[1]?.oneIn ?? null, "1in");
+}
+
+/* ---------- new-pool liquidity, written again: unknown left out, median = middle (upper of two), Odds = Launchpads ---------- */
+{
+  const last = new Map<string, number>();
+  for (const r of liqSnaps) last.set(r.address, Number(r.reserve_usd));
+  const odds = cache.get("odds:strict")?.newPoolLiquidity ?? {};
+  const leagueDots: Array<{ launchpad: string; reserve: number }> = cache.get("league:strict")?.dots ?? [];
+  const mid = (v: number[]) => { const x = [...v].sort((a, b) => a - b); return x.length ? x[Math.floor(x.length / 2)] : null; };
+  const fmtL = (v: number) => "$" + (v < 1 ? v.toFixed(2) : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : v.toFixed(0));
+  for (const lp of [...new Set(liqGrads.map((g) => g.launchpad))].sort()) {
+    const vals = liqGrads.filter((g) => g.launchpad === lp).map((g) => last.get(g.address) ?? (g.reserve_usd === null ? null : Number(g.reserve_usd)));
+    const known = vals.filter((v): v is number => v !== null);
+    add(`new-pool liquidity ${lp}: median, Odds`, odds[lp]?.median ?? null, mid(known), "n");
+    add(`new-pool liquidity ${lp}: median, Launchpads`, mid(leagueDots.filter((d) => d.launchpad === lp).map((d) => d.reserve)), mid(known), "n");
+    add(`new-pool liquidity ${lp}: known / unknown`, odds[lp] ? odds[lp].known * 1000 + odds[lp].unknown : null, known.length * 1000 + (vals.length - known.length), "");
+    if (!["meteora-dbc", "bags-fm"].includes(lp) && known.length) expect.push({ path: "/odds", what: `ladder: no "nearly empty" on ${lp}`, must: [], mustNot: [`New pools are nearly empty (median liquidity ${fmtL(mid(known)!)}`] });
+    if (lp === "meteora-dbc" && known.length) expect.push({ path: "/odds", what: "Q&A: DBC median liquidity", must: [`(median liquidity ${fmtL(mid(known)!)}, n=${big(known.length)} with a known liquidity)`], mustNot: ["median liquidity 1)", "median liquidity 0)"] });
+  }
 }
 
 /* ---------- chasing the pump, written again (7 December 2026) ----------
