@@ -46,6 +46,9 @@ for (const r of await db.all<{ address: string; t: number; volume: number; close
   }
 }
 const cache = new Map((await db.all<{ key: string; payload: string }>("SELECT key, payload FROM workspace_cache")).map((r) => [r.key, JSON.parse(r.payload)]));
+/* chasing the pump (7 December 2026): the first traded minute with a price, and graduation times */
+const firstOpenRows = (await db.all<{ address: string; t: number; open: number | null }>("SELECT address, t, open FROM ohlcv_minutes WHERE open IS NOT NULL AND volume > 0 ORDER BY address, t")).reverse();
+const gradRows = await db.all<{ address: string; migrated_created_at: string | null }>("SELECT address, migrated_created_at FROM graduations WHERE migrated_created_at IS NOT NULL");
 await db.close();
 /* daily capture and catch-ups only; the rebuild stays stored, so every count below is checked against both */
 const HEADLINE = new Set(["daily", "catchup"]);
@@ -340,6 +343,64 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   add("lottery: effective n of the weights", page?.nEff, share(items.map((i) => ({ hit: false, w: i.w }))).nEff, "n");
   /* the default page shows the same lottery (it does not depend on the definition) */
   add("lottery: default page equals strict page (10× 1 in N)", cache.get("odds:default")?.lottery?.[0]?.reached?.[1]?.oneIn ?? null, page?.reached?.[1]?.oneIn ?? null, "1in");
+}
+
+/* ---------- chasing the pump, written again (7 December 2026) ----------
+ * ratio = entry (volume-weighted close of minutes 5–15) ÷ open of the first traded minute with a price, if that minute is
+ * in minute 0–1; graduation minute from graduations.migrated_created_at; graduated before minute 15: left out; outcome =
+ * peak (lottery rule) only before the graduation minute ≥ 2× entry; "at graduation or after" = the full peak ≥ 2× while
+ * the curve peak is not. Bands under 1×, 1–2×, 2–5×, over 5×; the card compares 2–5× with under 1×. */
+{
+  const first = new Map(firstOpenRows.map((r) => [r.address, { t: Number(r.t), open: Number(r.open) }]));
+  const gradAt = new Map(gradRows.map((r) => [r.address, Date.parse(r.migrated_created_at!) / 1000]));
+  const peakOf = (c: Array<[number, number, number]>, from: number, until: number) => { const later = c.filter(([t]) => t >= from && t < until); let pk = 0; for (let i = 0; i + 1 < later.length; i++) if (later[i][1] >= 50) pk = Math.max(pk, Math.min(later[i][2], later[i + 1][2])); return pk; };
+  const BANDS: Array<[string, number, number]> = [["Under 1×", 0, 1], ["1–2×", 1, 2], ["2–5×", 2, 5], ["Over 5×", 5, Infinity]];
+  const odds = cache.get("odds:strict");
+  for (const [label, key, keep, weighted] of [["pump.fun", "chasing", (lp: string) => lp === "pump-fun", false], ["all launches", "chasingLaunches", (lp: string) => lp !== "pumpswap", true]] as const) {
+    const rows: Array<{ ratio: number; curve2: boolean; after2: boolean; any2: boolean; w: number }> = [];
+    let doubled = 0, atGrad = 0;
+    for (const p of measured.filter((x) => keep(x.launchpad))) {
+      const c = priced.get(p.address);
+      if (!c?.length) continue;
+      const t0 = Date.parse(p.created_at) / 1000;
+      let vol = 0, value = 0;
+      for (const [t, v, close] of c) if (t >= t0 + 300 && t < t0 + 900 && v > 0) { vol += v; value += v * close; }
+      if (!vol) continue;
+      const entry = value / vol;
+      const g = gradAt.get(p.address);
+      const gMin = g !== undefined && g >= t0 ? Math.floor(g / 60) * 60 : null;
+      if (gMin !== null && gMin < t0 + 900) continue;
+      const curveX = peakOf(c, t0 + 900, gMin ?? Infinity) / entry, allX = peakOf(c, t0 + 900, Infinity) / entry;
+      const after2 = gMin !== null && allX >= 2 && curveX < 2;
+      if (allX >= 2) { doubled += 1; if (after2) atGrad += 1; }
+      const f = first.get(p.address);
+      const s0 = Math.floor(t0 / 60) * 60;
+      if (!f || f.t < s0 || f.t >= s0 + 120 || !(f.open > 0)) continue;
+      rows.push({ ratio: entry / f.open, curve2: curveX >= 2, after2, any2: allX >= 2, w: weighted ? weight(p) : 1 });
+    }
+    const page = odds?.[key];
+    add(`chasing ${label}: tokens measured`, page?.measured, rows.length, "");
+    const mine = BANDS.map(([b, lo, hi]) => { const g = rows.filter((r) => r.ratio >= lo && r.ratio < hi); const sh = share(g.map((r) => ({ hit: r.curve2, w: r.w }))); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0, kAfter: g.filter((r) => r.after2).length }; });
+    for (const m of mine) {
+      const pb = page?.bands?.find((x: { label: string }) => x.label === m.b);
+      add(`chasing ${label}: ${m.b} (n)`, pb?.n, m.n, "");
+      add(`chasing ${label}: ${m.b} doubled on the curve (%)`, m.n ? pb?.pct : null, m.n ? m.pct : null, "%");
+      add(`chasing ${label}: ${m.b} doubled at graduation or after (k)`, pb?.kAfter, m.kAfter, "");
+    }
+    /* wording (rule of 7 December 2026): a ratio only with 30 tokens a band and 5 doubles in both */
+    const up = mine[2], down = mine[0];
+    const hi = up.pct >= down.pct ? up : down, lo = hi === up ? down : up;
+    const ok = up.n >= 30 && down.n >= 30;
+    const gap = ok && hi.k >= 5 && lo.k >= 5 && lo.pct > 0 && hi.pct > lo.pct ? hi.pct / lo.pct : null;
+    const gapOf = (x: number) => `${x >= 9.95 ? x.toFixed(0) : x.toFixed(1)}×`;
+    expect.push({ path: "/odds", what: `chasing ${label}: ${gap !== null ? "× gap" : "no ratio"}`, must: [gap !== null ? `${gapOf(gap)} gap` : ok && hi.k >= 5 ? `${lo.k ? "few" : "none"} doubles in the lower band · ${lo.k} of ${big(lo.n)}` : "no clear difference yet"], mustNot: [] });
+    if (label === "pump.fun") {
+      const q = odds?.doublesAtGraduation?.find((x: { launchpads: string[] }) => x.launchpads.length === 1);
+      add("Q&A doubles at graduation: pump.fun tokens that doubled (entry on the curve)", q?.doubled, doubled, "");
+      add("Q&A doubles at graduation: of them peaked at graduation or later", q?.atGraduation, atGrad, "");
+      if (doubled) expect.push({ path: "/odds", what: "Q&A: doubles at graduation", must: ["Why do so many doubles happen at graduation?", `Of the ${big(doubled)} pump.fun tokens that doubled from their entry price (entry on the curve), ${big(atGrad)} (${Math.round((atGrad / doubled) * 100)}%) had their peak in the graduation minute or later.`], mustNot: [] });
+    }
+  }
 }
 
 /* the traits on the card (7 December 2026: top-10 holder share replaced by socials, explained in the Q&A) */

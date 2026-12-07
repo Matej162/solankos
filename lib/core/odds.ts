@@ -22,6 +22,26 @@ export function lotteryText(r: { k: number; n: number; oneIn: number | null; one
   return { kind: "none" as const, main: `none of ${f(r.n)}`, sub: r.oneInLow ? `at best 1 in ${f(r.oneInLow)}` : "" };
 }
 
+/** The lottery's entry price: volume-weighted close of minutes 5–15, or null without a trade there. */
+export function lotteryEntry(minutes: Minute[], createdAt: number): number | null {
+  const from = createdAt + LOTTERY_RULE.baselineFromMin * 60, to = createdAt + LOTTERY_RULE.baselineToMin * 60;
+  const window = minutes.filter((m) => m.t >= from && m.t < to && m.close != null && m.volume > 0);
+  const volume = window.reduce((s, m) => s + m.volume, 0);
+  return volume ? window.reduce((s, m) => s + m.close! * m.volume, 0) / volume : null;
+}
+
+/** The lottery's peak over minutes in [from, until) with the minute it starts (same rule as lotteryMultiple), or null. */
+export function lotteryPeak(minutes: Minute[], from: number, until = Infinity): { value: number; t: number; t2: number } | null {
+  const later = minutes.filter((m) => m.t >= from && m.t < until && m.close != null).sort((a, b) => a.t - b.t);
+  let best: { value: number; t: number; t2: number } | null = null;
+  for (let i = 0; i + 1 < later.length; i++) {
+    if (later[i].volume < LOTTERY_RULE.minMinuteUsd) continue;
+    const v = Math.min(later[i].close!, later[i + 1].close!);
+    if (!best || v > best.value) best = { value: v, t: later[i].t, t2: later[i + 1].t };
+  }
+  return best;
+}
+
 export function lotteryMultiple(minutes: Minute[], createdAt: number, fromMin = LOTTERY_RULE.baselineFromMin, toMin = LOTTERY_RULE.baselineToMin): number | null {
   const from = createdAt + fromMin * 60, to = createdAt + toMin * 60;
   const window = minutes.filter((m) => m.t >= from && m.t < to && m.close != null && m.volume > 0);
@@ -67,10 +87,10 @@ export function traitCompare(bands: TraitBand[], outcome: TraitOutcome) {
 }
 
 /** The label when there is no "× gap": counts without a ratio. */
-export function noGapText(c: ReturnType<typeof traitCompare>, n: (v: number) => string) {
+export function noGapText(c: ReturnType<typeof traitCompare>, n: (v: number) => string, what = "alive") {
   if (c.gap !== null) return null;
   if (c.worst && c.bestAlive >= TRAIT_RULE.minBestAlive && (c.worstAlive ?? 0) < TRAIT_RULE.minBestAlive) {
-    return `${c.worstAlive ? "few" : "none"} alive in the lower band · ${c.worstAlive} of ${n(c.worst.n)}`;
+    return `${c.worstAlive ? "few" : "none"} ${what} in the lower band · ${c.worstAlive} of ${n(c.worst.n)}`;
   }
   return null;
 }

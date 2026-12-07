@@ -197,3 +197,63 @@ export function TraitsCard({ traits, launches, def }: { traits: Traits; launches
     </div>
   );
 }
+
+/* ---------- Chasing the pump (7 December 2026) ---------- */
+export type ChasingBand = { label: string; k: number; n: number; pct: number | null; low: number; high: number; kAfter: number; pctAfter: number | null };
+export type Chasing = { launchpads: string[]; weighted: boolean; measured: number; bands: ChasingBand[] };
+
+function ChasingGrid({ c, who }: { c: Chasing; who: string }) {
+  const band = (label: string) => c.bands.find((b) => b.label === label)!;
+  const up = band("2–5×"), down = band("Under 1×"), mid = band("1–2×"), over = band("Over 5×");
+  /* the fixed pair (Matej): 2–5× against under 1×, the trait rule (30 tokens a band, 5 doubles in both for a ratio) */
+  const cmp = traitCompare([up, down], "ever");
+  const label = cmp.gap !== null ? `${gapText(cmp.gap)} gap` : noGapText(cmp, big, "doubles") ?? "no clear difference yet";
+  const pair = [up, down].filter((b) => b.n >= TRAIT_RULE.minBand).sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
+  const max = Math.max(...pair.map((b) => b.pct ?? 0), 0.1) * 1.08;
+  const lead = cmp.gap !== null
+    ? `${who} tokens already up 2–5× from their first trade when we enter doubled again on the curve ${gapText(cmp.gap)} as often as those below their first price: ${up.k} of ${big(up.n)} (${pc(up.pct ?? 0)}) against ${down.k} of ${big(down.n)} (${pc(down.pct ?? 0)}).`
+    : `No clear difference yet between ${who} tokens up 2–5× at entry and those below their first price: a band needs ${TRAIT_RULE.minBand} tokens and ${TRAIT_RULE.minBestAlive} doubles in both for a ratio (${up.k} of ${big(up.n)} against ${down.k} of ${big(down.n)}).`;
+  return (
+    <>
+      <p className="dz-lead">{lead}<Info text="A correlation, not advice: a price that already rose is not a reason to buy." /></p>
+      <div className="od-traits"><div className="od-trait" data-chasing>
+        <div className="od-trait-head">
+          <b>Price at entry against the first trade</b>
+          <span className="mono od-gap" data-on={cmp.gap !== null || undefined}>{label}</span>
+        </div>
+        <span className="mono od-out" data-fixed>doubled from entry · on the curve · own outcome</span>
+        {pair.length ? pair.map((b, i) => (
+          <div className="od-band" key={b.label}>
+            <span>{b.label}</span>
+            <span className="od-track"><span className="od-bar" data-best={i === 0 && pair.length > 1 && cmp.gap !== null ? true : undefined} style={{ width: `${((b.pct ?? 0) / max) * 100}%` }} /></span>
+            <b>{pc(b.pct ?? 0)}</b>
+            <Tooltip text={`${b.k} of ${big(b.n)} doubled from the entry price before graduation${c.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
+          </div>
+        )) : <p className="od-one">{`No band has ${TRAIT_RULE.minBand} tokens yet.`}</p>}
+        {[up, down].filter((b) => b.n > 0 && b.n < TRAIT_RULE.minBand).map((b) => <span className="od-few" key={b.label}>{`${b.label} (n=${b.n}): under ${TRAIT_RULE.minBand} tokens, not shown`}</span>)}
+        {mid.n > 0 && <span className="od-few">{`1–2× ${pc(mid.pct ?? 0)} (n=${big(mid.n)}): middle band`}</span>}
+        {over.n > 0 && <span className="od-few" data-over>{`Over 5× at entry (n=${big(over.n)}): ${over.k} doubled on the curve, ${over.kAfter} at graduation or after it`}<Info text="These tokens are near the end of the curve when we enter. Their doubles come when the curve completes and the token moves to its new pool, not from trading on the curve." /></span>}
+      </div></div>
+    </>
+  );
+}
+
+/** "Chasing the pump": entry price (minutes 5–15) against the first trade, and the 2× on the curve. */
+export function ChasingCard({ data, launches }: { data: Chasing; launches?: Chasing }) {
+  return (
+    <div className="dz-block" style={{ borderTop: "1px solid var(--line)" }}>
+      <div className="dz-block-head">
+        <h3>Chasing the pump</h3>
+        <Info text="Bands by how far the price rose from the first trade (minute 0–1) to our entry (volume-weighted price of minutes 5–15). Outcome: the price doubled from the entry while the token was still on its launch curve, by the lottery rule (a peak that held two traded minutes). The price often doubles in the curve's last minute as bots complete it, so peaks at graduation and after are counted apart. Tokens that graduated before minute 15 are left out." />
+        <span className="mono">{`entry vs first trade · n=${big(data.measured)} pump.fun · prices only`}</span>
+      </div>
+      <ChasingGrid c={data} who="pump.fun" />
+      {launches && (
+        <details className="od-details">
+          <summary className="mono">{`All launchpads except PumpSwap · weighted by launches · n=${big(launches.measured)}`}</summary>
+          <ChasingGrid c={launches} who="New" />
+        </details>
+      )}
+    </div>
+  );
+}

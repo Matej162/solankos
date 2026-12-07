@@ -5,6 +5,7 @@ import { etfPanel } from "./etf-panel.ts";
 import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights.ts";
 import { lifetime } from "./lifetimes.ts";
 import { DAY_LATER_HOURS, realMarketFrom, tradedMinutes } from "../../lib/core/survival-rules.ts";
+import { chasing, chasingInputs, doublesAtGraduation } from "./chasing.ts";
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
 import { isLaunch, launchWindows, weightedShare } from "./weights.ts";
 
@@ -279,6 +280,7 @@ function week(pools: Pool[], definition: Definition, from: number, to: number) {
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   const db = await openDb();
   const pools = await load(db);
+  const chase = await chasingInputs(db);
   const grad = await graduationFacts(db, pools);
   const computedAt = new Date().toISOString();
   const dailyDays = new Set(pools.filter((p) => p.capture_kind === "daily").map((p) => p.cohort_day)).size;
@@ -309,6 +311,9 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
       traits: traits(pools, definition, ["pump-fun"]), traitsLaunches: traits(pools, definition, LAUNCH_PADS),
       /* pump.fun only: a pooled mix of launchpads would differ by hour just because the mix does (3 December 2026) */
       launchHour: [launchHour(pools, definition, ["pump-fun"])],
+      /* definition-independent (prices only): the same in both payloads */
+      chasing: chasing(pools, chase, ["pump-fun"]), chasingLaunches: chasing(pools, chase, LAUNCH_PADS),
+      doublesAtGraduation: [doublesAtGraduation(pools, chase, ["pump-fun"]), doublesAtGraduation(pools, chase, LAUNCH_PADS)],
     });
     await write(db, `degen:${def}`, {
       computedAt, definition: def, dailyDays, minDays: DEGEN_MIN_DAYS,

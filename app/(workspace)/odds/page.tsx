@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { LaunchHour } from "@/components/OddsParts";
-import { Ladder, TraitsCard, type LotteryRow, type Reach, type Traits } from "@/components/OddsDesign";
+import { ChasingCard, Ladder, TraitsCard, type Chasing, type LotteryRow, type Reach, type Traits } from "@/components/OddsDesign";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
@@ -16,6 +16,8 @@ type Lottery = LotteryRow;
 type Odds = {
   lottery: Lottery[];
   traits: Traits; traitsLaunches?: Traits;
+  chasing?: Chasing; chasingLaunches?: Chasing;
+  doublesAtGraduation?: Array<{ launchpads: string[]; doubled: number; atGraduation: number }>;
   launchHour: Array<{ launchpads: string[]; pools: number; hours: Array<{ hour: number; n: number; k: number }>; byHour: { pValue: number; minExpected: number } }>;
 };
 
@@ -46,6 +48,7 @@ export default async function OddsPage() {
   /* the rarest level that any measured new token reached: its card is violet (Design) */
   const rarest = [...all.reached].reverse().find((r) => r.k > 0)?.multiple;
   const ladderLead = `${r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : r10.k ? `${r10.k} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: at best about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}${r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (at best about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}`;
+  const dg = d.doublesAtGraduation?.find((x) => x.launchpads.length === 1 && x.launchpads[0] === "pump-fun");
   /* explanations live in the questions at the foot (5 December 2026); every number in them comes from the cache */
   const faq = [
     { q: "How are the odds measured?", a: <p>{`For every sampled new token we take its price in minutes 5–15 after launch (volume-weighted) and the highest price that later held for two consecutive traded minutes. "1 in N reached 10×" means one in N tokens got to ten times that minute 5–15 price. ${n(all.measured)} tokens still traded in that window; ${n(all.noBaseline)} of ${n(all.priced)} with prices did not and are left out${pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""}. Prices are recorded from 2 Dec 2026.`}</p> },
@@ -55,6 +58,7 @@ export default async function OddsPage() {
     { q: "Why is PumpSwap a separate row?", a: <p>PumpSwap pools hold pump.fun tokens that already graduated, priced from their new pool. They are not launches, so they are not part of “All launches”.</p> },
     { q: "Do launch traits predict survival?", a: <p>{`No. Traits read from CoinGecko Token Info near launch go with survival, they do not cause it. pump.fun is shown alone (${n(d.traits.eligible)} tokens from the daily capture, each read at least 24 h after launch, ${(d.traits.overall.pct ?? 0).toFixed(1)}% ever alive on average) because a mix of launchpads differs in how curves hold supply.`}</p> },
     { q: "How are the best and worst band chosen?", a: <p>{`Each trait has fixed bands. A band is shown only with at least ${TRAIT_RULE.minBand} tokens; of those, the one with the highest share alive is the best and the one with the lowest the worst (a middle band is named under them). The “× gap” is the best share divided by the worst, shown only when both bands have at least ${TRAIT_RULE.minBestAlive} tokens alive: with fewer, one token decides the ratio. When only the lower band has fewer, the card gives the counts (“few alive in the lower band” or “none alive in the lower band”); otherwise it says “no clear difference yet”. A trait where almost every token sits in one band cannot separate survivors and is described in one sentence. “Alive 24 h” uses the same bands and opens once a trait has ${TRAIT_RULE.minBestAlive} tokens alive at 24 h in its better band.`}</p> },
+    ...(dg && dg.doubled ? [{ q: "Why do so many doubles happen at graduation?", a: <p>{`On pump.fun, bots usually complete the bonding curve in its last seconds: a burst of large buys can double the price within one second, and the token then moves to PumpSwap. A buyer by hand rarely catches that move. Of the ${n(dg.doubled)} pump.fun tokens that doubled from their entry price (entry on the curve), ${n(dg.atGraduation)} (${Math.round((dg.atGraduation / dg.doubled) * 100)}%) had their peak in the graduation minute or later. The lottery above counts them as they happened; “Chasing the pump” counts only the doubles on the curve.`}</p> }] : []),
     { q: "Why isn't top-10 holder share shown?", a: <p>On pump.fun a new token sits on a bonding curve: the curve itself holds most of the supply until the token graduates, and it counts as one of the top 10 holders. Almost every token therefore starts with its top 10 holding nearly all of the supply, so the share cannot separate tokens that survive from those that do not.</p> },
     { q: "Why is the launch hour shown for pump.fun only?", a: <p>Launchpads launch at different hours, so a pooled chart would show the mix of launchpads, not the effect of the hour.</p> },
     { q: "Where does the data come from?", a: <p>Prices are the CoinGecko on-chain minute candles of each sampled token. The all-launches row covers new launches only (PumpSwap left out) and is weighted by launches; single-launchpad rows are plain counts. Launch traits come from CoinGecko Token Info.</p> },
@@ -81,6 +85,7 @@ export default async function OddsPage() {
         </div>
         <Ladder rows={[all, ...rows]} swap={swap} lead={ladderLead}
           head={<><h3>Lottery ladder by launchpad</h3><Info text="Each cell: 1 in N tokens reached that multiple of its price at minutes 5–15, with the 95% interval under it; “k of n measured” and “at best about 1 in X” when fewer than 5 tokens got there; hatched: none got there. Single-launchpad rows are unweighted; PumpSwap holds graduated pump.fun tokens and is not part of All." /><span className="mono">{`n=${n(all.measured)} · single launchpads unweighted`}</span></>} />
+        {d.chasing && <ChasingCard data={d.chasing} launches={d.chasingLaunches} />}
         <TraitsCard traits={d.traits} launches={d.traitsLaunches} def={def} />
       </div>
 
