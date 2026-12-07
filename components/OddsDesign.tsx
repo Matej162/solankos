@@ -69,7 +69,7 @@ export function Ladder({ rows, swap, head, lead, liquidity = {} }: { rows: Lotte
                       <span className="od-dot" style={{ background: all ? "linear-gradient(135deg, #9945ff, #14f195)" : launchpadColor(l.launchpads[0]) }} />
                       <span>
                         <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
-                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} graduated in minutes 4–15, left out` : ""}${isSwap ? " · after graduation, not in All" : ""}`}</span>
+                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out` : ""}${isSwap ? " · after graduation, not in All" : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
                       </span>
                     </td>
                     {l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}
