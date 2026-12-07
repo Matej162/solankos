@@ -311,7 +311,8 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
    * those that double only at graduation or after it (not on the pool of the entry price); counts, not weighted */
   {
     const dbl = (keep: (lp: string) => boolean) => {
-        for (const p of measured.filter((x) => keep(x.launchpad) && priced.get(x.address)?.length)) {
+      let doubled = 0, atGrad = 0;
+      for (const p of measured.filter((x) => keep(x.launchpad) && priced.get(x.address)?.length)) {
         const r = lotteryOf(p);
         if (r.kind !== "ok") continue;
         const c = priced.get(p.address)!, t0 = Date.parse(p.created_at) / 1000;
