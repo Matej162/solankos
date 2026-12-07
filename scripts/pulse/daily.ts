@@ -19,7 +19,9 @@ import { limitFromQuota } from "./budget.ts";
  *   9. etf         SOL ETF flows and net assets from SoSoValue (side panel, about 11 calls; the last 30 days each run,
  *                  so missed days fill themselves)
  *  10. market      Solana categories, USDC/USDT supply on Solana, SOL market cap (2 calls; history starts 2 December 2026)
- *  11. status      a summary into the log
+ *  11. cache       workspace_cache for the app
+ *  12. logos       Token Info logos of the sampled tokens the pages show and lack one (at most 10 calls)
+ *  13. status      a summary into the log
  *
  * Each step's output goes to data/logs/<day>.log. A step that fails or meets the call budget does not stop the next.
  *
@@ -142,6 +144,8 @@ step("scripts/pulse/market.ts");
   if (!row?.n) step("scripts/pulse/meme-history.ts");
 }
 step("scripts/pulse/cache.ts");
+/* Logos of the sampled tokens the pages show and lack one (at most 10 Token Info calls; 7 December 2026) */
+step("scripts/pulse/logos.ts");
 step("scripts/pulse/status.ts");
 /* Neon storage alert (6 December 2026: 120.5 MB, free plan 1 GB) */
 const SIZE_ALERT_MB = 700;

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
-import { GainersLosers } from "@/components/Movers";
+import { AthDistance, GainersLosers, HighestVolume } from "@/components/Movers";
 import { LaunchBars } from "@/components/EtfParts";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
@@ -26,21 +26,25 @@ const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.
 const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(0)}k` : `$${v.toFixed(0)}`);
 const age = (h: number | null) => (h === null ? "–" : h < 48 ? `${h.toFixed(0)} h` : `${(h / 24).toFixed(0)} d`);
 
+/** 24 h change of a pool: "new" when the pool is younger than 24 h (CoinGecko's 24 h change then starts mid-life). */
+const change = (p: PoolRow) => (p.ageHours !== null && p.ageHours < 24 ? <span style={{ color: "var(--text2)" }}>new</span> : p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24.toFixed(1)}%`);
+
 function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
   return (
-    <div className="panel" style={{ overflowX: "auto" }}>
+    <div className="panel">
       <div style={{ padding: "12px 14px 0" }}><b>{title}</b></div>
-      <table className="table" style={{ fontSize: 13 }}>
-        <thead><tr><th>#</th><th>Pool</th><th>DEX</th><th>24h volume</th><th>24h</th><th>Age</th></tr></thead>
+      <table className="table pool-table" style={{ fontSize: 13 }}>
+        <colgroup><col style={{ width: 36 }} /><col /><col style={{ width: 112 }} /><col style={{ width: 76 }} /><col style={{ width: 64 }} /><col className="pool-age" style={{ width: 58 }} /></colgroup>
+        <thead><tr><th>#</th><th>Pool</th><th>DEX</th><th>Vol 24h</th><th>24h</th><th className="pool-age">Age</th></tr></thead>
         <tbody>
           {rows.map((p, i) => (
             <tr key={p.address} style={{ cursor: p.baseAddress ? "pointer" : "default" }}>
               <td style={{ color: "var(--dim)" }}>{i + 1}</td>
-              <td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={p.image} symbol={p.name} size={20} />{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}{p.stock && <span className="badge badge-acc" style={{ marginLeft: 8 }}>xStock</span>}</span></td>
-              <td style={{ textAlign: "left" }}>{p.dex}</td>
+              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}</span></td>
+              <td className="pool-dex">{p.dex}</td>
               <td>{usd(p.volume24)}</td>
-              <td className={p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24.toFixed(1)}%`}</td>
-              <td style={{ color: "var(--dim)" }}>{age(p.ageHours)}</td>
+              <td className={p.ageHours !== null && p.ageHours < 24 ? "" : p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{change(p)}</td>
+              <td className="pool-age" style={{ color: "var(--dim)" }}>{age(p.ageHours)}</td>
             </tr>
           ))}
         </tbody>
@@ -82,7 +86,7 @@ export default async function HighlightsPage() {
 
       {h && (
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><Info text="From our daily random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in the latest sample, and the fastest death in it." /></div>
+          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><Info text={`From our daily random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in the latest sample, and the fastest death in it. n=${h.cohortSize.toLocaleString("en-US")} in the latest daily sample, ${h.sampled.toLocaleString("en-US")} sampled in all, ${def} definition.`} /></div>
           <div className="panel split">
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
@@ -106,14 +110,17 @@ export default async function HighlightsPage() {
               </>) : <span className="section-note">No death among tokens that had a market in the latest sample.</span>}
             </div>
           </div>
-          <span className="src">n={h.cohortSize.toLocaleString("en-US")} in the latest daily sample · {h.sampled.toLocaleString("en-US")} sampled in all · {def}</span>
         </section>
       )}
 
       <GainersLosers movers={movers} asOf={asOf(movers)} />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(460px, 1fr))", gap: 16 }}>
+        <HighestVolume movers={movers} />
+        <AthDistance movers={movers} />
+      </div>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">Pools</h2></div>
+        <div className="section-head"><h2 className="section-title">Pools</h2><Info text="CoinGecko’s trending and highest-volume Solana pools on Solana DEXes, 24 h, live. Pools of two stablecoins (USDT / USDC) are left out; a pool younger than 24 h shows new instead of a 24 h change." /></div>
         <p className="section-note" style={{ margin: 0 }}>
           {top10.length ? `The ${top10.length} highest-volume Solana pools traded ${usd(top10Volume)} in 24 h${dexCount ? `; ${dexCount[1]} of them are on ${dexCount[0]}` : ""}${stocks ? `, ${stocks} trade a tokenized stock (xStock)` : ""}. ` : ""}
           {medianAge !== null ? `Half of today's ${trending.length} trending pools are under ${medianAge < 2 ? `${(medianAge * 24).toFixed(0)} hours` : `${medianAge.toFixed(0)} days`} old.` : ""}
@@ -122,13 +129,11 @@ export default async function HighlightsPage() {
           <PoolTable title="Trending pools" rows={trending.slice(0, 10)} />
           <PoolTable title="Highest-volume pools" rows={top10} />
         </div>
-        <span className="src">Solana DEXes · 24 h · live</span>
       </section>
       {launchDays.length > 0 && (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title">Daily memecoin launches</h2><Info text="Launches indexed by CoinGecko per day (pages × 20), launchpads only (PumpSwap left out); a bar is the 24 h before that day's capture. Faded: rebuilt later, undercounts older days." /><span className="mono">{`n=${dailyN} daily captures`}</span></div>
+          <LaunchBars days={launchDays} head={<><h2 className="section-title">Daily memecoin launches</h2><Info text="Launches indexed by CoinGecko per day (pages × 20), launchpads only (PumpSwap left out); a bar is the 24 h before that day's capture. Faded: rebuilt later, undercounts older days." /><span className="mono">{`n=${dailyN} daily captures`}</span></>} />
           <p className="section-note" style={{ margin: 0 }}>{`Launches never take a weekend off: about ${perDay !== null ? perDay.toLocaleString("en-US") : "–"} a day indexed.`}</p>
-          <LaunchBars days={launchDays} />
         </section>
       )}
       <Faq title="About Highlights" items={faq} />

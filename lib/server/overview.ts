@@ -112,6 +112,8 @@ export async function memeMovers() {
     id: c.id, symbol: c.symbol.toUpperCase(), name: c.name, image: c.image, price: c.current_price, marketCap: c.market_cap, volume: c.total_volume,
     h1: c.price_change_percentage_1h_in_currency ?? null, h24: c.price_change_percentage_24h_in_currency ?? null, d7: c.price_change_percentage_7d_in_currency ?? null,
     spark: (c.sparkline_in_7d?.price ?? []).filter((_, i, a) => i % Math.max(1, Math.floor(a.length / 40)) === 0),
+    /* all-time high from the same response (Highlights "Distance from ATH", 7 December 2026) */
+    ath: c.ath ?? null, athChange: c.ath_change_percentage ?? null, athDate: c.ath_date ?? null,
     updated: c.last_updated ?? null,
   }));
 }

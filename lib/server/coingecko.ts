@@ -22,6 +22,7 @@ export type MarketCoin = {
   id: string; symbol: string; name: string; image: string; current_price: number; market_cap: number | null; total_volume: number | null;
   price_change_percentage_1h_in_currency?: number | null; price_change_percentage_24h_in_currency?: number | null; price_change_percentage_7d_in_currency?: number | null;
   sparkline_in_7d?: { price: number[] };
+  ath?: number | null; ath_change_percentage?: number | null; ath_date?: string | null;
   last_updated?: string;
 };
 export type Category = { id: string; name: string; market_cap: number | null; market_cap_change_24h: number | null; volume_24h: number | null; updated_at: string };

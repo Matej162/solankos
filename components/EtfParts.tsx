@@ -169,19 +169,73 @@ export function EtfFundTable({ rows, flowDate, head }: { rows: FundRow[]; funds:
   );
 }
 
-/** Launches indexed per day (estimate from the sampled windows), bars. */
-export function LaunchBars({ days }: { days: Array<{ date: string; launches: number; kind: string }> }) {
-  const max = Math.max(1, ...days.map((d) => d.launches));
+const LAUNCH_RANGES = [7, 14, 21, 30] as const;
+/**
+ * Launches indexed per UTC day (estimate from the sampled windows): bars with a date axis and a count axis, a crosshair
+ * and a tooltip that follow the pointer, and ranges of 7 to 30 days. A range longer than the stored days is locked
+ * ("not enough days yet"). Faded bars: rebuilt later, undercounts older days.
+ */
+export function LaunchBars({ days, head }: { days: Array<{ date: string; launches: number; kind: string }>; head: React.ReactNode }) {
+  const lastT = days.length ? Date.parse(days.at(-1)!.date) : 0;
+  const covered = days.length ? Math.round((lastT - Date.parse(days[0].date)) / 86_400_000) + 1 : 0;
+  const open = LAUNCH_RANGES.filter((n) => n <= covered);
+  const [range, setRange] = useState<number>(open.at(-1) ?? LAUNCH_RANGES[0]);
+  const shown = days.filter((d) => Date.parse(d.date) > lastT - range * 86_400_000);
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(1000);
+  const [hover, setHover] = useState<{ i: number; mx: number; my: number } | null>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(300, e.contentRect.width)));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+
+  const H = 240, L = 56, R = 16, T = 12, B = 26, plotW = w - L - R, plotH = H - T - B;
+  const step = niceStep(Math.max(1, ...shown.map((d) => d.launches)));
+  const top = Math.max(step, Math.ceil(Math.max(0, ...shown.map((d) => d.launches)) / step) * step);
+  const nSteps = Math.round(top / step);
+  const y = (v: number) => T + ((top - v) / top) * plotH;
+  const slot = plotW / Math.max(1, shown.length), bw = Math.max(3, Math.min(34, slot * 0.62));
+  const x = (i: number) => L + slot * i + slot / 2;
+  const xEvery = Math.max(1, Math.ceil(shown.length / 10));
+  const count = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : String(v));
+  const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const i = Math.floor((mx - L) / slot);
+    setHover(i >= 0 && i < shown.length && my >= T && my <= T + plotH ? { i, mx, my } : null);
+  };
+  const h = hover ? shown[hover.i] : null;
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`, gap: 3, alignItems: "end", height: 150, borderBottom: "1px solid var(--line)" }} role="img" aria-label="Memecoin launches indexed per day">
-        {days.map((d) => (
-          <Tooltip key={d.date} text={<>{day(d.date)}: ~{d.launches.toLocaleString("en-US")} launches indexed{d.kind === "backfill" ? " (rebuilt later: undercounts older days)" : ""}</>}>
-            <div tabIndex={0} style={{ width: "100%", height: Math.max(2, (d.launches / max) * 146), background: "var(--acc)", opacity: d.kind === "backfill" ? 0.45 : 0.9, borderRadius: "3px 3px 0 0" }} />
-          </Tooltip>
-        ))}
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="section-head etf-head">{head}
+        <div className="seg" style={{ marginLeft: "auto" }}>{LAUNCH_RANGES.map((n) => n <= covered
+          ? <button key={n} data-on={n === range} onClick={() => setRange(n)}>{`${n}D`}</button>
+          : <Tooltip key={n} text="not enough days yet"><button disabled aria-disabled style={{ opacity: 0.4, cursor: "not-allowed" }}>{`${n}D`}</button></Tooltip>)}</div>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between" }} className="mono"><span style={{ fontSize: 10.5, color: "var(--dim)" }}>{days[0] ? day(days[0].date) : ""}</span><span style={{ fontSize: 10.5, color: "var(--dim)" }}>{days.at(-1) ? day(days.at(-1)!.date) : ""}</span></div>
+      <div ref={ref} style={{ position: "relative", height: H }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+        <svg width={w} height={H} role="img" aria-label="Memecoin launches indexed per day">
+          {Array.from({ length: nSteps + 1 }, (_, k) => k * step).map((v) => (
+            <g key={v}>
+              <line x1={L} x2={L + plotW} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray={v === 0 ? undefined : "2 4"} />
+              <text x={L - 8} y={y(v) + 4} textAnchor="end" className="etf-ax">{count(v)}</text>
+            </g>
+          ))}
+          {shown.map((d, i) => <rect key={d.date} x={x(i) - bw / 2} y={y(d.launches)} width={bw} height={Math.max(2, y(0) - y(d.launches))} rx={3} fill="var(--acc)" opacity={(d.kind === "backfill" ? 0.45 : 0.9) * (hover && hover.i !== i ? 0.6 : 1)} />)}
+          {hover && <>
+            <line x1={x(hover.i)} x2={x(hover.i)} y1={T} y2={T + plotH} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
+            <line x1={L} x2={L + plotW} y1={hover.my} y2={hover.my} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
+          </>}
+          {shown.map((d, i) => (i % xEvery === 0 || i === shown.length - 1 ? <text key={d.date} x={x(i)} y={H - 6} textAnchor="middle" className="etf-ax">{day(d.date)}</text> : null))}
+        </svg>
+        {hover && h && (
+          <div className="etf-tip" style={{ left: hover.mx > w - 240 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, H - 80)), transform: hover.mx > w - 240 ? "translateX(-100%)" : undefined }}>
+            <b>{day(h.date)}</b>
+            <span className="etf-tip-row"><span><i style={{ background: "var(--acc)" }} />Launches indexed</span><b>{`~${h.launches.toLocaleString("en-US")}`}</b></span>
+            {h.kind === "backfill" && <span style={{ color: "var(--text2)", maxWidth: 220, whiteSpace: "normal" }}>Rebuilt later: undercounts older days.</span>}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

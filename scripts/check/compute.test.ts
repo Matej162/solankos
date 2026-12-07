@@ -9,6 +9,7 @@ import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, we
 import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
+import { isStablePair } from "../../lib/core/pools.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
 let passed = 0;
@@ -179,6 +180,13 @@ test("traits: best vs worst band, × gap only with 30 tokens per band and 5 aliv
   assert.equal(noGapText(traitCompare([{ label: "a", k: 4, n: 40, pct: 10 }, { label: "b", k: 1, n: 400, pct: 0.25 }], "ever"), String), null);
   /* top 10: one band holds 90 % and the rest fewer than 30 → one sentence */
   assert.equal(traitOneBand([{ label: "Under 30%", k: 0, n: 0, pct: null }, { label: "30–60%", k: 0, n: 12, pct: 0 }, { label: "Over 60%", k: 30, n: 1834, pct: 1.6 }])?.label, "Over 60%");
+});
+
+test("Highlights pools: stablecoin pairs left out, look-alike letters too", () => {
+  assert.equal(isStablePair("USDT / USDC 0.01%"), true);
+  assert.equal(isStablePair("ՍЅᎠТ / ՍЅᎠТ"), true);
+  assert.equal(isStablePair("SOL / USDC"), false);
+  assert.equal(isStablePair("TRUMP / USDC"), false);
 });
 
 console.log(`compute tests: ${passed} passed`);

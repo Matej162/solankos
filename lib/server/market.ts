@@ -1,4 +1,5 @@
 import { cg } from "./coingecko";
+import { isStablePair } from "../core/pools";
 
 type Included = { id: string; type: string; attributes: Record<string, any> };
 type PoolsResponse = { data?: Array<{ id: string; attributes: Record<string, any>; relationships?: Record<string, any> }>; included?: Included[] };
@@ -12,7 +13,7 @@ async function pools(path: string, params: Record<string, string>) {
   const now = Date.now();
   const tokens = new Map((r?.included ?? []).filter((x) => x.type === "token").map((x) => [x.id, x.attributes]));
   const dexes = new Map((r?.included ?? []).filter((x) => x.type === "dex").map((x) => [x.id, x.attributes]));
-  return (r?.data ?? []).map((p) => {
+  return (r?.data ?? []).filter((p) => !isStablePair(String(p.attributes.name ?? ""))).map((p) => {
     const a = p.attributes;
     const base = tokens.get(p.relationships?.base_token?.data?.id ?? "");
     const dexId = p.relationships?.dex?.data?.id ?? "";
