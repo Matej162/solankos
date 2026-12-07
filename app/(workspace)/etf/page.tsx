@@ -50,7 +50,8 @@ export default async function EtfPage() {
   /* the funds: latest net assets (a copied day is not used), share of the total, the stored trading fields */
   const lastAssets = (t: string) => [...etf.days].reverse().find((d) => d.funds[t]?.assets.value !== null)?.funds[t]?.assets.value ?? null;
   const totalAssets = etf.tickers.reduce((s, t) => s + (lastAssets(t) ?? 0), 0);
-  const recent = etf.days.slice(-FLOW_DAYS);
+  /* the last FLOW_DAYS days with published flows (not calendar days), for "Inflows / Outflows" */
+  const recent = published.slice(-FLOW_DAYS);
   const rows: FundRow[] = etf.tickers.map((t) => {
     const a = lastAssets(t), info = etf.funds?.[t];
     return {
@@ -68,7 +69,7 @@ export default async function EtfPage() {
       <header className="page-head"><div><h1 className="page-title">SOL ETF</h1><p className="page-sub">Daily flows and assets of the US spot SOL ETFs, with the SOL price.</p></div><span className="src">{attribution}</span></header>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">SOL ETF overview</h2><span className="src">{published.length} trading days with flows · {etf.tickers.length} US spot SOL ETFs</span></div>
+        <div className="section-head"><h2 className="section-title">SOL ETF overview</h2></div>
         <div className="panel">
           <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
             <div className="kpi"><span className="kicker">Net flow · last day</span><span className={`kpi-value ${last && last.total.flow.value! >= 0 ? "up" : "down"}`}>{last ? usd(last.total.flow.value!, true) : "–"}</span><span className="kpi-sub">{last ? day(last.date) : ""}</span></div>
@@ -80,39 +81,32 @@ export default async function EtfPage() {
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="section-head">
-          <h2 className="section-title">SOL ETF net flows</h2>
-          <Info text={`Bars: net flow of all US spot SOL ETFs per trading day (SoSoValue). Line: SOL price at each day's close (CoinGecko). Data from ${first ? day(first) : "–"}, the first day we stored: SoSoValue's free plan returns the last 30 days, and we keep every day from our first fetch on 2 Dec 2026. SOL ETFs have traded for longer than that. Hatched: every fund reported 0, or the day was not published; never drawn as zero.`} />
-          <span className="mono">{`n=${published.length} days with flows`}</span>
-        </div>
-        <p className="section-note" style={{ margin: 0 }}>{`Spot SOL ETFs took ${usd(sum, true)} net over ${published.length} trading days with flows, with outflows on ${outflowDays}.`}</p>
-        <EtfFlowChart days={etf.days.map((d) => ({ date: d.date, value: d.total.flow.value, reason: d.total.flow.reason }))} prices={prices} funds={etf.tickers.length} />
-        <span className="src">{etf.tickers.length} funds · USD{gapText ? ` · ${gapText}` : ""} · flows: {attribution} · SOL price: <a href="https://www.coingecko.com/en/coins/solana" target="_blank" rel="noreferrer">CoinGecko</a></span>
+        <EtfFlowChart days={etf.days.map((d) => ({ date: d.date, value: d.total.flow.value, reason: d.total.flow.reason }))} prices={prices} funds={etf.tickers.length}
+          head={<><h2 className="section-title">SOL ETF net flows</h2><Info text={`Bars: net flow of all ${etf.tickers.length} US spot SOL ETFs per trading day, in USD (SoSoValue). Line: SOL price at each day's close (CoinGecko). Data from ${first ? day(first) : "–"}, the first day we stored: SoSoValue's free plan returns the last 30 days, and we keep every day from our first fetch on 2 Dec 2026. SOL ETFs have traded for longer than that. Hatched: every fund reported 0, or the day was not published; never drawn as zero.`} /></>} />
       </section>
 
       <div style={{ display: "grid", gridTemplateColumns: hist.length >= 2 ? "repeat(auto-fit, minmax(440px, 1fr))" : "1fr", gap: 22 }}>
         {hist.length >= 2 && (
           <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div className="section-head"><h2 className="section-title">Historical values</h2><Info text="Net assets of all funds on the latest stored day and on the last stored day at or before 1, 7 and 30 days earlier. A row is shown only when such a day is stored." /><span className="mono">{`since ${first ? day(first) : "–"}`}</span></div>
-            <div className="etf-hist">
-              {hist.map(([label, d]) => {
-                const v = d.total.assets.value!, ch = v - assetsLast!.total.assets.value!;
-                return (<div key={label}><span>{label} <span className="mono">{day(d.date)}</span></span><span><b>{usd(v)}</b></span><span className={label === "Today" ? "" : ch <= 0 ? "up" : "down"}>{label === "Today" ? <span className="mono">net assets</span> : usd(-ch, true)}</span></div>);
-              })}
-            </div>
-            <span className="src">net assets · USD · change: from that day to today</span>
+            <table className="table etf-hist" style={{ fontSize: 13 }}>
+              <thead><tr><th>Date</th><th>Net assets</th><th><span className="lp-th">Change since<Info text="From that day to the latest day, net assets of all funds in USD." /></span></th></tr></thead>
+              <tbody>{hist.map(([label, d]) => {
+                const v = d.total.assets.value!, ch = assetsLast!.total.assets.value! - v;
+                return (<tr key={label} style={{ cursor: "default" }}><td><b>{label}</b><span className="etf-sub">{day(d.date)}</span></td><td>{usd(v)}</td><td className={label === "Today" ? "" : ch >= 0 ? "up" : "down"}>{label === "Today" ? "–" : usd(ch, true)}</td></tr>);
+              })}</tbody>
+            </table>
           </section>
         )}
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">Net assets</h2><Info text="Net assets move with the SOL price on days without flows too." /></div>
           <AreaChart points={assets} label="SOL ETF net assets" height={220} />
-          <span className="src">all funds · USD · from {first ? day(first) : "–"}</span>
         </section>
       </div>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="section-head"><h2 className="section-title">Funds</h2><Info text="Every US spot SOL ETF SoSoValue lists. Value traded, volume and premium/discount are SoSoValue's for the fund's latest stored day." /><span className="mono">{`n=${etf.tickers.length} funds`}</span></div>
-        <EtfFundTable rows={rows} funds={etf.tickers.length} flowDate={last?.date ?? null} />
+        <EtfFundTable rows={rows} funds={etf.tickers.length} flowDate={last?.date ?? null}
+          head={<><h2 className="section-title">Solana ETF funds</h2><Info text={`Every US spot SOL ETF SoSoValue lists. Overview: the flow is the last day with published flows, as in the KPI above; net assets, value traded, volume and premium/discount are SoSoValue's for the fund's latest stored day. A flow of 0 is real when another fund reported that day. Inflows / Outflows: the last ${FLOW_DAYS} days with published flows.`} /></>} />
       </section>
 
       <Faq title="About SOL ETF" items={[
