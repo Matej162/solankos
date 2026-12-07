@@ -4,8 +4,9 @@ import { resolve } from "node:path";
 /**
  * SOL ETF probe on the SoSoValue open API: the US SOL ETF list, the daily summary history (flows, net assets) and the
  * per-fund history of each fund. The key comes from .env (SOSOVALUE_API_KEY) and is never printed or saved; responses go
- * to out/sosovalue/ (git-ignored) under the request path only. SoSoValue allows 100 calls a minute and the key is shared
- * with Coinlee, so calls are spaced 1.5 s apart and the probe stops after MAX_CALLS.
+ * to out/sosovalue/ (git-ignored) under the request path only. SoSoValue allows 20 calls a minute and 100,000 a month
+ * (documented, 7 December 2026) and the key is shared with Coinlee, so calls are spaced 3.1 s apart and the probe stops
+ * after MAX_CALLS.
  */
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -21,7 +22,7 @@ let calls = 0;
 
 async function soso(path: string, name: string): Promise<unknown> {
   if (calls >= MAX_CALLS) throw new Error(`call cap ${MAX_CALLS} reached`);
-  if (calls > 0) await new Promise((r) => setTimeout(r, 1_500));
+  if (calls > 0) await new Promise((r) => setTimeout(r, 3_100));
   calls += 1;
   const started = Date.now();
   const response = await fetch(BASE + path, { headers: { accept: "application/json", "x-soso-api-key": KEY }, signal: AbortSignal.timeout(30_000) });

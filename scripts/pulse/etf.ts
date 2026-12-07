@@ -9,8 +9,10 @@ import { updateAll } from "./store.ts";
  * returns the last 30 days, so every run rewrites that window with SoSoValue's latest numbers, and a missed day (or
  * a few weeks) is filled by the next run.
  *
- * The key (SOSOVALUE_API_KEY in .env) is shared with Coinlee and the plan has 10,000 calls a month, so the job keeps
- * its own ledger (soso_usage) with a hard daily cap (SOSO_DAILY_CALL_LIMIT, default 30). The key is never printed.
+ * The key (SOSOVALUE_API_KEY in .env) is shared with Coinlee. Documented limits (SoSoValue API docs, Rate Limit, read
+ * 7 December 2026): 100,000 requests a month and 20 a minute per key. The job keeps its own ledger (soso_usage) with a
+ * hard daily cap (SOSO_DAILY_CALL_LIMIT, default 30) and spaces calls 3.1 s apart (at most 20 a minute, even alone on
+ * the key). The key is never printed.
  *
  *   npx tsx scripts/pulse/etf.ts
  */
@@ -21,7 +23,7 @@ if (!KEY) throw new Error("SOSOVALUE_API_KEY is empty: write it into .env (the v
 
 const BASE = "https://openapi.sosovalue.com";
 const DAILY_LIMIT = Number(process.env.SOSO_DAILY_CALL_LIMIT ?? 30);
-const SPACING_MS = 1_500;
+const SPACING_MS = 3_100; // ≤ 20 calls a minute (documented limit, 7 December 2026)
 
 const db = await openDb();
 const now = new Date().toISOString();
