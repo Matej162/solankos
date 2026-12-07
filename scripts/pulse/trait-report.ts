@@ -26,7 +26,11 @@ const firstOpen = new Map(
     "SELECT o.address, o.t, o.open FROM ohlcv_minutes o JOIN (SELECT address, MIN(t) AS t FROM ohlcv_minutes WHERE open IS NOT NULL AND volume > 0 GROUP BY address) f ON f.address = o.address AND f.t = o.t"
   )).map((r) => [r.address, { t: Number(r.t), open: r.open === null ? null : Number(r.open) }])
 );
-const grads = new Map((await db.all<{ address: string; migrated_created_at: string | null }>("SELECT address, migrated_created_at FROM graduations")).map((r) => [r.address, r.migrated_created_at]));
+const gradRows = await db.all<{ address: string; migrated_pool: string | null; migrated_created_at: string | null }>("SELECT address, migrated_pool, migrated_created_at FROM graduations");
+const grads = new Map(gradRows.map((r) => [r.address, r.migrated_created_at]));
+const gradPool = new Map(gradRows.map((r) => [r.address, r.migrated_pool]));
+/* which pools' minute candles were read into ohlcv_minutes for a sampled pool (launch pool, and the migrated pool once found) */
+const fetchedPools = new Map((await db.all<{ address: string; pools: string }>("SELECT address, pools FROM lifetime_fetch")).map((r) => [r.address, r.pools.split(",").filter(Boolean)]));
 await db.close();
 
 const lines: string[] = [];
@@ -46,7 +50,7 @@ function verdict(bands: Row[]) {
   if (c.gap !== null) return `${gapOf(c.gap)} gap (${c.best!.label} vs ${c.worst!.label})`;
   if (c.shown.length < 2) return `no clear difference yet (${c.shown.length} band(s) with ≥${TRAIT_RULE.minBand})`;
   if (c.bestAlive < TRAIT_RULE.minBestAlive) return `no clear difference yet (better band ${c.bestAlive} hits, <${TRAIT_RULE.minBestAlive})`;
-  return `${c.worstAlive ? "few" : "none"} alive in the lower band: ${c.best!.label} ${c.bestAlive}/${big(c.best!.n)} vs ${c.worst!.label} ${c.worstAlive}/${big(c.worst!.n)}, no ratio`;
+  return `${c.worstAlive ? "few" : "none"} hits in the lower band (alive or reached): ${c.best!.label} ${c.bestAlive}/${big(c.best!.n)} vs ${c.worst!.label} ${c.worstAlive}/${big(c.worst!.n)}, no ratio`;
 }
 function table(title: string, outcome: string, bands: Row[]) {
   say(`| ${title} | ${outcome} | ${bands.map((b) => `${b.label}: ${b.k}/${big(b.n)} ${pc(b.pct)}${b.low !== undefined && b.n ? ` [${pc(b.low)}–${pc(b.high)}]` : ""}`).join(" · ")} | ${verdict(bands)} |`);
@@ -114,6 +118,106 @@ for (const view of [{ name: "all except PumpSwap, weighted", pads: LAUNCH_PADS }
   for (const x of [2, 10]) {
     const rows = A_BANDS.map(([label, lo, hi]) => share(its.filter((i) => i.ratio >= lo && i.ratio < hi).map((i) => ({ x: i.multiple >= x, w: weighted ? i.p.w : 1 })), label));
     say(`| ${x}× from entry | ${rows.map((r) => `${r.label}: ${r.k}/${big(r.n)} ${pc(r.pct)} (${oneIn(r)})`).join(" · ")} | ${verdict(rows)} |`);
+  }
+}
+
+/* ---------- A check: is "chasing the pump" an artefact of graduation? (Matej, 7 December 2026) ----------
+ * ohlcv_minutes holds one series per sampled pool: the launch pool's minutes and, once the graduation is found, the
+ * migrated pool's minutes summed into it (close from the pool with more volume that minute). So a minute is "curve" before
+ * the graduation minute, "PumpSwap" after it, and the graduation minute itself is mixed. */
+say();
+say("## A check: chasing the pump against graduation");
+say();
+say("Peak by the lottery rule (two consecutive traded minutes, the first ≥$50 volume; value = lower close of the pair). A pair is \"curve\" when both minutes are before the graduation minute, \"after graduation\" when both are after it, \"spans graduation\" otherwise. Graduation time = graduations.migrated_created_at; tokens without one are counted as not graduated (as far as we know).");
+type Peak = { value: number; t: number; t2: number } | null;
+/** Peak by the lottery rule over minutes in [from, until), or null. */
+function peakIn(minutes: Pool["minutes"], from: number, until = Infinity): Peak {
+  const later = minutes.filter((m) => m.t >= from && m.t < until && m.close != null).sort((a, b) => a.t - b.t);
+  let best: Peak = null;
+  for (let i = 0; i + 1 < later.length; i++) {
+    if (later[i].volume < LOTTERY_RULE.minMinuteUsd) continue;
+    const v = Math.min(later[i].close!, later[i + 1].close!);
+    if (!best || v > best.value) best = { value: v, t: later[i].t, t2: later[i + 1].t };
+  }
+  return best;
+}
+const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 16).replace("T", " ");
+const gtLink = (pool: string) => `https://www.geckoterminal.com/solana/pools/${pool}`;
+const checked = aItems.map((i) => {
+  const p = i.p;
+  const to = p.createdAt + LOTTERY_RULE.baselineToMin * 60;
+  const win = p.minutes.filter((m) => m.t >= p.createdAt + LOTTERY_RULE.baselineFromMin * 60 && m.t < to && m.close != null && m.volume > 0);
+  const vol = win.reduce((s, m) => s + m.volume, 0);
+  const entry = win.reduce((s, m) => s + m.close! * m.volume, 0) / vol;
+  const at = grads.get(p.address);
+  const g = at ? Date.parse(at) / 1000 : null;
+  const gMin = g !== null ? Math.floor(g / 60) * 60 : null;
+  const peak = peakIn(p.minutes, to);
+  const where = !peak ? "none" : gMin === null || peak.t2 < gMin ? "curve" : peak.t > gMin ? "after graduation" : "spans graduation";
+  const pre = peakIn(p.minutes, to, gMin ?? Infinity);
+  const post = gMin !== null ? peakIn(p.minutes, Math.max(to, gMin + 60)) : null;
+  const pool2 = gradPool.get(p.address) ?? p.migrated_pool ?? null;
+  return { ...i, entry, g, peak, where, pre: pre ? pre.value / entry : 0, post: post ? post.value / entry : 0, pool2, read2: pool2 ? (fetchedPools.get(p.address) ?? []).includes(pool2) : false };
+});
+/* 1 eight random pump.fun tokens of the 2–5× band that reached 2× (fixed seed, so a rerun lists the same ones) */
+{
+  let seed = 20261207;
+  const rand = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2 ** 31) / 2 ** 31);
+  const pool = checked.filter((c) => c.p.launchpad === "pump-fun" && c.ratio >= 2 && c.ratio < 5 && c.multiple >= 2);
+  const pick: typeof pool = [];
+  const copy = [...pool];
+  while (pick.length < 8 && copy.length) pick.push(copy.splice(Math.floor(rand() * copy.length), 1)[0]);
+  say();
+  say(`### 1 Eight random pump.fun tokens, 2–5× band, reached 2× (${pick.length} of ${pool.length})`);
+  say();
+  say("| token | launched (UTC) | entry $ | peak $ (×) | peak minute (UTC) | where | curve only × | after graduation only × | graduated (UTC) | migrated pool read | launch pool | migrated pool |");
+  say("|---|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const c of pick) say(`| ${c.p.name} | ${iso(c.p.createdAt)} | ${c.entry.toPrecision(4)} | ${c.peak!.value.toPrecision(4)} (${c.multiple.toFixed(1)}×) | ${iso(c.peak!.t)} | ${c.where} | ${c.pre.toFixed(1)}× | ${c.g ? `${c.post.toFixed(1)}×` : "–"} | ${c.g ? iso(c.g) : "– (none known)"} | ${c.pool2 ? (c.read2 ? "yes" : "no") : "–"} | ${gtLink(c.p.address)} | ${c.pool2 ? gtLink(c.pool2) : "–"} |`);
+  const counts = (list: typeof pool) => ["curve", "spans graduation", "after graduation"].map((w) => `${w} ${list.filter((c) => c.where === w).length}`).join(", ");
+  say();
+  say(`Where the peak is, all ${pool.length} such tokens: ${counts(pool)}.`);
+  const all2 = checked.filter((c) => c.p.launchpad === "pump-fun" && c.multiple >= 2);
+  say(`All pump.fun tokens that reached 2× (any band, n=${all2.length}): ${counts(all2)}.`);
+}
+/* 2 price at graduation: last close before the graduation minute against the first close after it */
+{
+  const jumps = pools.flatMap((p) => {
+    const at = grads.get(p.address);
+    if (!at || p.launchpad === "pumpswap") return [];
+    const gMin = Math.floor(Date.parse(at) / 1000 / 60) * 60;
+    const priced = p.minutes.filter((m) => m.close != null && m.volume > 0).sort((a, b) => a.t - b.t);
+    const before = priced.filter((m) => m.t < gMin).at(-1), after = priced.find((m) => m.t > gMin);
+    if (!before || !after) return [];
+    return [{ p, diff: after.close! / before.close! - 1, gapMin: (after.t - before.t) / 60 }];
+  });
+  const q = (xs: number[], f: number) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.min(s.length - 1, Math.floor(f * (s.length - 1) + 0.5))] : NaN; };
+  say();
+  say("### 2 Price at graduation: last curve close (minute before graduation) → first close after the graduation minute");
+  say();
+  say("| launchpad | graduates with both prices | median |difference| | 90th percentile | largest | over 10% | median minutes between the two closes |");
+  say("|---|---|---|---|---|---|---|");
+  for (const lp of [...new Set(jumps.map((j) => j.p.launchpad))]) {
+    const js = jumps.filter((j) => j.p.launchpad === lp), abs = js.map((j) => Math.abs(j.diff) * 100);
+    say(`| ${lp} | ${js.length} | ${q(abs, 0.5).toFixed(1)}% | ${q(abs, 0.9).toFixed(1)}% | ${Math.max(...abs).toFixed(1)}% | ${js.filter((j) => Math.abs(j.diff) > 0.1).length} | ${q(js.map((j) => j.gapMin), 0.5).toFixed(0)} |`);
+  }
+  const worst = [...jumps].sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff)).slice(0, 5);
+  say();
+  say(`Largest five: ${worst.map((j) => `${j.p.name} ${(j.diff * 100).toFixed(0)}% over ${j.gapMin.toFixed(0)} min (${gtLink(j.p.address)})`).join("; ")}.`);
+}
+/* 3 A again with peaks only on the curve, and only after graduation (non-graduates: no peak after) */
+for (const [name, key] of [["peaks before graduation only (curve)", "pre"], ["peaks after graduation only (non-graduates count as not reached)", "post"]] as const) {
+  for (const view of [{ name: "all except PumpSwap, weighted", pads: LAUNCH_PADS }, { name: "pump-fun", pads: ["pump-fun"] }]) {
+    const its = checked.filter((c) => view.pads.includes(c.p.launchpad));
+    const weighted = view.pads.length > 1;
+    say();
+    say(`### 3 A, ${name} · ${view.name} · n=${big(its.length)}`);
+    say();
+    say("| target | bands (k/n share, odds) | verdict |");
+    say("|---|---|---|");
+    for (const x of [2, 10]) {
+      const rows = A_BANDS.map(([label, lo, hi]) => share(its.filter((i) => i.ratio >= lo && i.ratio < hi).map((i) => ({ x: i[key] >= x, w: weighted ? i.p.w : 1 })), label));
+      say(`| ${x}× from entry | ${rows.map((r) => `${r.label}: ${r.k}/${big(r.n)} ${pc(r.pct)} (${oneIn(r)})`).join(" · ")} | ${verdict(rows)} |`);
+    }
   }
 }
 
