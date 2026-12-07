@@ -15,7 +15,7 @@ export type Band = TraitBand & { low: number; high: number; low24?: number; high
 export type Traits = { launchpads?: string[]; weighted?: boolean; eligible: number; overall: Band; traits: Array<{ id: string; label: string; bands: Band[]; since?: string; fixed?: "ever" | "day"; overall?: Band; eligible?: number }> };
 
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
-const usd = (v: number) => `${v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(0)}`;
+const usd = (v: number) => "$" + (v >= 1000 ? Math.round(v).toLocaleString("en-US") : v.toFixed(0));
 /* a share in percent: two decimals under 1 %, one under 10 %, whole from 10 % */
 const pc = (v: number) => (v === 0 ? `${v.toFixed(0)}%` : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
 
