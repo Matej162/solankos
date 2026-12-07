@@ -221,6 +221,49 @@ for (const [name, key] of [["peaks before graduation only (curve)", "pre"], ["pe
   }
 }
 
+/* 4 the main lottery three ways (Matej, 7 December 2026): (a) as on the page; (b) peaks only on the pool of the entry
+ * price, before the graduation minute; (c) graduates only, after graduation, base = first close on the new pool after the
+ * graduation minute, peak from the minutes after that base. Same pools as the page's lottery (workspace.ts lottery()). */
+{
+  say();
+  say("### 4 Main lottery: (a) as now · (b) peaks before graduation only · (c) after graduation, base = first price on the new pool");
+  say();
+  say(`(a) every token with a trade in minutes ${LOTTERY_RULE.baselineFromMin}–${LOTTERY_RULE.baselineToMin}; (b) the same, peaks only on the pool of the entry price (graduated after minute 15: peaks before graduation; graduated before minute 4: the entry is on the new pool, peaks after; graduated during minutes 4–15: mixed entry, left out); (c) only graduates with a known graduation time and a price after it. "1 in N" only with ≥${LOTTERY_RULE.minHitsForPoint} hits; otherwise k of n.`);
+  const lot = pools.filter((p) => LAUNCH_PADS.includes(p.launchpad) && p.minutes.some((m) => m.close != null)).flatMap((p) => {
+    const a = lotteryMultiple(p.minutes, p.createdAt);
+    if (a === null) return [];
+    const from = p.createdAt + LOTTERY_RULE.baselineFromMin * 60, to = p.createdAt + LOTTERY_RULE.baselineToMin * 60;
+    const win = p.minutes.filter((m) => m.t >= from && m.t < to && m.close != null && m.volume > 0);
+    const vol = win.reduce((s, m) => s + m.volume, 0);
+    const entry = win.reduce((s, m) => s + m.close! * m.volume, 0) / vol;
+    const at = grads.get(p.address);
+    const gMin = at ? Math.floor(Date.parse(at) / 1000 / 60) * 60 : null;
+    /* (b) the entry price's own pool: graduated after the entry window → peaks before graduation; graduated before
+     * it (entry already on the new pool) → peaks after graduation, as (a); graduated inside it (mixed entry) → left out */
+    const mixed = gMin !== null && gMin >= from - 60 && gMin < to;
+    const pre = mixed ? null : gMin !== null && gMin < from - 60 ? peakIn(p.minutes, to) : peakIn(p.minutes, to, gMin ?? Infinity);
+    let c: number | null = null;
+    if (gMin !== null && gMin >= to) {
+      const base = p.minutes.filter((m) => m.t > gMin && m.close != null && m.volume > 0).sort((x, y) => x.t - y.t)[0];
+      if (base) { const pk = peakIn(p.minutes, base.t + 60); c = pk ? pk.value / base.close! : 0; }
+    }
+    return [{ p, a, b: mixed ? null : pre ? pre.value / entry : 0, c, graduated: gMin !== null, early: gMin !== null && gMin < to }];
+  });
+  const cell = (items: Array<{ x: boolean; w: number }>) => { const s = weightedShare(items); const r: Row = { label: "", k: s.k, n: s.n, pct: s.n ? s.pct : null }; return `${oneIn(r)}${s.n ? ` (${pc(r.pct)})` : ""}`; };
+  say("| view | n (a) | graduated (of them before minute 15) | 2× (a) | 10× (a) | n (b) | 2× (b) | 10× (b) | n (c) | 2× (c) | 10× (c) |");
+  say("|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const view of [{ name: "All launches (weighted)", pads: LAUNCH_PADS }, ...LAUNCH_PADS.map((lp) => ({ name: lp, pads: [lp] }))]) {
+    const its = lot.filter((i) => view.pads.includes(i.p.launchpad));
+    if (!its.length) continue;
+    const w = (i: (typeof its)[number]) => (view.pads.length > 1 ? i.p.w : 1);
+    const cs = its.filter((i) => i.c !== null), bs = its.filter((i) => i.b !== null);
+    say(`| ${view.name} | ${big(its.length)} | ${its.filter((i) => i.graduated).length} (${its.filter((i) => i.early).length}) | ${cell(its.map((i) => ({ x: i.a >= 2, w: w(i) })))} | ${cell(its.map((i) => ({ x: i.a >= 10, w: w(i) })))} | ${big(bs.length)} | ${cell(bs.map((i) => ({ x: i.b! >= 2, w: w(i) })))} | ${cell(bs.map((i) => ({ x: i.b! >= 10, w: w(i) })))} | ${big(cs.length)} | ${cs.length ? cell(cs.map((i) => ({ x: i.c! >= 2, w: w(i) }))) : "–"} | ${cs.length ? cell(cs.map((i) => ({ x: i.c! >= 10, w: w(i) }))) : "–"} |`);
+  }
+  const moved = lot.filter((i) => i.a >= 2 && i.b !== null && i.b < 2);
+  say();
+  say(`Tokens that reach 2× under (a) but not under (b) (their 2× came at or after graduation): ${moved.length} of ${lot.filter((i) => i.a >= 2).length}; by launchpad: ${LAUNCH_PADS.map((lp) => `${lp} ${moved.filter((i) => i.p.launchpad === lp).length}`).join(", ")}.`);
+}
+
 /* ---------- B fast vs slow graduates ---------- */
 say();
 say("## B Fast vs slow graduates (pump.fun → PumpSwap, daily capture; life measured only from minutes after graduation)");
