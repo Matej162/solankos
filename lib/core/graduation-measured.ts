@@ -41,14 +41,16 @@ export function summarizeMeasured(m: Measured) {
 export type MeasuredSummary = ReturnType<typeof summarizeMeasured>;
 
 const signedPct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v) >= 9.95 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`;
-/** How often, in words, from a share (k of n). */
-const howOften = (k: number, n: number) => (k / n >= 0.5 ? "often" : k / n >= 0.2 ? "sometimes" : "rarely");
+/** How often, in words, from a share k of n (Matej, 7 December 2026): "often" only from a third up. */
+export const howOften = (k: number, n: number) => (k / n >= 1 / 3 ? "often" : k / n >= 0.1 ? "sometimes" : "rarely");
+/** A median rise in the last minute below this (in %) is called modest. */
+export const MODEST_PCT = 50;
 
 /** The card's lead and the FAQ answer: the sentence follows the numbers (Matej, 7 December 2026). */
 export function measuredLead(s: MeasuredSummary) {
   if (!s.enough) return `Too few completed pump.fun graduates measured yet (${s.completed}, a claim needs ${MIN_MEASURED}).`;
   const near = s.transitionN && s.closeK / s.transitionN >= 0.5;
-  return `On pump.fun the price ${howOften(s.doubled, s.completed)} doubles in the last minute of the curve as buyers complete it (${s.doubled} of ${s.completed}; median ${signedPct(s.lastMinutePct!)}). `
+  return `On pump.fun the price ${howOften(s.doubled, s.completed)} doubles in the last minute of the curve as buyers complete it (${s.doubled} of ${s.completed})${s.lastMinutePct! < MODEST_PCT ? `, but the typical rise in that minute is modest (median ${signedPct(s.lastMinutePct!)})` : `; median ${signedPct(s.lastMinutePct!)}`}. `
     + (near
       ? `The move to PumpSwap is usually close to the curve's last price (${s.closeK} of ${s.transitionN} within ten percent; median ${signedPct(s.transitionPct!)}).`
       : `The move to PumpSwap is often not close to the curve's last price (${s.closeK} of ${s.transitionN} within ten percent; median ${signedPct(s.transitionPct!)}).`);

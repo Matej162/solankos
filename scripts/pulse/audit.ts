@@ -454,7 +454,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   const sg = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v) >= 9.95 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%`;
   const dbl = lmv.filter((v) => v >= 2).length, near = trv.filter((v) => Math.abs(v - 1) <= 0.1).length;
   expect.push({ path: "/launchpads", what: `graduation second: pump.fun measured (${done.length} completed)`, must: done.length >= 30
-    ? [`doubles in the last minute of the curve as buyers complete it (${dbl} of ${done.length}; median ${sg((mid(lmv)! - 1) * 100)})`, `(${near} of ${trv.length} within ten percent; median ${sg((mid(trv)! - 1) * 100)})`, `measured ${meas.measuredAt.slice(0, 10)}`]
+    ? [`On pump.fun the price ${dbl / done.length >= 1 / 3 ? "often" : dbl / done.length >= 0.1 ? "sometimes" : "rarely"} doubles in the last minute of the curve as buyers complete it (${dbl} of ${done.length})${(mid(lmv)! - 1) * 100 < 50 ? `, but the typical rise in that minute is modest (median ${sg((mid(lmv)! - 1) * 100)})` : `; median ${sg((mid(lmv)! - 1) * 100)}`}`, `(${near} of ${trv.length} within ten percent; median ${sg((mid(trv)! - 1) * 100)})`, `measured ${meas.measuredAt.slice(0, 10)}`]
     : [`Too few completed pump.fun graduates measured yet (${done.length}, a claim needs 30)`], mustNot: ["as bots complete it; the move to PumpSwap itself is small"] });
   expect.push({ path: "/launchpads", what: "league heads: no footnote marks; new question", must: ["Median life", "Launches / day", "What happens in the last minute before graduation?", "The graduation second"], mustNot: ["Median lifetime*", "read ≥ 24 h†", "all sampled‡"] });
   /* default chart */
