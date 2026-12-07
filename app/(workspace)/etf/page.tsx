@@ -57,6 +57,8 @@ export default async function EtfPage() {
       ticker: t, name: info?.name ?? t, exchange: info?.exchange ?? "", assets: a, share: a !== null && totalAssets ? (a / totalAssets) * 100 : null,
       valueTraded: info?.valueTraded ?? null, volume: info?.volume ?? null, premDsc: info?.premDsc ?? null,
       flows: recent.map((d) => ({ date: d.date, value: d.funds[t]?.flow.value ?? null, reason: d.funds[t]?.flow.reason })),
+      /* the same day as the KPI "Net flow · last day": the last day with published flows */
+      lastFlow: last ? { date: last.date, value: last.funds[t]?.flow.value ?? null, reason: last.funds[t]?.flow.reason } : null,
     };
   }).sort((a, b) => (b.assets ?? 0) - (a.assets ?? 0));
   const attribution = <>ETF data by <a href={SOSO} target="_blank" rel="noreferrer">SoSoValue</a></>;
@@ -110,7 +112,7 @@ export default async function EtfPage() {
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div className="section-head"><h2 className="section-title">Funds</h2><Info text="Every US spot SOL ETF SoSoValue lists. Value traded, volume and premium/discount are SoSoValue's for the fund's latest stored day." /><span className="mono">{`n=${etf.tickers.length} funds`}</span></div>
-        <EtfFundTable rows={rows} funds={etf.tickers.length} />
+        <EtfFundTable rows={rows} funds={etf.tickers.length} flowDate={last?.date ?? null} />
       </section>
 
       <Faq title="About SOL ETF" items={[

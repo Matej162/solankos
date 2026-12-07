@@ -91,10 +91,12 @@ export type FundRow = {
   ticker: string; name: string; exchange: string; assets: number | null; share: number | null;
   valueTraded: number | null; volume: number | null; premDsc: number | null;
   flows: Array<{ date: string; value: number | null; reason?: string }>;
+  /** flow on the last day with published flows (the KPI "Net flow · last day"), or null when none */
+  lastFlow: { date: string; value: number | null; reason?: string } | null;
 };
 
 /** The funds: "Overview" (assets, trading) or "Inflows / Outflows" (the last trading days' flows). */
-export function EtfFundTable({ rows, funds }: { rows: FundRow[]; funds: number }) {
+export function EtfFundTable({ rows, funds, flowDate }: { rows: FundRow[]; funds: number; flowDate: string | null }) {
   const [tab, setTab] = useState<"overview" | "flows">("overview");
   const dates = rows[0]?.flows.map((f) => f.date) ?? [];
   const flowCell = (f: FundRow["flows"][number]) => f.value === null
@@ -110,11 +112,11 @@ export function EtfFundTable({ rows, funds }: { rows: FundRow[]; funds: number }
       <div style={{ overflowX: "auto" }}>
         {tab === "overview" ? (
           <table className="table" style={{ fontSize: 13 }}>
-            <thead><tr><th>Ticker</th><th>Fund</th><th>Exchange</th><th>Flow · last day</th><th>Net assets</th><th>Share</th><th>Value traded</th><th>Volume (shares)</th><th>Premium / discount</th></tr></thead>
+            <thead><tr><th>Ticker</th><th>Fund</th><th>Exchange</th><th>{flowDate ? `Flow · ${day(flowDate)}` : "Flow"}</th><th>Net assets</th><th>Share</th><th>Value traded</th><th>Volume (shares)</th><th>Premium / discount</th></tr></thead>
             <tbody>{rows.map((r) => (
               <tr key={r.ticker} style={{ cursor: "default" }}>
                 <td><b>{r.ticker}</b></td><td style={{ textAlign: "left" }}>{r.name}</td><td style={{ textAlign: "left", color: "var(--text2)" }}>{r.exchange}</td>
-                <td>{r.flows.length ? flowCell(r.flows.at(-1)!) : "–"}</td>
+                <td>{r.lastFlow ? flowCell(r.lastFlow) : "–"}</td>
                 <td>{r.assets !== null ? money(r.assets, false) : "–"}</td><td>{r.share !== null ? `${r.share.toFixed(1)}%` : "–"}</td>
                 <td>{r.valueTraded !== null ? money(r.valueTraded, false) : "–"}</td><td>{r.volume !== null ? Math.round(r.volume).toLocaleString("en-US") : "–"}</td><td>{pctOf(r.premDsc)}</td>
               </tr>))}</tbody>
@@ -127,7 +129,7 @@ export function EtfFundTable({ rows, funds }: { rows: FundRow[]; funds: number }
           </table>
         )}
       </div>
-      <span className="src">{tab === "overview" ? `Latest stored day per fund. A flow of 0 is real when another fund reported that day; a day all ${funds} funds reported 0 is a gap.` : `Last ${dates.length} trading days stored. A gap: all ${funds} funds reported 0 that day; not published: missing or a copy of the day before.`}</span>
+      <span className="src">{tab === "overview" ? `Flow: the last day with published flows, as in the KPI above; other columns: the latest stored day per fund. A flow of 0 is real when another fund reported that day; a day all ${funds} funds reported 0 is a gap.` : `Last ${dates.length} trading days stored. A gap: all ${funds} funds reported 0 that day; not published: missing or a copy of the day before.`}</span>
     </div>
   );
 }
