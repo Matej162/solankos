@@ -40,6 +40,24 @@ export const DEAD_CHECK_SHARE = 0.05;
 
 /** Lifetime of one pool under a definition, from its traded minutes (any order). */
 export function lifetime(minutes: Minute[], createdAt: number, observedAt: number, definition: Definition): Lifetime {
+  const lastReal = lastRealTrade(minutes, definition);
+  if (lastReal >= 0 && lastReal >= observedAt - ALIVE_AT_READ_HOURS * 3_600) {
+    return { hours: (observedAt - createdAt) / 3_600, censored: true, everAlive: true };
+  }
+  return { hours: lastReal < 0 ? 0 : Math.max(0, (lastReal - createdAt) / 3_600), censored: false, everAlive: lastReal >= 0 };
+}
+
+/**
+ * "Alive a day later" (Odds, early trading; Matej, 7 December 2026): a real trade at 25 h after launch or later. Its
+ * rolling 24 h window then starts after the first hour, so the first 15 minutes are never part of it and the link to
+ * early trading is not mechanical. Measured trades only (no "alive at read" allowance); the pool must have been read at
+ * 25 h or later (the caller checks).
+ */
+export const DAY_LATER_HOURS = 25;
+export const realMarketFrom = (minutes: Minute[], createdAt: number, hours: number, definition: Definition) => lastRealTrade(minutes, definition) >= createdAt + hours * 3_600;
+
+/** Unix time just after the last real trade (end of its minute), or -1 without one. */
+function lastRealTrade(minutes: Minute[], definition: Definition): number {
   const sorted = [...minutes].sort((a, b) => a.t - b.t);
   const hourly = definition.minVolumeUsd * HOURLY_RATE_SHARE;
   let start = 0;
@@ -54,8 +72,12 @@ export function lifetime(minutes: Minute[], createdAt: number, observedAt: numbe
     while (sorted[startHour].t <= sorted[end].t - 3_600) volumeHour -= sorted[startHour++].volume;
     if (volume >= definition.minVolumeUsd && end - start + 1 >= definition.minTrades && volumeHour >= hourly) lastReal = sorted[end].t + 60;
   }
-  if (lastReal >= 0 && lastReal >= observedAt - ALIVE_AT_READ_HOURS * 3_600) {
-    return { hours: (observedAt - createdAt) / 3_600, censored: true, everAlive: true };
-  }
-  return { hours: lastReal < 0 ? 0 : Math.max(0, (lastReal - createdAt) / 3_600), censored: false, everAlive: lastReal >= 0 };
+  return lastReal;
+}
+
+/** Minutes with a trade among the first `minutes` minute candles from launch, the launch minute counted as the first
+ * (a candle exists only for a traded minute, stamped at its start). 0 to `minutes`. */
+export function tradedMinutes(list: Minute[], createdAt: number, minutes = 15) {
+  const first = Math.floor(createdAt / 60);
+  return new Set(list.filter((m) => m.volume > 0).map((m) => Math.floor(m.t / 60)).filter((i) => i >= first && i < first + minutes)).size;
 }
