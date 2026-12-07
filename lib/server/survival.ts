@@ -33,8 +33,8 @@ const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100)
 export async function survival(def: Def) {
   const d = await cached<SurvivalData>(`survival:${def}`);
   /* the PumpSwap sample is not shown (7 December 2026): most new PumpSwap pools are not graduated pump.fun tokens; the
-   * filter also keeps a cache written before that out */
-  return d ? { ...d, curves: d.curves.filter((c) => c.launchpad !== "pumpswap"), funnel: d.funnel.filter((r) => r.launchpad !== "pumpswap") } : d;
+   * filter also keeps a cache written before that out; the sample n is new launches only */
+  return d ? { ...d, pools: d.launches ?? d.pools, curves: d.curves.filter((c) => c.launchpad !== "pumpswap"), funnel: d.funnel.filter((r) => r.launchpad !== "pumpswap") } : d;
 }
 
 /** Sentence for the curves, from the 24 h and 3 d points. */
