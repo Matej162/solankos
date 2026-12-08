@@ -14,3 +14,21 @@ export const isStablePair = (name: string) => {
   const sides = name.split(" / ").map((x) => fold(x.trim().split(/\s+/)[0] ?? ""));
   return sides.length === 2 && sides.every((x) => STABLES.has(x));
 };
+
+/**
+ * A real market by the token's own pools (Matej, 8 December 2026): in the last 24 h at least the definition's volume and
+ * as many trades as it needs traded minutes, and in the last 6 h at least the hourly pace (1/24 of the daily bar), the
+ * same 6 h allowance as "alive at read". A token that meets it on any of its top pools is never "Dead": candles that end
+ * earlier are an incomplete or out-of-date read, not a death.
+ */
+export type PoolDay = { volume24: number; tx24: number; volume6: number };
+export const poolsShowMarket = (pools: PoolDay[], d: { minVolumeUsd: number; minTrades: number }) =>
+  pools.some((p) => p.volume24 >= d.minVolumeUsd && p.tx24 >= d.minTrades && p.volume6 >= d.minVolumeUsd / 24);
+
+/** CoinGecko DEX ids as people write them (8 December 2026); an unknown id is shown with its words capitalised. */
+const DEX: Record<string, string> = {
+  "pump-fun": "pump.fun", pumpswap: "PumpSwap", raydium: "Raydium", "raydium-clmm": "Raydium CLMM", "raydium-cp-swap": "Raydium CPMM",
+  "raydium-launchlab": "Raydium LaunchLab", meteora: "Meteora", "meteora-damm-v2": "Meteora DAMM v2", "meteora-dbc": "Meteora DBC",
+  orca: "Orca", "letsbonk-fun": "LetsBonk", "bags-fm": "Bags", moonit: "Moonit", lifinity: "Lifinity", phoenix: "Phoenix", fluxbeam: "FluxBeam",
+};
+export const dexName = (id: string) => DEX[id] ?? id.split("-").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");

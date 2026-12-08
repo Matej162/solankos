@@ -9,12 +9,13 @@ import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { SurvivalChart } from "@/components/SurvivalChart";
 import { Info } from "@/components/Tooltip";
-import { query } from "@/lib/server/db";
+import { cached } from "@/lib/server/db";
 import { MIN_ALIVE, observedFor } from "@/lib/core/best";
 import { countsText, gridLabel } from "@/lib/core/outlook";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
 import { launchpadName } from "@/lib/launchpads";
+import { dexName } from "@/lib/core/pools";
 import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Token report" };
@@ -27,32 +28,61 @@ const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9)
 /* "6 h later", "2 days later" */
 const later = (h: number) => (h < 48 ? `${h} h` : `${+(h / 24).toFixed(1)} days`);
 
-async function Search({ message }: { message?: string }) {
-  /* Real tokens from today's sample, as starting points: new launches only (no PumpSwap), each token and each name once */
-  const rows = await query<{ token_address: string; name: string; launchpad: string; token_image: string | null }>(
-    "SELECT token_address, name, launchpad, token_image FROM pools WHERE capture_kind IN ('daily', 'catchup') AND launchpad != 'pumpswap' ORDER BY created_at DESC LIMIT 60"
-  ).catch(() => []);
-  const seen = new Set<string>();
-  const recent = rows.filter((r) => {
-    const symbol = r.name.split(" / ")[0].trim().toUpperCase();
-    if (seen.has(r.token_address) || seen.has(symbol)) return false;
-    seen.add(r.token_address); seen.add(symbol);
-    return true;
-  }).slice(0, 8);
+/* The start page (Matej, 8 December 2026): no calls, everything from the cache (scripts/pulse/cache.ts tokenStart) */
+type StartCard = { address: string | null; image: string | null; symbol: string; launchpad: string; createdAt: string; readAt: string; status: "alive" | "dead" | "never"; lifetimeHours: number | null; graduated: boolean };
+type Start = { computedAt: string; cards: StartCard[]; fresh: StartCard | null; graduated: StartCard | null };
+const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+const STATUS = { alive: "Alive", dead: "Dead", never: "Never alive" } as const;
+/* the time of this request (the page is dynamic): ages count from launch to now */
+const renderedAt = () => Date.now();
+
+async function Search({ message, def }: { message?: string; def: "strict" | "default" }) {
+  const start = await cached<Start>(`token-start:${def}`);
+  const now = renderedAt();
+  const age = (iso: string) => hrs((now - Date.parse(iso)) / 3_600_000);
+  const tries = [
+    start?.fresh?.address ? { href: `/token?address=${start.fresh.address}`, symbol: start.fresh.symbol, image: start.fresh.image, note: "fresh pump.fun launch" } : null,
+    start?.graduated?.address ? { href: `/token?address=${start.graduated.address}`, symbol: start.graduated.symbol, image: start.graduated.image, note: "graduated pump.fun token" } : null,
+    { href: `/token?address=${BONK}`, symbol: "BONK", image: null, note: "well-known memecoin" },
+  ].filter((x) => x !== null);
   return (
     <div className="content dz">
       <header className="page-head"><div><h1 className="page-title">Token report</h1><p className="page-sub">Paste any Solana token address: we measure it live by the same rules as the survival curves and place it on its launchpad&apos;s curve.</p></div></header>
-      <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <CheckToken large />
+      <section className="panel panel-pad tk-start">
+        <CheckToken hero button="Open token report" />
         {message && <p className="err" role="alert" style={{ margin: 0 }}>{message}</p>}
-        {recent.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            <span className="kicker">From today&apos;s sample</span>
-            {recent.map((r) => (<Link key={r.token_address} href={`/token?address=${r.token_address}`} className="btn" style={{ height: 28, fontSize: 12 }}><TokenLogo src={r.token_image} symbol={r.name} size={16} />{r.name.split(" / ")[0]} <span style={{ color: "var(--dim)" }}><LaunchpadLabel id={r.launchpad} size={12} /></span></Link>))}
-          </div>
-        )}
+        <div className="tk-try">
+          <span className="kicker">Try one</span>
+          {tries.map((t) => (
+            <Link key={t.href} href={t.href} className="btn tk-try-btn"><TokenLogo src={t.image} symbol={t.symbol} size={18} /><b>{t.symbol}</b><span>{t.note}</span></Link>
+          ))}
+        </div>
       </section>
-      <p className="kpi-sub">Each report costs a few CoinGecko calls and is cached for 5 minutes. Data by CoinGecko API.</p>
+      {start && start.cards.length > 0 && (
+        <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="section-head"><h2 className="section-title">From today&apos;s sample</h2><Info text={`The newest tokens of our daily random sample (every capture window of the last ~24 h, PumpSwap left out). Status at our last read, by the ${defLabel(def)} definition; age from launch to now. Open one for its live report.`} /></div>
+          <div className="tk-cards">
+            {start.cards.filter((c) => c.address).map((c) => (
+              <Link key={c.address} href={`/token?address=${c.address}`} className="tk-card">
+                <span className="tk-card-top"><TokenLogo src={c.image} symbol={c.symbol} size={28} /><b className="tk-sym">{c.symbol}</b></span>
+                <span className="tk-lp"><LaunchpadLabel id={c.launchpad} size={13} />{c.graduated ? " · graduated" : ""}</span>
+                <span className="tk-card-foot"><span className={`tk-status tk-${c.status}`}>{STATUS[c.status]}</span><span className="mono">{`age ${age(c.createdAt)}`}</span></span>
+              </Link>
+            ))}
+          </div>
+          <span className="src">{`status at our last read · ${defLabel(def)} definition · sample updated ${new Date(start.computedAt).toUTCString().slice(5, 22)} UTC`}</span>
+        </section>
+      )}
+      <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <span className="kicker">What you get</span>
+        <div className="tk-get">
+          <div><b>Status</b><span>Alive, dead or never alive, by the survival definition you chose, from live minute candles.</span></div>
+          <div><b>Its cohort</b><span>How tokens of the same launchpad in our sample fared at this age, and later.</span></div>
+          <div><b>Peak since minutes 5–15</b><span>Its highest held price against the price of minutes 5–15, the Odds rule.</span></div>
+          <div><b>Pools</b><span>Its top pools on Solana: DEX, liquidity, 24 h volume and trades.</span></div>
+        </div>
+      </section>
+      <p className="kpi-sub">Each report is read live (a few CoinGecko calls). Data by CoinGecko API.</p>
     </div>
   );
 }
@@ -63,17 +93,22 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   let address = sp.address?.trim();
   if (!address && sp.coin) {
     address = (await mintFromCoin(sp.coin)) ?? undefined;
-    if (!address) return <Search message="This coin has no Solana token address on CoinGecko." />;
+    if (!address) return <Search def={def} message="This coin has no Solana token address on CoinGecko." />;
   }
-  if (!address) return <Search />;
+  if (!address) return <Search def={def} />;
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!allowReport(ip)) return <Search message="Too many reports from this address in 10 minutes. Try again shortly." />;
+  if (!allowReport(ip)) return <Search def={def} message="Too many reports from this address in 10 minutes. Try again shortly." />;
   const r = await tokenReport(address, def);
-  if ("error" in r) return <Search message={r.error} />;
+  if ("error" in r) return <Search def={def} message={r.error} />;
 
   const lp = r.launch.launchpadId ? launchpadName(r.launch.launchpadId) : null;
   const cohortName = lp ? `${lp} tokens` : "tokens of this launchpad";
   const s = r.status;
+  /* A token older than the curves (7 days) gets neither card unless it has a value, rather than two "–" (Matej,
+   * 8 December 2026); a young one keeps them, with the reason under the "–". */
+  const old = r.launch.ageHours >= 168;
+  const showCohort = !!r.cohort?.atAge || !old;
+  const showPeak = !!r.multiple || !old;
   /* the outlook (alive tokens only): S(A + h) / S(A) on the cohort's curve, A = the grid hour at its age */
   const ol = r.outlook;
   const sinceGrad = r.graduated ? " since graduation" : "";
@@ -95,9 +130,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     { q: "Is this a forecast?", a: <p>No. It is a record of what happened to tokens like this one in our sample, with no adjustment for this token&apos;s own holders, developer or traits.</p> },
     { q: "Why is there no cohort for a graduated pump.fun token?", a: <p>When a pump.fun token graduates it moves to a PumpSwap pool, and its age here counts from that pool&apos;s creation. Most new PumpSwap pools in our sample are not graduated pump.fun tokens, so they are no cohort of graduates. We don&apos;t have a reliable cohort for graduated tokens yet, so the report shows no comparison or outlook for them.</p> },
     { q: "Why does it say “too few tokens observed this long yet”?", a: <p>{`A share needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${r.cohort?.observedHours ? ` (${observedFor(r.cohort.observedHours)})` : ""}.`}</p> },
-    { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the curves. Buyers are not visible in candles, so the buyer condition is not checked here.`}</p> },
-    { q: "How fresh is the report?", a: <p>Each report costs a few CoinGecko calls and is cached for 5 minutes.</p> },
-    { q: "Where does the data come from?", a: <p>The token, its pools and its minute candles come from the CoinGecko on-chain API, live and cached for a few minutes. The comparison curve comes from our daily random sample of new tokens of the same launchpad.</p> },
+    { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the curves. Buyers are not visible in candles, so the buyer condition is not checked here. A token whose own pools show the definition's volume and trades in the last 24 h, still trading at its hourly pace in the last 6 h, is never called dead.`}</p> },
+    { q: "How fresh is the report?", a: <p>Read live on every visit: the token, its pools and its minute candles (a few CoinGecko calls). Token Info is cached for 15 minutes.</p> },
+    { q: "Where does the data come from?", a: <p>The token, its pools and its minute candles come from the CoinGecko on-chain API, read live. The comparison curve comes from our daily random sample of new tokens of the same launchpad.</p> },
   ];
   return (
     <div className="content dz">
@@ -120,12 +155,12 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           {r.graduated ? (
             <div className="kpi"><span className="kicker">Launch · graduated</span><span className="kpi-value" style={{ fontSize: 17 }}>pump.fun → PumpSwap</span><span className="kpi-sub">graduated {new Date(r.launch.createdAt * 1000).toUTCString().slice(5, 22)} UTC{r.graduated.launchedAt ? ` · launched ${new Date(r.graduated.launchedAt * 1000).toUTCString().slice(5, 22)} UTC` : ""}</span></div>
           ) : (
-            <div className="kpi"><span className="kicker">Launch</span><span className="kpi-value" style={{ fontSize: 17 }}>{lp ?? r.launch.dex}</span><span className="kpi-sub">{new Date(r.launch.createdAt * 1000).toUTCString().slice(5, 22)} UTC{!lp ? " · not a sampled launchpad" : ""}</span></div>
+            <div className="kpi"><span className="kicker">Launch</span><span className="kpi-value" style={{ fontSize: 17 }}>{lp ?? dexName(r.launch.dex)}</span><span className="kpi-sub">{new Date(r.launch.createdAt * 1000).toUTCString().slice(5, 22)} UTC{!lp ? " · not a sampled launchpad" : ""}</span></div>
           )}
           <div className="kpi"><span className="kicker">{r.graduated ? "Age since graduation" : "Age"}{r.graduated && <Info text="Its age counts from the PumpSwap pool's creation, not from the pump.fun launch. We don't have a reliable cohort for graduated tokens yet." />}</span><span className="kpi-value">{hrs(r.launch.ageHours)}</span><span className="kpi-sub">{s.tradedMinutes.toLocaleString("en-US")} traded minutes{s.complete ? "" : " (recent part only)"}</span></div>
-          <div className="kpi"><span className="kicker">Status · {defLabel(def)}<Info text="Alive: a real trade (definition met in 24 h, still trading at its hourly pace) within the last 6 hours." /></span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive"}</span><span className="kpi-sub">{s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition"}</span></div>
-          <div className="kpi"><span className="kicker">Cohort alive at this age</span><span className="kpi-value">{r.cohort?.atAge ? pct(r.cohort.atAge.share) : "–"}</span><span className="kpi-sub">{r.cohort?.atAge?.n !== undefined ? `${r.cohort.atAge.k} of ${r.cohort.atAge.n} ${cohortName} read this long after ${r.graduated ? "graduation" : "launch"}` : r.cohort ? `${cohortName}, sample n=${r.cohort.pools.toLocaleString("en-US")}` : r.graduated ? "no reliable cohort for graduated tokens yet" : "launchpad not sampled"}</span></div>
-          <div className="kpi"><span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span><span className="kpi-value">{r.multiple ? `${r.multiple.toFixed(1)}×` : "–"}</span><span className="kpi-sub">{r.multiple ? "from the minute 5–15 price" : s.complete ? "no trade in minutes 5–15" : "history too long to read here"}</span></div>
+          <div className="kpi"><span className="kicker">Status · {defLabel(def)}<Info text="Alive: a real trade (definition met in 24 h, still trading at its hourly pace) within the last 6 hours." /></span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive"}</span><span className="kpi-sub">{s.byPools ? "its pools traded in the last 24 h" : s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition"}</span></div>
+          {showCohort && <div className="kpi"><span className="kicker">Cohort alive at this age</span><span className="kpi-value">{r.cohort?.atAge ? pct(r.cohort.atAge.share) : "–"}</span><span className="kpi-sub">{r.cohort?.atAge?.n !== undefined ? `${r.cohort.atAge.k} of ${r.cohort.atAge.n} ${cohortName} read this long after ${r.graduated ? "graduation" : "launch"}` : r.cohort ? `${cohortName}, sample n=${r.cohort.pools.toLocaleString("en-US")}` : r.graduated ? "no reliable cohort for graduated tokens yet" : "launchpad not sampled"}</span></div>}
+          {showPeak && <div className="kpi"><span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span><span className="kpi-value">{r.multiple ? `${r.multiple.toFixed(1)}×` : "–"}</span><span className="kpi-sub">{r.multiple ? "from the minute 5–15 price" : s.complete ? "no trade in minutes 5–15" : "history too long to read here"}</span></div>}
           <div className="kpi"><span className="kicker">Price · FDV</span><span className="kpi-value" style={{ fontSize: 17 }}>{usd(r.priceUsd)}</span><span className="kpi-sub">FDV {usd(r.fdvUsd)}</span></div>
         </div>
       </div>
@@ -176,12 +211,12 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           <div className="section-head"><h2 className="section-title">Pools</h2></div>
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
-            <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={r.image} symbol={r.symbol} size={18} />{p.name}</span></td><td style={{ textAlign: "left" }}>{p.dex}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
+            <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={r.image} symbol={r.symbol} size={18} />{p.name}</span></td><td style={{ textAlign: "left" }}>{dexName(p.dex)}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
           </table>
           <span className="src">top pools · live</span>
       </section>
       <Faq title="About Token report" items={faq} />
-      <footer className="src">Data by CoinGecko API (on-chain token, pools, minute OHLCV, Token Info) · live, cached 5 minutes.</footer>
+      <footer className="src">Data by CoinGecko API (on-chain token, pools, minute OHLCV, Token Info) · read live.</footer>
     </div>
   );
 }

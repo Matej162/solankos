@@ -1,6 +1,7 @@
 import { lotteryMultiple } from "../core/odds";
 import { gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
 import { DEFINITIONS, lifetime, type Minute } from "../core/survival-rules";
+import { poolsShowMarket } from "../core/pools";
 import { cached } from "./db";
 import { cg } from "./coingecko";
 import type { Def } from "./overview";
@@ -34,7 +35,7 @@ async function minutesOf(pool: string, createdAt: number, maxPages = 3) {
   for (let page = 0; page < maxPages; page++) {
     const params: Record<string, string | number> = { aggregate: 1, limit: 1000, currency: "usd" };
     if (before) params.before_timestamp = before;
-    const r = await cg<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${pool}/ohlcv/minute`, params, 300);
+    const r = await cg<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${pool}/ohlcv/minute`, params, 0);
     const list = r?.data?.attributes?.ohlcv_list ?? [];
     for (const [t, open, high, , close, volume] of list) minutes.push({ t, volume: volume ?? 0, open, high, close });
     if (list.length < 1000) { complete = true; break; }
@@ -50,7 +51,7 @@ export type TokenReport = Awaited<ReturnType<typeof tokenReport>>;
 export async function tokenReport(address: string, def: Def) {
   if (!B58.test(address)) return { error: "Not a Solana address (32–44 base58 characters)." } as const;
   const [token, info] = await Promise.all([
-    cg<{ data?: { attributes: Attr }; included?: Array<{ id: string; type: string; attributes: Attr; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/${address}`, { include: "top_pools" }, 300),
+    cg<{ data?: { attributes: Attr }; included?: Array<{ id: string; type: string; attributes: Attr; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/${address}`, { include: "top_pools" }, 0),
     cg<{ data?: { attributes: Attr } }>(`/onchain/networks/solana/tokens/${address}/info`, {}, 900),
   ]);
   if (!token?.data) return { error: "CoinGecko has no on-chain data for this address on Solana." } as const;
@@ -60,6 +61,7 @@ export async function tokenReport(address: string, def: Def) {
     address: String(p.attributes.address), name: String(p.attributes.name), dex: String(p.relationships?.dex?.data?.id ?? "?"),
     createdAt: Date.parse(p.attributes.pool_created_at) / 1000, reserve: Number(p.attributes.reserve_in_usd ?? 0),
     volume24: Number(p.attributes.volume_usd?.h24 ?? 0), tx24: Number(p.attributes.transactions?.h24?.buys ?? 0) + Number(p.attributes.transactions?.h24?.sells ?? 0),
+    volume6: Number(p.attributes.volume_usd?.h6 ?? 0),
   }));
   if (!pools.length) return { error: "This token has no pool on Solana (as base token) that CoinGecko tracks." } as const;
   /* The launch: the oldest of its top pools. The token is measured on its most liquid pool from the launch on.
@@ -82,7 +84,10 @@ export async function tokenReport(address: string, def: Def) {
   const complete = reads.every((r) => r.complete);
   const now = Date.now() / 1000;
   const definition = DEFINITIONS[def];
-  const life = lifetime(minutes, launch.createdAt, now, definition);
+  const candles = lifetime(minutes, launch.createdAt, now, definition);
+  /* the pools' own last 24 h (lib/core/pools.ts): an active token is never "Dead", whatever the candles say */
+  const byPools = !candles.censored && poolsShowMarket(pools, definition);
+  const life = byPools ? { hours: (now - launch.createdAt) / 3600, censored: true, everAlive: true } : candles;
   const ageHours = (now - launch.createdAt) / 3600;
 
   /* Cohort: the launchpad of the launch pool, if we track it */
@@ -109,7 +114,7 @@ export async function tokenReport(address: string, def: Def) {
     priceUsd: t.price_usd ? Number(t.price_usd) : null, fdvUsd: t.fdv_usd ? Number(t.fdv_usd) : null, coingeckoId: (i.coingecko_coin_id as string) ?? null,
     launch: { pool: launch.address, dex: launch.dex, createdAt: launch.createdAt, ageHours, launchpadId },
     pools: pools.slice(0, 5),
-    status: { alive: life.censored, everAlive: life.everAlive, lifetimeHours: life.hours, tradedMinutes: minutes.length, complete },
+    status: { alive: life.censored, everAlive: life.everAlive, lifetimeHours: life.hours, tradedMinutes: minutes.length, complete, byPools },
     lastTrade: minutes.length ? Math.max(...minutes.map((m) => m.t)) : null,
     /* the lottery is measured from launch; a graduated token's clock starts at graduation, so none */
     multiple: complete && !graduated ? lotteryMultiple(minutes, launch.createdAt) : null,

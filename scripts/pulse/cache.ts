@@ -227,6 +227,39 @@ function launchHour(pools: Pool[], definition: Definition, launchpads: string[])
 /** Highlights from our own sample (no claims we do not measure; daily capture and catch-ups only, as every number): the longest-living sampled token still alive, the
  * launchpad with the best 1 h survival in the latest daily sample (n >= 20), and the fastest death among tokens of
  * that sample that ever had a real market. */
+/**
+ * Token report start page (Matej, 8 December 2026): the newest tokens of today's sample (every capture window of the
+ * last ~24 h, launchpads only, each token and each symbol once), with their status at our last read under the
+ * definition; and two starting points: the newest sampled pump.fun token and the newest sampled pump.fun token whose
+ * curve completed (graduated). No calls: the page reads this and counts the age from launch to now.
+ */
+async function tokenStart(db: Store, all: Pool[], definition: Definition) {
+  const rows = await db.all<{ address: string; token_address: string | null; token_image: string | null }>("SELECT address, token_address, token_image FROM pools");
+  const facts = new Map(rows.map((r) => [r.address, r]));
+  const card = (p: Pool) => {
+    const l = lifetime(p.minutes, p.createdAt, p.observedAt, definition);
+    return {
+      address: facts.get(p.address)?.token_address ?? null, image: facts.get(p.address)?.token_image ?? null,
+      symbol: (p.name ?? "").split(" / ")[0].trim(), launchpad: p.launchpad, createdAt: p.created_at, readAt: new Date(p.observedAt * 1000).toISOString(),
+      status: l.censored ? "alive" : l.everAlive ? "dead" : "never", lifetimeHours: l.censored ? null : l.everAlive ? l.hours : null,
+      graduated: p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address),
+    };
+  };
+  const launches = all.filter((p) => isLaunch(p.launchpad) && (p.capture_kind === "daily" || p.capture_kind === "catchup") && facts.get(p.address)?.token_address)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const today = (recentWindows(all)?.cohort ?? []).filter((p) => facts.get(p.address)?.token_address).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const seen = new Set<string>();
+  const cards = today.filter((p) => {
+    const sym = (p.name ?? "").split(" / ")[0].trim().toUpperCase(), tok = facts.get(p.address)!.token_address!;
+    if (seen.has(tok) || seen.has(sym)) return false;
+    seen.add(tok); seen.add(sym);
+    return true;
+  }).slice(0, 12).map(card);
+  const fresh = launches.find((p) => p.launchpad === "pump-fun");
+  const grad = launches.find((p) => p.launchpad === "pump-fun" && (p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address)));
+  return { cards, fresh: fresh ? card(fresh) : null, graduated: grad ? card(grad) : null };
+}
+
 async function highlights(db: Store, all: Pool[], definition: Definition) {
   /* New launches only: a PumpSwap pool's clock starts at graduation, so it is not a launch story */
   const pools = all.filter((p) => isLaunch(p.launchpad));
@@ -505,6 +538,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   await write(db, "launchpads", { computedAt, graduation: grad, graduationSecond: graduationSecond(pools, chase.graduatedAt, await migratedPools(db), liquidity) });
   for (const definition of Object.values(DEFINITIONS)) {
     await write(db, `highlights:${definition.name}`, { computedAt, definition: definition.name, ...(await highlights(db, pools, definition)) });
+    await write(db, `token-start:${definition.name}`, { computedAt, definition: definition.name, ...(await tokenStart(db, pools, definition)) });
     await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition, liquidity)), pump: pumpConditional(pools, definition) });
   }
   /* Weekly report: the 7 closed UTC days before the day of the latest daily capture, and the 7 before those. The page

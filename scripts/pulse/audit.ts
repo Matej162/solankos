@@ -1263,6 +1263,45 @@ for (const [label, page, mine, unit] of rows) {
 }
 console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)`);
 
+/* ---------- Token report: a token whose own pools traded in the last 24 h is never "Dead" (8 December 2026) ----------
+ * TRUMP and Pistacio read "Dead" one day before: day-old cached candles. Independently, through scripts/cg.ts: the
+ * token's top pools where it is the base token; the strict bar met on any of them (24 h volume >= $5,000, 24 h trades
+ * >= 25, 6 h volume >= 1/24 of the bar) means the live page must not say "Dead". A few well-known tokens and the
+ * newest sampled pump.fun token; with --page only (a handful of CoinGecko calls). */
+{
+  const argv = process.argv.slice(2);
+  const base = argv.includes("--page") ? argv[argv.indexOf("--page") + 1] : null;
+  if (base) {
+    try { process.loadEnvFile(resolve(import.meta.dirname, "../../.env")); } catch { /* the key may already be set */ }
+    const { cg } = await import("../cg.ts");
+    const fresh = pools.filter((p) => p.launchpad === "pump-fun" && (p.capture_kind === "daily" || p.capture_kind === "catchup")).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
+    const tokens: Record<string, string> = {
+      TRUMP: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN", Pistacio: "FZqdw6oSDCbHtKYxmhnfbi97SnyVy8jaYpdCoMrrjKa2", BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+      WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", POPCAT: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", neet: "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump",
+      ...(fresh ? { "newest sampled pump.fun": fresh.token_address } : {}),
+    };
+    /* the start page (no calls): Try one (newest sampled pump.fun token, BONK), today's sample, What you get */
+    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From today", "What you get", `/token?address=${tokens.BONK}`, ...(fresh ? [`/token?address=${fresh.token_address}`] : []), "status at our last read"], mustNot: ["cached for 5 minutes"] });
+    const wrong: string[] = [];
+    console.log("\nToken report: active tokens are never dead (strict, live):");
+    for (const [name, address] of Object.entries(tokens)) {
+      const body = (await cg(`/onchain/networks/solana/tokens/${address}`, { include: "top_pools" })).body as { included?: Array<{ type: string; attributes: Record<string, any>; relationships?: Record<string, any> }> } | null;
+      const own = (body?.included ?? []).filter((x) => x.type === "pool" && x.relationships?.base_token?.data?.id === `solana_${address}`);
+      const active = own.find((p) => {
+        const v24 = Number(p.attributes.volume_usd?.h24 ?? 0), v6 = Number(p.attributes.volume_usd?.h6 ?? 0);
+        const tx = Number(p.attributes.transactions?.h24?.buys ?? 0) + Number(p.attributes.transactions?.h24?.sells ?? 0);
+        return v24 >= 5_000 && tx >= 25 && v6 >= 5_000 / 24;
+      });
+      const html = await (await fetch(`${base}/token?address=${address}`, { headers: { cookie: "pulse_def=strict", "x-forwarded-for": `10.9.9.${Math.floor(Math.random() * 250)}` } })).text();
+      const status = html.match(/kpi-value (?:up|down)">([^<]+)</)?.[1] ?? "no status";
+      const bad = active && status === "Dead";
+      if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
+      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"${bad ? " → WRONG" : ""}`);
+    }
+    if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }
+  }
+}
+
 /* ---------- lottery wording on the live pages (strict), with --page http://localhost:3001 ---------- */
 {
   const argv = process.argv.slice(2);

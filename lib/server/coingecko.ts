@@ -4,13 +4,16 @@
  */
 const BASE = "https://pro-api.coingecko.com/api/v3";
 
+/* revalidate 0 (8 December 2026): no cache at all. Next serves a cached response stale-while-revalidate: the first
+ * request after the period still gets the old copy and only refreshes it in the background. For a live Token report
+ * that copy could be a day old (the last visit), while the age is counted from now, so an active token read "Dead". */
 export async function cg<T>(path: string, params: Record<string, string | number | boolean> = {}, revalidate = 600): Promise<T | null> {
   const key = process.env.COINGECKO_PRO_API_KEY?.trim();
   if (!key) return null;
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
   try {
-    const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": key }, next: { revalidate } });
+    const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": key }, ...(revalidate === 0 ? { cache: "no-store" as const } : { next: { revalidate } }) });
     if (!response.ok) return null;
     return (await response.json()) as T;
   } catch {

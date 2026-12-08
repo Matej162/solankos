@@ -11,7 +11,7 @@ import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
 import { insightFor, INSIGHT_ORDER, pickInsight, planPicks } from "../../lib/core/insight.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
-import { isStablePair } from "../../lib/core/pools.ts";
+import { dexName, isStablePair, poolsShowMarket } from "../../lib/core/pools.ts";
 import { windowSpans } from "../pulse/cache.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
@@ -317,4 +317,22 @@ await test("insight of the day: fixed order, a different one each day, none with
   assert.equal(insightFor(list.filter((x) => x.id !== "chasing"), { "2026-12-07": "gt-score", "2026-12-08": "chasing" }, Date.parse("2026-12-08T12:00:00Z"))?.id, "early-trading");
 });
 
+await test("token report: a token whose own pools traded in the last 24 h is never dead (TRUMP, 8 December 2026)", () => {
+  const d = DEFINITIONS.strict;
+  /* candles that end a day ago (an out-of-date read): the rolling rule alone says dead */
+  const now = 1_765_220_000, minutes = Array.from({ length: 600 }, (_, i) => ({ t: now - 86_400 - i * 60, volume: 2_000 }));
+  assert.equal(lifetime(minutes, now - 600 * 86_400, now, d).censored, false);
+  /* TRUMP's main pool that day: $1.65M and 5,591 trades in 24 h */
+  assert.equal(poolsShowMarket([{ volume24: 1_650_000, tx24: 5_591, volume6: 400_000 }], d), true);
+  /* any of the top pools counts */
+  assert.equal(poolsShowMarket([{ volume24: 100, tx24: 3, volume6: 0 }, { volume24: 725_000, tx24: 17_754, volume6: 90_000 }], d), true);
+  /* below the bar, too few trades, or no trading in the last 6 h: no override */
+  assert.equal(poolsShowMarket([{ volume24: 4_999, tx24: 500, volume6: 4_000 }], d), false);
+  assert.equal(poolsShowMarket([{ volume24: 50_000, tx24: 24, volume6: 40_000 }], d), false);
+  assert.equal(poolsShowMarket([{ volume24: 50_000, tx24: 900, volume6: 100 }], d), false);
+  assert.equal(poolsShowMarket([{ volume24: 600, tx24: 12, volume6: 30 }], DEFINITIONS.default), true);
+  assert.equal(dexName("raydium-clmm"), "Raydium CLMM");
+  assert.equal(dexName("pump-fun"), "pump.fun");
+  assert.equal(dexName("some-new-dex"), "Some New Dex");
+});
 console.log(`compute tests: ${passed} passed`);
