@@ -27,8 +27,9 @@ function priceAxis(lo: number, hi: number, n: number) {
 }
 
 /**
- * Daily net flows of all funds (bars) with the SOL price (line, right axis), over a chosen range. A day every fund
- * reported 0, or a day not published, is a hatched gap, never a zero bar (3 December 2026). Ranges: only those the stored
+ * Daily net flows of all funds (bars) with the SOL price (line, right axis), over a chosen range. A published 0 (every
+ * fund reported no flows, SoSoValue "Update completed") is a thin line on zero; only a day not published (missing, or a
+ * copy of the day before) is a hatched gap (8 December 2026). Ranges: only those the stored
  * days cover; "ALL" = from the first stored day. Hover: a crosshair and a tooltip that follow the pointer.
  */
 export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; prices: Record<string, number>; funds: number; head: React.ReactNode }) {
@@ -62,7 +63,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
   const line = ps.map((v, i) => (v === null ? null : `${x(i).toFixed(1)},${py(v).toFixed(1)}`)).filter(Boolean).join(" ");
   const ticks = Array.from({ length: nSteps + 1 }, (_, k) => k);
   const xEvery = Math.max(1, Math.ceil(shown.length / 8));
-  const gap = (reason?: string) => (reason === "all_zero" ? "all funds reported 0 (gap)" : `not published${reason === "duplicate" ? " (copy of the day before)" : ""}`);
+  const gap = (reason?: string) => `not published${reason === "duplicate" ? " (copy of the day before)" : ""}`;
   const pLabel = (v: number) => `$${pa.step % 1 ? v.toFixed(1) : v.toFixed(0)}`;
 
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -91,7 +92,9 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
           })}
           {shown.map((d, i) => d.value === null
             ? <rect key={d.date} x={x(i) - bw / 2} y={y(0) - 10} width={bw} height={20} rx={3} fill="url(#etf-hatch)" stroke="var(--line)" strokeDasharray="2 2" />
-            : <rect key={d.date} x={x(i) - bw / 2} y={d.value >= 0 ? y(d.value) : y(0)} width={bw} height={Math.max(2, Math.abs(y(d.value) - y(0)))} rx={3} fill={d.value >= 0 ? "var(--up)" : "var(--down)"} opacity={hover && hover.i !== i ? 0.55 : 1} />)}
+            : d.value === 0
+              ? <rect key={d.date} x={x(i) - bw / 2} y={y(0) - 1} width={bw} height={2} rx={1} fill="var(--muted)" opacity={hover && hover.i !== i ? 0.55 : 1} />
+              : <rect key={d.date} x={x(i) - bw / 2} y={d.value >= 0 ? y(d.value) : y(0)} width={bw} height={Math.max(2, Math.abs(y(d.value) - y(0)))} rx={3} fill={d.value >= 0 ? "var(--up)" : "var(--down)"} opacity={hover && hover.i !== i ? 0.55 : 1} />)}
           {line && <polyline points={line} fill="none" stroke="var(--etf-price)" strokeWidth={2} strokeLinejoin="round" />}
           {ps.map((v, i) => (v === null ? null : <circle key={i} cx={x(i)} cy={py(v)} r={hover?.i === i ? 4 : 2.5} fill="var(--etf-price)" stroke={hover?.i === i ? "var(--panel)" : "none"} strokeWidth={2} />))}
           {hover && <>
@@ -105,7 +108,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
             <b>{day(h.date)}</b>
             {h.value === null
               ? <span style={{ color: "var(--text2)" }}>{gap(h.reason)}</span>
-              : <span className="etf-tip-row"><span>Net flow</span><b className={h.value >= 0 ? "up" : "down"}>{money(h.value)}</b></span>}
+              : <span className="etf-tip-row"><span>Net flow</span><b className={h.value > 0 ? "up" : h.value < 0 ? "down" : ""}>{h.value === 0 ? "$0 (no flows)" : money(h.value)}</b></span>}
             {hp !== null && <span className="etf-tip-row"><span><i style={{ background: "var(--etf-price)" }} />SOL price</span><b>{price(hp)}</b></span>}
           </div>
         )}
@@ -113,7 +116,8 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
       <div className="etf-legend">
         <span><i style={{ background: "var(--up)" }} />Inflow</span>
         <span><i style={{ background: "var(--down)" }} />Outflow</span>
-        <span><i style={{ background: "repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px)" }} />Gap: all funds reported 0, or not published</span>
+        <span><i style={{ height: 2, background: "var(--muted)" }} />No flows (zero)</span>
+        <span><i style={{ background: "repeating-linear-gradient(45deg, var(--muted) 0 2px, transparent 2px 4px)" }} />Not published</span>
         <span><i style={{ height: 2, background: "var(--etf-price)" }} />SOL price (right axis)</span>
       </div>
     </div>
@@ -124,16 +128,16 @@ export type FundRow = {
   ticker: string; name: string; exchange: string; assets: number | null; share: number | null;
   valueTraded: number | null; volume: number | null; premDsc: number | null;
   flows: Array<{ date: string; value: number | null; reason?: string }>;
-  /** flow on the last day with published flows (the KPI "Net flow · last day"), or null when none */
+  /** flow on the last published day (the KPI "Net flow · last day", a 0 included), or null when none */
   lastFlow: { date: string; value: number | null; reason?: string } | null;
 };
 
-/** The funds: "Overview" (assets, trading) or "Inflows / Outflows" (the last days with published flows). */
+/** The funds: "Overview" (assets, trading) or "Inflows / Outflows" (the last published days, a 0 included). */
 export function EtfFundTable({ rows, flowDate, head }: { rows: FundRow[]; funds: number; flowDate: string | null; head: React.ReactNode }) {
   const [tab, setTab] = useState<"overview" | "flows">("overview");
   const dates = rows[0]?.flows.map((f) => f.date) ?? [];
   const flowCell = (f: { value: number | null; reason?: string }) => f.value === null
-    ? <Tooltip text={f.reason === "all_zero" ? "all funds reported 0 (gap)" : `not published${f.reason === "duplicate" ? " (copy of the day before)" : ""}`}><span tabIndex={0} style={{ color: "var(--dim)" }}>–</span></Tooltip>
+    ? <Tooltip text={`not published${f.reason === "duplicate" ? " (copy of the day before)" : ""}`}><span tabIndex={0} style={{ color: "var(--dim)" }}>–</span></Tooltip>
     : <span className={f.value > 0 ? "up" : f.value < 0 ? "down" : ""}>{f.value === 0 ? "0" : money(f.value)}</span>;
   const pctOf = (v: number | null) => (v === null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}%`);
   const fund = (r: FundRow) => <td style={{ textAlign: "left" }}>{r.name}{r.exchange && <span className="etf-sub">{r.exchange}</span>}</td>;

@@ -4,10 +4,11 @@ import { openDb, type Store } from "./db.ts";
  * SOL ETF side panel: daily net flows and net assets, in total and per fund, from what etf.ts stored. Cumulative
  * inflows are not shown (per-fund sums disagree with SoSoValue's total by about 100 M$, see RESEARCH.md 9.6).
  *
- * A value SoSoValue has not really published is "not published" (value null), never 0. The rule (RESEARCH.md 9.7):
+ * A value SoSoValue has not really published is "not published" (value null), never 0. The rule (RESEARCH.md 9.7,
+ * corrected 8 December 2026: SoSoValue's site shows a day on which every fund reports 0 as "Update completed" with
+ * $0.00, and marks unpublished days "Not updated"; the API has no status field, and an unpublished day has no row or a
+ * null value, so a published 0 is a real day without flows, not a gap):
  *
- *   all_zero   every fund's flow that day is 0 or missing: the day's flows (total and each fund) are not published.
- *              Net assets stay: they move with the SOL price on those days too.
  *   duplicate  a non-zero value identical to the cent to the same fund's (or the total's) previous trading day:
  *              a copied day. Applies to flows and net assets separately. A copied fund flow also makes that day's
  *              total flow not published, since the total would contain it.
@@ -16,7 +17,7 @@ import { openDb, type Store } from "./db.ts";
  *   npx tsx scripts/pulse/etf-panel.ts      prints the panel's table
  */
 
-export type Reason = "all_zero" | "duplicate" | "missing";
+export type Reason = "duplicate" | "missing";
 export type Cell = { value: number | null; reason?: Reason };
 export type PanelDay = {
   date: string;
@@ -41,6 +42,13 @@ function cell(value: number | null | undefined, previous: number | null | undefi
   return { value };
 }
 
+/** The day's total from the funds, only when every fund has both values (else none: a partial sum is not a total). */
+function fundSum(rows: Map<string, FundRow> | undefined, tickers: string[]): SummaryRow | undefined {
+  if (!rows || !tickers.length || !tickers.every((t) => rows.get(t)?.net_inflow != null && rows.get(t)?.net_assets != null)) return undefined;
+  const sum = (key: "net_inflow" | "net_assets") => tickers.reduce((s, t) => s + Number(rows.get(t)![key]), 0);
+  return { date: "", total_net_inflow: Math.round(sum("net_inflow") * 100) / 100, total_net_assets: Math.round(sum("net_assets") * 100) / 100 };
+}
+
 export async function etfPanel(db: Store): Promise<Panel> {
   const tickers = (await db.all<{ ticker: string }>("SELECT ticker FROM etf_funds ORDER BY ticker")).map((row) => row.ticker);
   const fundRows = await db.all<FundRow>("SELECT ticker, date, net_inflow, net_assets FROM etf_fund_days");
@@ -59,24 +67,23 @@ export async function etfPanel(db: Store): Promise<Panel> {
     const previousDate = dates[index - 1];
     const rows = byDate.get(date) ?? new Map<string, FundRow>();
     const previousRows = previousDate ? byDate.get(previousDate) : undefined;
-    /* A date with no fund rows at all is "missing", not "all_zero". */
-    const allZero = rows.size > 0 && tickers.every((ticker) => !rows.get(ticker)?.net_inflow);
-
     const funds: PanelDay["funds"] = {};
     for (const ticker of tickers) {
       const row = rows.get(ticker);
       const previous = previousRows?.get(ticker);
       funds[ticker] = {
-        flow: allZero ? { value: null, reason: "all_zero" } : cell(row?.net_inflow, previous?.net_inflow),
+        flow: cell(row?.net_inflow, previous?.net_inflow),
         assets: cell(row?.net_assets, previous?.net_assets),
       };
     }
 
-    const total = summary.get(date);
-    const previousTotal = previousDate ? summary.get(previousDate) : undefined;
+    /* The total: SoSoValue's summary row; when the summary has no row for a day yet but every fund has one, the sum of the
+     * funds (8 December 2026: on 8 Dec the summary lacked 7 Dec while all 9 funds had it; on every stored day with both,
+     * the funds' sums equal the summary's flow and net assets to the cent) */
+    const total = summary.get(date) ?? fundSum(rows, tickers);
+    const previousTotal = previousDate ? summary.get(previousDate) ?? fundSum(byDate.get(previousDate), tickers) : undefined;
     let flow = cell(total?.total_net_inflow, previousTotal?.total_net_inflow);
-    if (allZero) flow = { value: null, reason: "all_zero" };
-    else if (flow.value !== null && Object.values(funds).some((fund) => fund.flow.reason === "duplicate")) flow = { value: null, reason: "duplicate" };
+    if (flow.value !== null && Object.values(funds).some((fund) => fund.flow.reason === "duplicate")) flow = { value: null, reason: "duplicate" };
     days.push({ date, total: { flow, assets: cell(total?.total_net_assets, previousTotal?.total_net_assets) }, funds });
   }
   /* the latest stored row of each fund, for the table (raw values, no rule applies: they are not summed or charted) */
@@ -99,5 +106,5 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/etf-panel.ts"))
     console.log(`${day.date.padEnd(11)}${show(day.total.flow).padStart(14)}${show(day.total.assets).padStart(10)}  ${tickers.map((t) => show(day.funds[t].flow).padStart(13)).join("")}`);
   }
   const unpublished = days.flatMap((day) => [day.total.flow, ...Object.values(day.funds).flatMap((f) => [f.flow, f.assets])]).filter((c) => c.value === null);
-  console.log(`\ndays: ${days.length}, not published: ${unpublished.length} values (${["all_zero", "duplicate", "missing"].map((r) => `${r} ${unpublished.filter((c) => c.reason === r).length}`).join(", ")})`);
+  console.log(`\ndays: ${days.length}, not published: ${unpublished.length} values (${["duplicate", "missing"].map((r) => `${r} ${unpublished.filter((c) => c.reason === r).length}`).join(", ")})`);
 }

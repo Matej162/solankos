@@ -25,7 +25,7 @@ type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { val
 
 const d = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(1)} h`);
-const usd = (v: number) => `${v < 0 ? "−" : "+"}$${(Math.abs(v) / 1e6).toFixed(1)}M`;
+const usd = (v: number) => (v === 0 ? "$0" : `${v < 0 ? "−" : "+"}$${(Math.abs(v) / 1e6).toFixed(1)}M`);
 const pctChange = (a: number, b: number) => ((a - b) / b) * 100;
 const signed = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
 /* one decimal, or "–" for an empty week (never "NaN") */
@@ -61,9 +61,9 @@ export default async function WeeklyPage() {
   const etfWeek = (etf?.days ?? []).filter((x) => x.date >= c.from.slice(0, 10) && x.date < c.to.slice(0, 10));
   const etfPublished = etfWeek.filter((x) => x.total.flow.value !== null);
   const etfSum = etfPublished.reduce((s, x) => s + x.total.flow.value!, 0);
-  /* a day on which every fund reported exactly 0 is a gap; we do not know whether it was published (3 December 2026) */
-  const etfZero = etfWeek.filter((x) => x.total.flow.value === null && x.total.flow.reason === "all_zero").length;
-  const etfOther = etfWeek.filter((x) => x.total.flow.value === null).length - etfZero;
+  /* a published 0 (every fund reported no flows) is a day without flows; only an unpublished day is a gap (8 December 2026) */
+  const etfZero = etfPublished.filter((x) => x.total.flow.value === 0).length;
+  const etfOther = etfWeek.length - etfPublished.length;
   const r10 = c.lottery.reached.find((x) => x.multiple === 10);
 
   /* "1 of 7 days captured": whole days of the week the daily capture covered; under 7 the week is partial */
@@ -77,7 +77,7 @@ export default async function WeeklyPage() {
     /* "1 in N" only from LOTTERY_RULE.minHitsForPoint tokens up; fewer: the count and "at best about" (Odds page rule) */
     odds: r10 && c.lottery.measured ? (r10.k >= LOTTERY_RULE.minHitsForPoint ? `Odds: 1 in ${Math.round(r10.oneIn!).toLocaleString("en-US")} new tokens still trading 5–15 min after launch reached 10× (${r10.k} of ${c.lottery.measured} measured, weighted by launches, peaks before graduation, PumpSwap not counted).` : r10.k ? `Odds: ${r10.k} token${r10.k > 1 ? "s" : ""} of ${c.lottery.measured} measured new tokens reached 10× after minutes 5–15: at best about 1 in ${Math.round(r10.oneInLow!).toLocaleString("en-US")} (weighted by launches, peaks before graduation, PumpSwap not counted).` : `Odds: none of ${c.lottery.measured} new tokens still trading 5–15 min after launch reached 10× (at best 1 in ${Math.round(r10.oneInLow!).toLocaleString("en-US")}, weighted by launches, peaks before graduation, PumpSwap not counted).`) : null,
     market: solNow && solThen ? `SOL ${signed(pctChange(solNow, solThen))} on the week to $${solNow.toFixed(2)} at the close of ${d(new Date(end - 86_400_000).toISOString())}${memeNow && memeThenPoint ? `; Solana memecoins ${signed(pctChange(memeNow, memeThenPoint.v))}${memeThenPoint.reconstructed ? " (top 50, reconstructed)" : ""}` : ""}${domNow !== null ? (domThen !== null ? `; meme dominance ${domThen.toFixed(1)}% → ${domNow.toFixed(1)}% of SOL` : `; meme dominance ${domNow.toFixed(1)}% of SOL`) : ""}.` : null,
-    etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} days with flows` : "no day with flows"}${etfZero ? `; on ${etfZero} day${etfZero > 1 ? "s" : ""} all ${etf?.tickers.length ?? ""} funds reported 0 (shown as a gap)` : ""}${etfOther ? `; ${etfOther} not published` : ""} (SoSoValue).` : null,
+    etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} published days` : "no published day"}${etfZero ? `; ${etfZero} day${etfZero > 1 ? "s" : ""} without flows` : ""}${etfOther ? `; ${etfOther} not published` : ""} (SoSoValue).` : null,
   };
   const posts = [
     `Solana Pulse weekly, ${range}${days}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
@@ -97,7 +97,7 @@ export default async function WeeklyPage() {
           <div className="kpi"><span className="kicker">Alive at 1 h</span><span className="kpi-value">{shown1h(c) ? `${f1(c.alive1h.pct)}%` : "–"}</span><span className="kpi-sub">{!shown1h(c) ? tooFew(c.alive1h.k) : wow ? `${signed(c.alive1h.pct! - p.alive1h.pct!)} pts w/w` : `n=${c.alive1h.n.toLocaleString("en-US")}`}</span></div>
           <div className="kpi"><span className="kicker">Median lifetime</span><span className="kpi-value">{c.medianLifeHours !== null ? hrs(c.medianLifeHours) : "–"}</span><span className="kpi-sub">{c.medianLifeHours !== null ? `ever-alive tokens, ${c.deaths} deaths` : "not reached with 5 tokens still alive yet"}</span></div>
           <div className="kpi"><span className="kicker">SOL · week</span><span className={`kpi-value ${solNow && solThen && solNow >= solThen ? "up" : "down"}`}>{solNow && solThen ? signed(pctChange(solNow, solThen)) : "–"}</span><span className="kpi-sub">{solNow ? `$${solNow.toFixed(2)} at the week's end` : ""}</span></div>
-          <div className="kpi"><span className="kicker">SOL ETF · week</span><span className={`kpi-value ${etfSum >= 0 ? "up" : "down"}`}>{etfPublished.length ? usd(etfSum) : "–"}</span><span className="kpi-sub">{etfPublished.length} of {etfWeek.length} days with flows{etfZero ? `, ${etfZero} all 0` : ""}</span></div>
+          <div className="kpi"><span className="kicker">SOL ETF · week</span><span className={`kpi-value ${etfSum > 0 ? "up" : etfSum < 0 ? "down" : ""}`}>{etfPublished.length ? usd(etfSum) : "–"}</span><span className="kpi-sub">{etfPublished.length} of {etfWeek.length} days published{etfZero ? `, ${etfZero} without flows` : ""}</span></div>
         </div>
       </section>
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

@@ -65,7 +65,7 @@ export default async function MarketPage() {
             </div>
             <div className="kpi">
               <span className="kicker">SOL ETF net flow</span>
-              <span className={`kpi-value ${o.etfLatest && o.etfLatest.total.flow.value! >= 0 ? "up" : "down"}`}>{o.etfLatest ? `${o.etfLatest.total.flow.value! >= 0 ? "+" : "−"}${usd(Math.abs(o.etfLatest.total.flow.value!))}` : "–"}</span>
+              <span className={`kpi-value ${o.etfLatest && o.etfLatest.total.flow.value! > 0 ? "up" : o.etfLatest && o.etfLatest.total.flow.value! < 0 ? "down" : ""}`}>{o.etfLatest ? (o.etfLatest.total.flow.value === 0 ? "$0" : `${o.etfLatest.total.flow.value! > 0 ? "+" : "−"}${usd(Math.abs(o.etfLatest.total.flow.value!))}`) : "–"}</span>
               <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"}</span>
             </div>
             <div className="kpi">

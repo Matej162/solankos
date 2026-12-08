@@ -33,7 +33,7 @@ type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { val
 const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const usd = (v: number | null | undefined) => (v === null || v === undefined ? "–" : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
-const flow = (v: number) => `${v < 0 ? "−" : "+"}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : `${(Math.abs(v) / 1e6).toFixed(1)}M`}`;
+const flow = (v: number) => v === 0 ? "$0" : `${v < 0 ? "−" : "+"}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : `${(Math.abs(v) / 1e6).toFixed(1)}M`}`;
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const change = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? <span className="ov-delta" style={{ color: "var(--dim)" }}>–</span> : <span className={`ov-delta ${v >= 0 ? "up" : "down"}`}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(1)}% 24h</span>);
 /* a pump.fun launch that graduated is named so; its age still runs from launch here */
@@ -139,7 +139,7 @@ export default async function OverviewPage() {
   const inflowDays = published.filter((d) => d.total.flow.value! > 0).length;
   const gaps = etfDays.length - published.length;
   const meme24 = o.meme?.market_cap_change_24h ?? null;
-  const etfLead = etfDays.length ? `Spot SOL ETFs took net inflows on ${inflowDays} of the ${published.length} days with flows in the last ${etfDays.length}${gaps ? ` (${gaps} gap${gaps > 1 ? "s" : ""})` : ""}${meme24 !== null ? `; Solana memecoins ${meme24 >= 0 ? "rose" : "fell"} ${Math.abs(meme24).toFixed(1)}% in 24 h` : ""}.` : "No ETF data yet.";
+  const etfLead = etfDays.length ? `Spot SOL ETFs took net inflows on ${inflowDays} of the ${published.length} published days in the last ${etfDays.length}${gaps ? ` (${gaps} not published)` : ""}${meme24 !== null ? `; Solana memecoins ${meme24 >= 0 ? "rose" : "fell"} ${Math.abs(meme24).toFixed(1)}% in 24 h` : ""}.` : "No ETF data yet.";
 
   const w = wk?.current ?? null;
   const etfLast = o.etfLatest;
@@ -213,7 +213,7 @@ export default async function OverviewPage() {
       <section className="ov-strip" aria-label="Market">
         <Link href="/market#sol" className="ov-strip-cell"><span className="ov-strip-label">SOL price<span>→</span></span><b className="ov-strip-val"><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</b>{change(o.sol?.usd_24h_change)}</Link>
         <Link href="/market#memecoins" className="ov-strip-cell"><span className="ov-strip-label">Solana memecoins<span>→</span></span><b>{usd(o.meme?.market_cap)}</b>{change(o.meme?.market_cap_change_24h)}</Link>
-        <Link href="/etf" className="ov-strip-cell"><span className="ov-strip-label">SOL ETF net flow<span>→</span></span><b className={etfLast && etfLast.total.flow.value! >= 0 ? "up" : "down"}>{etfLast ? flow(etfLast.total.flow.value!) : "–"}</b><span className="ov-delta" style={{ color: "var(--muted)" }}>{etfLast ? `${day(etfLast.date)} · SoSoValue` : "no published day"}</span></Link>
+        <Link href="/etf" className="ov-strip-cell"><span className="ov-strip-label">SOL ETF net flow<span>→</span></span><b className={etfLast && etfLast.total.flow.value! > 0 ? "up" : etfLast && etfLast.total.flow.value! < 0 ? "down" : ""}>{etfLast ? flow(etfLast.total.flow.value!) : "–"}</b><span className="ov-delta" style={{ color: "var(--muted)" }}>{etfLast ? `${day(etfLast.date)} · SoSoValue` : "no published day"}</span></Link>
         <Link href="/market#stablecoins" className="ov-strip-cell"><span className="ov-strip-label">Stablecoins on Solana<span>→</span></span><b className="ov-strip-val"><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</b>{o.stableChange !== null ? change(o.stableChange) : <span className="ov-delta" style={{ color: "var(--muted)" }}>USDC + USDT on Solana</span>}</Link>
       </section>
 
@@ -285,11 +285,11 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/etf" kicker="SOL ETF" action="Wall St vs Degens" foot={`daily net flow · ${etf?.tickers.length ?? "–"} US spot SOL ETFs · hatched: all funds 0 or not published`}>
+        <Card href="/etf" kicker="SOL ETF" action="Wall St vs Degens" foot={`daily net flow · ${etf?.tickers.length ?? "–"} US spot SOL ETFs · hatched: not published`}>
           <p className="ex-lead">{etfLead}</p>
           <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
             <MiniBars signed height={90} label="Daily net flows of US spot SOL ETFs"
-              bars={etfDays.map((d) => ({ key: d.date, v: d.total.flow.value, tip: `${day(d.date)}: ${d.total.flow.value === null ? (d.total.flow.reason === "all_zero" ? `all ${etf?.tickers.length} funds reported 0 (a gap, not a zero)` : "not published") : flow(d.total.flow.value)}` }))} />
+              bars={etfDays.map((d) => ({ key: d.date, v: d.total.flow.value, tip: `${day(d.date)}: ${d.total.flow.value === null ? "not published" : flow(d.total.flow.value)}` }))} />
             <div className="mono ex-axis"><span>{etfDays[0] ? day(etfDays[0].date) : ""}</span><span>{etfDays.at(-1) ? day(etfDays.at(-1)!.date) : ""}</span></div>
           </div>
         </Card>

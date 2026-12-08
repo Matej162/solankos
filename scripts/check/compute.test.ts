@@ -67,7 +67,7 @@ await test("lottery: a price held two minutes counts; no trade in minutes 5–15
   assert.equal(lotteryMultiple([...base, { t: C + 1200, volume: 500, close: 12 }, { t: C + 1260, volume: 80, close: 11 }], C), 11);
   assert.equal(lotteryMultiple(minutes(3, 60, 100, C, () => 1), C), null);
 });
-await test("ETF panel: all-zero day and copied day are 'not published', never 0", async () => {
+await test("ETF panel: a published 0 is 0; a copied or missing day is 'not published'; the funds' sum stands in for a missing summary row", async () => {
   const db = await openDb("pglite:memory");
   await db.insertMany("etf_funds", ["ticker", "name", "exchange", "first_seen", "last_seen"], [["AAA", "A", "X", "d", "d"], ["BBB", "B", "X", "d", "d"]]);
   const day = (t: string, date: string, flow: number, assets: number) => [t, date, flow, assets, "f"];
@@ -75,13 +75,19 @@ await test("ETF panel: all-zero day and copied day are 'not published', never 0"
     day("AAA", "2026-11-02", 0, 100), day("BBB", "2026-11-02", 0, 50),
     day("AAA", "2026-11-03", 5.5, 105), day("BBB", "2026-11-03", 0, 51),
     day("AAA", "2026-11-04", 5.5, 110), day("BBB", "2026-11-04", -1, 52),
+    day("AAA", "2026-11-05", 2, 112), day("BBB", "2026-11-05", 1, 53),
+    day("AAA", "2026-11-06", 3, 115),
   ]);
   await db.insertMany("etf_summary_days", ["date", "total_net_inflow", "total_net_assets", "fetched_at"], [["2026-11-02", 0, 150, "f"], ["2026-11-03", 5.5, 156, "f"], ["2026-11-04", 4.5, 162, "f"]]);
   const p = await etfPanel(db);
   await db.close();
-  assert.equal(p.days[0].total.flow.reason, "all_zero"); assert.equal(p.days[0].total.assets.value, 150);
+  /* every fund 0 (8 December 2026): SoSoValue publishes such a day as $0.00, so it is 0, not a gap */
+  assert.equal(p.days[0].total.flow.value, 0); assert.equal(p.days[0].funds.AAA.flow.value, 0); assert.equal(p.days[0].total.assets.value, 150);
   assert.equal(p.days[1].funds.BBB.flow.value, 0, "a fund's 0 on a day another fund reported is a real 0");
   assert.equal(p.days[2].funds.AAA.flow.reason, "duplicate"); assert.equal(p.days[2].total.flow.reason, "duplicate");
+  /* no summary row, every fund reported: the sum; one fund missing: no total */
+  assert.equal(p.days[3].total.flow.value, 3); assert.equal(p.days[3].total.assets.value, 165);
+  assert.equal(p.days[4].total.flow.reason, "missing"); assert.equal(p.days[4].funds.BBB.flow.reason, "missing");
 });
 
 await test("weights: equal weights give the plain Kaplan–Meier, median and share", () => {

@@ -61,6 +61,10 @@ const catchupRuns = await db.all<{ started_at: string; note: string | null }>("S
  * each pool's graduation status (Token Info at capture, or a later snapshot) for pump.fun's graduation share */
 const dbcGrads = await db.all<{ created_at: string; migrated_created_at: string }>("SELECT p.created_at, g.migrated_created_at FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad = 'meteora-dbc' AND p.capture_kind != 'backfill' AND g.migrated_created_at IS NOT NULL");
 const statusRows = await db.all<{ address: string; snap: number | null }>("SELECT address, MAX(age_hours) AS snap FROM snapshots GROUP BY address");
+/* SOL ETF (8 December 2026): the stored SoSoValue rows */
+const etfTickers = (await db.all<{ ticker: string }>("SELECT ticker FROM etf_funds")).map((r) => r.ticker);
+const etfFundRows = await db.all<{ ticker: string; date: string; net_inflow: number | null; net_assets: number | null }>("SELECT ticker, date, net_inflow, net_assets FROM etf_fund_days");
+const etfSummaryRows = await db.all<{ date: string; total_net_inflow: number | null; total_net_assets: number | null }>("SELECT date, total_net_inflow, total_net_assets FROM etf_summary_days");
 await db.close();
 /* daily capture and catch-ups only; the rebuild stays stored, so every count below is checked against both */
 const HEADLINE = new Set(["daily", "catchup"]);
@@ -1113,6 +1117,41 @@ expect.push({ path: "/news", what: "news: Design layout, no sample headlines", m
     console.log(`news: ${links.length} article links (${sameTab} not in a new tab), ${imgs.length} images (${foreign.length} not from CoinGecko)`);
     if (sameTab || foreign.length) process.exitCode = 1;
   }
+}
+
+/* ---------- SOL ETF, written again (8 December 2026) ----------
+ * A day's total flow: SoSoValue's summary row, else the funds' sum when every fund has a value. Not published: no value,
+ * or a non-zero value equal to the cent to the previous stored day's (total, or any fund's flow). A 0 is a published day
+ * without flows. The page's KPIs use the last published day and count published days. */
+{
+  const dates = [...new Set([...etfFundRows.map((r) => r.date), ...etfSummaryRows.map((r) => r.date)])].sort();
+  const fund = new Map(etfFundRows.map((r) => [`${r.ticker}|${r.date}`, r]));
+  const summ = new Map(etfSummaryRows.map((r) => [r.date, r]));
+  const totalFlow = (d: string) => {
+    const t = summ.get(d)?.total_net_inflow;
+    if (t !== null && t !== undefined) return Number(t);
+    const rows = etfTickers.map((k) => fund.get(`${k}|${d}`));
+    return etfTickers.length && rows.every((r) => r && r.net_inflow !== null && r.net_assets !== null) ? Math.round(rows.reduce((a, r) => a + Number(r!.net_inflow), 0) * 100) / 100 : null;
+  };
+  const cent = (a: number | null | undefined, b: number | null | undefined) => a != null && b != null && Number(a) !== 0 && Math.round(Number(a) * 100) === Math.round(Number(b) * 100);
+  const mine = dates.map((d, i) => {
+    const prev = dates[i - 1];
+    const v = totalFlow(d);
+    const copied = prev !== undefined && (cent(v, totalFlow(prev)) || etfTickers.some((k) => cent(fund.get(`${k}|${d}`)?.net_inflow, fund.get(`${k}|${prev}`)?.net_inflow)));
+    return { d, v: copied ? null : v };
+  });
+  const pub = mine.filter((x) => x.v !== null);
+  const page = cache.get("etf");
+  const theirs = (page?.days ?? []).filter((x: { total: { flow: { value: number | null } } }) => x.total.flow.value !== null);
+  add("SOL ETF: published days", theirs.length, pub.length, "");
+  add("SOL ETF: published days without flows (0)", theirs.filter((x: { total: { flow: { value: number } } }) => x.total.flow.value === 0).length, pub.filter((x) => x.v === 0).length, "");
+  add("SOL ETF: outflow days", theirs.filter((x: { total: { flow: { value: number } } }) => x.total.flow.value < 0).length, pub.filter((x) => x.v! < 0).length, "");
+  add("SOL ETF: last published day's flow (M$)", theirs.at(-1) ? theirs.at(-1).total.flow.value / 1e6 : null, pub.at(-1) ? pub.at(-1)!.v! / 1e6 : null, "n");
+  const lastDay = pub.at(-1)?.d;
+  if (theirs.at(-1)?.date !== lastDay) { console.log(`SOL ETF WRONG: last published day on the page ${theirs.at(-1)?.date}, independent ${lastDay}`); process.exitCode = 1; }
+  const dd = (x: string) => new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  if (lastDay) expect.push({ path: "/etf", what: `SOL ETF: last published day ${lastDay}, ${pub.length} published days`, must: [`Net flow · last day`, dd(lastDay), `${pub.length} published days`, `of ${pub.length} published days`], mustNot: ["all funds 0", "all funds reported 0", "days with flows"] });
+  console.log(`SOL ETF: ${dates.length} stored days, ${pub.length} published (${pub.filter((x) => x.v === 0).length} without flows), last ${lastDay ?? "none"}`);
 }
 
 /* ---------- Insight of the day, written again (8 December 2026) ----------

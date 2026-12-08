@@ -82,7 +82,7 @@ export function MiniBars({ bars, height = 110, signed = false, label }: {
               {b.v === null || b.hatch ? (
                 <div style={{ position: "absolute", left: 0, right: 0, top, height: 16, borderRadius: 3, border: "1px dashed var(--line)", background: "repeating-linear-gradient(45deg, var(--chip) 0 3px, transparent 3px 6px)" }} />
               ) : (
-                <div style={{ position: "absolute", left: 0, right: 0, top, height: h, borderRadius: signed && b.v < 0 ? "0 0 3px 3px" : "3px 3px 0 0", background: b.color ?? (b.v >= 0 ? "var(--up)" : "var(--down)"), opacity: hover === null || hover === i ? 1 : 0.55 }} />
+                <div style={{ position: "absolute", left: 0, right: 0, top, height: h, borderRadius: signed && b.v < 0 ? "0 0 3px 3px" : "3px 3px 0 0", /* a published 0 (e.g. an ETF day without flows): a thin neutral line */ background: b.color ?? (b.v > 0 ? "var(--up)" : b.v < 0 ? "var(--down)" : "var(--muted)"), opacity: hover === null || hover === i ? 1 : 0.55 }} />
               )}
             </div>
           );

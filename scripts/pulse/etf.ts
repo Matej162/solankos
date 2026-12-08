@@ -27,10 +27,17 @@ const SPACING_MS = 3_100; // ≤ 20 calls a minute (documented limit, 7 December
 
 const db = await openDb();
 const now = new Date().toISOString();
-/* SoSoValue publishes once a day: a second run the same UTC day (the fallback cron) does not fetch again. */
-const doneToday = await db.get<{ n: number }>("SELECT COUNT(*) AS n FROM runs WHERE job = 'etf' AND started_at >= ? AND finished_at IS NOT NULL AND note NOT LIKE 'stopped%'", [utcDay() + "T00:00:00"]);
-if (doneToday?.n) {
-  console.log("etf: already fetched today, skipped");
+/* SoSoValue publishes once a day, but not all at once (8 December 2026: a fetch at 08:25 UTC had all 9 funds for 7 Dec
+ * and no summary row yet; the 18:17 run was then skipped as "already fetched today" and the page stayed on 4 Dec). So a
+ * run fetches again unless a fetch finished within REFETCH_HOURS, and at most MAX_FETCHES_A_DAY times a UTC day (11
+ * calls each, under the 30-call cap). */
+const REFETCH_HOURS = 6;
+const MAX_FETCHES_A_DAY = 2;
+const fetches = await db.all<{ finished_at: string }>("SELECT finished_at FROM runs WHERE job = 'etf' AND started_at >= ? AND finished_at IS NOT NULL AND note NOT LIKE 'stopped%' ORDER BY finished_at", [utcDay() + "T00:00:00"]);
+const lastFetch = fetches.at(-1)?.finished_at;
+const recent = lastFetch && Date.now() - Date.parse(lastFetch) < REFETCH_HOURS * 3_600_000;
+if (recent || fetches.length >= MAX_FETCHES_A_DAY) {
+  console.log(`etf: ${recent ? `fetched ${((Date.now() - Date.parse(lastFetch!)) / 3_600_000).toFixed(1)} h ago` : `fetched ${fetches.length} times today`}, skipped`);
   await db.close();
   process.exit(0);
 }
