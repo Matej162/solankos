@@ -32,7 +32,7 @@ export default async function MarketPage() {
   const indexFrom = firstDaily ? new Date(Date.parse(firstDaily) + (minDays - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
   const latestWindow = o.degen?.windows?.at(-1);
   /* the card's sentence, its n, the attribution and a link to the page with the data (8 December 2026) */
-  const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solana Pulse ${siteUrl()}${insight.link}` : "";
+  const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solana Pulse ${siteUrl()}/` : "";
   const howPicked = `One of ${insightList.length} facts that pass their rules today (of ${INSIGHT_ORDER.length} kinds), a different one each day and none repeated within ${NO_REPEAT_DAYS} days; the same for every visitor.`;
 
   return (

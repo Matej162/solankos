@@ -14,6 +14,7 @@ import { fmtLiquidity, liquidityByLaunchpad, type GraduateLiquidity } from "../.
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurve, weightedCurves, type Pool } from "./workspace.ts";
 import { isLaunch, launchWindows, weightedShare, windowKey } from "./weights.ts";
 import { parseSpan } from "./windows.ts";
+import { launchDays, type LaunchWindowRow } from "../../lib/core/launch-days.ts";
 
 /**
  * The app's data: everything the pages show that comes from our own database, computed once a day after the curves
@@ -378,7 +379,7 @@ function funnelAll(pools: Pool[], definition: Definition) {
 /** Logo and token address of each sampled pool (Token Info at capture; logos.ts fills older ones), for named tokens. */
 type TokenFacts = Map<string, { token: string | null; image: string | null }>;
 
-function week(pools: Pool[], definition: Definition, from: number, to: number, graduatedAt: Map<string, number>, facts: TokenFacts = new Map()) {
+function week(pools: Pool[], definition: Definition, from: number, to: number, graduatedAt: Map<string, number>, facts: TokenFacts = new Map(), launchRows: LaunchWindowRow[] = []) {
   /* New launches only, weighted by launches; the same rules as Survival */
   const g = pools.filter((p) => isLaunch(p.launchpad) && p.createdAt >= from && p.createdAt < to);
   const lives = new Map(g.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
@@ -420,7 +421,10 @@ function week(pools: Pool[], definition: Definition, from: number, to: number, g
   return {
     from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString(),
     /* the days of the week the daily capture covered (whole days of covered hours) */
-    capturedHours: coveredHours(pools, from, to), capturedDays: Math.floor(coveredHours(pools, from, to) / 24 + 1e-9),
+    /* captured days: the days the "Launches per day" chart fills, i.e. a capture window dated by its middle (lib/core/launch-days.ts,
+     * 8 December 2026: one count on the Weekly report, its chart and the Overview card) */
+    capturedHours: coveredHours(pools, from, to),
+    capturedDays: launchDays(launchRows, { from: new Date(from * 1000).toISOString(), to: new Date(to * 1000).toISOString() }).filter((x) => x.launches !== null).length,
     sampled: g.length, daily: g.length ? g.filter((p) => p.capture_kind === "daily").length / g.length : 0,
     everAlive: { k: ever.k, n: ever.n, pct: ever.pct, low: ever.low, high: ever.high },
     /* shown: at least MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */
@@ -508,12 +512,14 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   {
     /* the day the newest capture window ends (the windows of Today's sample, 8 December 2026); every window in the week counts */
     const recent = recentWindows(pools);
+    const lw = launchWindows(pools), lspans = await windowSpans(db, pools, lw);
+    const launchRows: LaunchWindowRow[] = lw.map((w) => ({ window: w.key, launches: w.launches, sampled: w.sampled, ...(lspans.get(w.key) ?? {}), byLaunchpad: w.byLaunchpad }));
     const ref = recent ? Date.parse(recent.end) : Date.now();
     const end = Math.floor(ref / 86_400_000) * 86_400;
     const rows = await db.all<{ address: string; token_address: string | null; token_image: string | null }>("SELECT address, token_address, token_image FROM pools");
     const facts: TokenFacts = new Map(rows.map((x) => [x.address, { token: x.token_address, image: x.token_image }]));
     for (const definition of Object.values(DEFINITIONS)) {
-      await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end, chase.graduatedAt, facts), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400, chase.graduatedAt, facts) });
+      await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end, chase.graduatedAt, facts, launchRows), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400, chase.graduatedAt, facts, launchRows) });
     }
   }
   /* Launches indexed per capture window (launchpads only, no PumpSwap): Overview, League table and SOL ETF read these */

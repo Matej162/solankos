@@ -4,6 +4,7 @@ import { CopyForX, ThreadCopy } from "@/components/ThreadCopy";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { TokenLogo } from "@/components/TokenLogo";
+import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { solChart } from "@/lib/server/coingecko";
 import { defFrom, overview, siteUrl } from "@/lib/server/overview";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
@@ -57,20 +58,17 @@ export default async function WeeklyPage() {
   const etfZero = etfPublished.filter((x) => x.total.flow.value === 0).length;
   const etfOther = etfWeek.length - etfPublished.length;
   const etfOut = etfPublished.filter((x) => x.total.flow.value! < 0).length;
+  /* net assets at the week's end: the last day of the week with published net assets */
+  const assetsDay = [...etfWeek].reverse().find((x) => x.total.assets?.value != null) ?? null;
+  const money = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : `$${(v / 1e6).toFixed(1)}M`);
   const r2 = c.lottery.reached.find((x) => x.multiple === 2), r10 = c.lottery.reached.find((x) => x.multiple === 10);
 
-  /* "1 of 7 days captured": whole days of the week the daily capture covered; under 7 the week is partial */
+  /* "6 of 7 days captured": the days the "Launches per day" chart fills (a capture window dated by its middle); under 7 the week is partial */
   const capturedText = c.capturedDays !== undefined ? `${c.capturedDays} of 7 days captured` : null;
   const partial = c.capturedDays !== undefined && c.capturedDays < 7;
   const kz = c.killZone, life = c.lifespans;
   const median = c.medianLifeHours;
 
-  /* one sentence under the title, every number from the data below */
-  const dek = [
-    covered.length ? `${num(launchTotal)} memecoin launches indexed on the ${covered.length} day${covered.length > 1 ? "s" : ""} captured.` : null,
-    median !== null ? `Half of the new tokens that ever had a real market were dead within ${hrs(median)}.` : null,
-    etfPublished.length ? `Spot SOL ETFs: ${usd(etfSum)} over ${etfPublished.length} published day${etfPublished.length > 1 ? "s" : ""}.` : null,
-  ].filter(Boolean).join(" ");
   const xPost = [
     `Solana memecoins, ${range}:`,
     never !== null ? `${share(never)} of new tokens never got a real market (n=${num(c.sampled)}, ${def}).` : null,
@@ -111,10 +109,9 @@ export default async function WeeklyPage() {
         <div style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 680 }}>
           <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>
             Weekly report · tokens launched {range} (UTC){capturedText ? ` · ${capturedText}` : ""}
-            <Info text={`${partial ? "Partial week: " : ""}the daily capture covered ${c.capturedDays ?? "–"} of these 7 days (${Math.round(c.capturedHours ?? 0)} h); every survival number describes only the captured hours.`} />
+            <Info text={`${partial ? "Partial week: " : ""}captured on ${c.capturedDays ?? "–"} of these 7 days (${Math.round(c.capturedHours ?? 0)} h of capture windows); a day counts when a capture window falls mostly on it, as in the chart. Every survival number describes only the captured hours.`} />
           </span>
           <h1 className="wk-title">Memecoin survival, {title}</h1>
-          {dek && <p className="wk-dek">{dek}</p>}
         </div>
         <CopyForX text={xPost} />
       </header>
@@ -124,11 +121,11 @@ export default async function WeeklyPage() {
           <span className="kicker">The week in one number</span>
           <span className="wk-big">{never !== null ? share(never) : "–"}</span>
           <span style={{ font: "500 16px/1.4 var(--font-geist), sans-serif", color: "var(--text2)" }}>of new tokens never got a real market.</span>
-          <span className="mono wk-fine">{c.sampled ? `n=${num(c.sampled)} sampled new tokens this week, weighted by launches, PumpSwap not counted · ${def} definition (${DEF_TEXT[def]})` : "no daily capture this week"}</span>
+          <span className="mono wk-fine" style={{ display: "flex", alignItems: "center", gap: 6 }}>{c.sampled ? `n=${num(c.sampled)} · ${def}` : "no daily capture this week"}<Info text={`${num(c.sampled)} new tokens sampled this week from the daily capture, weighted by launches, PumpSwap not counted. ${def === "strict" ? "Strict" : "Default"} definition: ${DEF_TEXT[def]}. Never got a real market: never met that rule.`} /></span>
         </div>
         <div className="wk-days">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 6 }}><b className="wk-h3">Launches per day</b><Info text="Launches CoinGecko indexed per UTC day (pages × 20), launchpads only (PumpSwap left out); a capture window is dated by its middle and normalised to 24 h, as on Highlights. A day no capture window covers stays empty." /></span>
+            <span style={{ display: "flex", alignItems: "center", gap: 6 }}><b className="wk-h3">Launches per day</b><Info text="Launches CoinGecko indexed per UTC day (pages × 20), launchpads only (PumpSwap left out); a capture window is dated by its middle and normalised to 24 h, as on Highlights. A day no capture window covers stays empty. Purple: weekend." /></span>
             <span className="mono wk-fine">{covered.length ? `${num(launchTotal)} on ${covered.length} day${covered.length > 1 ? "s" : ""}` : "no capture"}</span>
           </div>
           <div className="wk-bars">
@@ -145,7 +142,6 @@ export default async function WeeklyPage() {
               );
             })}
           </div>
-          <span style={{ font: "400 11.5px/1.4 var(--font-geist), sans-serif", color: "var(--dim)" }}>Purple: weekend. Memecoin launches don&apos;t stop when ETF desks close.</span>
         </div>
       </section>
 
@@ -158,7 +154,7 @@ export default async function WeeklyPage() {
           <div className="wk-tr wk-th"><span>Launchpad</span><span style={{ textAlign: "right" }}>Launched</span><span style={{ textAlign: "right" }}>Alive 24h</span><span>24h survivors → day 7</span></div>
           {rows.map((r) => (
             <div key={r.launchpad} className="wk-tr">
-              <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 500, minWidth: 0 }}><span style={{ flex: "none", width: 8, height: 8, borderRadius: 2, background: launchpadColor(r.launchpad) }} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{launchpadName(r.launchpad)}</span></span>
+              <span style={{ fontWeight: 500, minWidth: 0 }}><LaunchpadLabel id={r.launchpad} size={18} /></span>
               <span className="mono" style={{ textAlign: "right" }}>{r.launched ? num(r.launched) : "–"}</span>
               <span className="mono" style={{ textAlign: "right" }} title={r.alive24 ? `${r.alive24.alive} tokens alive at 24 h` : tooFew(r.alive24SoFar)}>{r.alive24 ? share(r.alive24.pct) : <span style={{ color: "var(--dim)" }}>too few yet</span>}</span>
               {r.day7?.shown && r.day7.pct !== null
@@ -172,7 +168,7 @@ export default async function WeeklyPage() {
 
       <section className="wk-pair">
         <div className="wk-card">
-          <span className="kicker">Kill zone</span>
+          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Kill zone{kz && <Info text={`Median lifetime among this week's tokens that ever had a real market (weighted Kaplan–Meier, ${def} definition), and when the observed deaths came. A token needs about ${kz.floorMinutes} traded minutes before it counts as alive, so no death before about ${kz.floorMinutes} min can be seen (hatched: below that floor, or too few tokens that old yet).${dayVisible ? ` ${share(within(24))} of the observed deaths came within the first day.` : ""}`} />}</span>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
             <span className="wk-mid" style={{ color: median !== null ? "var(--down)" : "var(--dim)" }}>{median !== null ? hrs(median) : "–"}</span>
             <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>{median !== null ? "median lifetime of a token that ever had a real market" : `median not reached with ${MIN_ALIVE} tokens still alive yet`}</span>
@@ -192,11 +188,11 @@ export default async function WeeklyPage() {
             </div>
           )}
           <span style={{ font: "400 13px/1.45 var(--font-geist), sans-serif", color: "var(--text2)" }}>
-            {kz && kz.deathsObserved ? `${share(within(1))} of the deaths observed came within the first hour${dayVisible ? ` and ${share(within(24))} within the first day` : ""} (n=${kz.deathsObserved} deaths; none can be seen before about ${kz.floorMinutes} min, the ${def} rule's floor${dayVisible ? "" : "; later deaths not yet, too few tokens are that old"}).` : "No death observed this week yet."}
+            {kz && kz.deathsObserved ? `${share(within(1))} of observed deaths came within the first hour (n=${kz.deathsObserved})` : "No death observed this week yet."}
           </span>
         </div>
         <div className="wk-card">
-          <span className="kicker">Wall St vs Degens</span>
+          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Solana ETF funds<Info text="US spot SOL ETFs, SoSoValue. SoSoValue publishes trading days only: weekends have no flow. A published 0 is a day without flows; net assets are the last published day of the week." /></span>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
             <span className={`wk-mid ${etfSum > 0 ? "up" : etfSum < 0 ? "down" : ""}`}>{etfPublished.length ? usd(etfSum) : "–"}</span>
             <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>SOL ETF net flow this week</span>
@@ -205,10 +201,9 @@ export default async function WeeklyPage() {
             {([
               ["Published days", `${etfPublished.length}${etfZero ? ` (${etfZero} without flows)` : ""}${etfOther ? `, ${etfOther} not published` : ""}`],
               ["Outflow days", String(etfOut)],
-              ["Memecoin launches, same week", covered.length ? `${num(launchTotal)} on ${covered.length} day${covered.length > 1 ? "s" : ""}` : "–"],
+              [`Net assets${assetsDay ? `, ${d(assetsDay.date)}` : ""}`, assetsDay ? money(assetsDay.total.assets!.value!) : "–"],
             ] as const).map(([k, v]) => (<div key={k} className="wk-kv"><span>{k}</span><b className="mono">{v}</b></div>))}
           </div>
-          <span className="mono wk-fine">SoSoValue publishes trading days only: weekends have no flow.</span>
         </div>
       </section>
 
@@ -245,7 +240,7 @@ export default async function WeeklyPage() {
       </section>
       <Faq title="About Weekly report" items={[
         { q: "Which week is this?", a: <p>{`The last 7 closed UTC days before the day the newest capture window ends: tokens launched ${range}. The report is composed again every day, and the market is read at the end of that week, never live.`}</p> },
-        { q: "What does a partial week mean?", a: <p>{`The daily capture samples the 24 hours before each run. This week it covered ${c.capturedDays ?? "–"} of the 7 days (${Math.round(c.capturedHours ?? 0)} h), so every survival number describes only those hours. A week is whole once the capture ran on all 7 days.`}</p> },
+        { q: "What does a partial week mean?", a: <p>{`The daily capture samples the 24 hours before each run. This week it was captured on ${c.capturedDays ?? "–"} of the 7 days (${Math.round(c.capturedHours ?? 0)} h of capture windows), so every survival number describes only those hours. A week is whole once the capture ran on all 7 days.`}</p> },
         { q: "Why is there no week-over-week change?", a: <p>Every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own yet. Changes appear once two whole weeks of daily capture exist.</p> },
         { q: "Why is no launchpad named the best of the week?", a: <p>{`A week is too short for that: a share of tokens ever alive mostly measures how many tokens a launchpad lets trade in the first minutes. The table shows what lasts instead: alive at 24 h, and how many 24 h survivors reach day 7, each only with at least ${MIN_ALIVE} tokens behind it.`}</p> },
         { q: "Can I post the thread?", a: <p>Yes: every post is built from the numbers on this page, with the data sources named. Copy a post or the whole thread.</p> },

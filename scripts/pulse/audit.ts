@@ -800,7 +800,7 @@ for (const def of ["strict", "default"] as Def[]) {
   else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in today's sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
   /* Weekly (8 December 2026): no launchpad is named the best of the week */
-  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Wall St vs Degens", "Kill zone"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data"] });
+  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Solana ETF funds", "Kill zone"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data", "Wall St vs Degens", "Memecoin launches, same week", "Purple: weekend. Memecoin", "memecoin launches indexed on the"] });
 }
 /* Weekly cards: alive at 1 h (pools observed >= 1 h) and median lifetime, under the minimum-alive rule */
 for (const def of ["strict", "default"] as Def[]) {
@@ -949,12 +949,20 @@ for (const def of ["strict", "default"] as Def[]) {
       const cl = spans.map(([a, b]) => [Math.max(a, from), Math.min(b, to)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
       let tot = 0, end = -Infinity;
       for (const [a, b] of cl) { if (b <= end) continue; tot += b - Math.max(a, end); end = b; }
-      const hours = tot / 3600, daysCap = Math.floor(hours / 24 + 1e-9);
+      /* days captured (8 December 2026): the days the "Launches per day" chart fills, i.e. the UTC dates of the capture
+       * windows' middles (cached launches) inside the week */
+      const lw = (cache.get("launches")?.windows ?? []) as Array<{ window: string; from?: string; to?: string }>;
+      const mids = new Set(lw.map((w) => {
+        const day = w.window.split("|")[1];
+        const a = w.from ? Date.parse(w.from) : Date.parse(day + "T00:00:00Z"), b = w.to ? Date.parse(w.to) : a + 86_400_000;
+        return b > a ? new Date((a + b) / 2).toISOString().slice(0, 10) : null;
+      }).filter((x): x is string => !!x && x >= wkc.from.slice(0, 10) && x < wkc.to.slice(0, 10)));
+      const hours = tot / 3600, daysCap = mids.size;
       add(`${def}: weekly hours covered by the daily capture`, wkc.capturedHours ?? null, hours, "h");
       add(`${def}: weekly days captured (of 7)`, wkc.capturedDays ?? null, daysCap, "");
-      expect.push({ path: "/", def, what: `weekly card (${def}): ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: [] });
-      if (def === "strict") expect.push({ path: "/weekly", what: `weekly page: ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week", `This week it covered ${daysCap} of the 7 days (${Math.round(hours)} h)`] : [])], mustNot: [] });
-      if (daysCap < 7) expect.push({ path: "/", def, what: `weekly card tooltip (${def})`, must: [`The daily capture covered ${daysCap} of the 7 days (${Math.round(hours)} h)`], mustNot: [] });
+      expect.push({ path: "/", def, what: `weekly card (${def}): ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: ["best launchpad, ", "best launchpad: too few tokens to name one"] });
+      if (def === "strict") expect.push({ path: "/weekly", what: `weekly page: ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week", `This week it was captured on ${daysCap} of the 7 days (${Math.round(hours)} h of capture windows)`] : [])], mustNot: [] });
+      if (daysCap < 7) expect.push({ path: "/", def, what: `weekly card tooltip (${def})`, must: [`Captured on ${daysCap} of the 7 days (${Math.round(hours)} h of capture windows)`], mustNot: [] });
     }
   }
   if (def === "strict") {
@@ -1222,7 +1230,8 @@ expect.push({ path: "/news", what: "news: Design layout, no sample headlines", m
     const it = list.find((i) => i.id === shown);
     if (it) {
       const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
-      expect.push({ path: "/market", def, what: `insight of the day (${def}): ${it.id}`, must: [esc(it.highlight), esc(it.text), esc(`text=${encodeURIComponent(`${it.highlight} ${it.text}${it.n ? ` (${it.n})` : ""}. Data by CoinGecko API, via Solana Pulse `)}`)], mustNot: [] });
+      expect.push({ path: "/market", def, what: `insight of the day (${def}): ${it.id}`, must: [esc(it.highlight), esc(it.text), esc(`text=${encodeURIComponent(`${it.highlight} ${it.text}${it.n ? ` (${it.n})` : ""}. Data by CoinGecko API, via Solana Pulse `)}`)], mustNot: it.link && it.link !== "/" ? [`${encodeURIComponent(it.link)}"`] : [] });
+      /* "Share on X" links to the landing page, whose shared card is today's insight (8 December 2026) */
     }
   }
   console.log(insWrong.length ? `INSIGHTS WRONG: ${insWrong.join("; ")}` : "insights: every candidate equals its independent sentence, every pick follows the rule");

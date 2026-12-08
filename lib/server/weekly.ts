@@ -18,7 +18,7 @@ export type Week = {
   killZone?: { floorMinutes: number; deathsObserved: number; histogram: Array<{ label: string; k: number; share: number; belowFloor: boolean; partlyBelowFloor: boolean; tooFew: boolean }> };
   lifespans?: { longest: Life | null; fastest: Life | null; everAlive: number; floorMinutes: number };
 };
-export type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
+export type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string }; assets?: { value: number | null; reason?: string } } }> };
 
 export const d = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 export const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
