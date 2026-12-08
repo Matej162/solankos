@@ -176,6 +176,7 @@ export async function openDb(url?: string): Promise<Store> {
     for (const column of ["open", "high", "close"]) await add("ohlcv_minutes", column, "REAL");
     for (const column of ["token_name", "token_symbol", "token_description", "token_image"]) await add("pools", column, "TEXT");
     for (const column of SOCIAL_COLUMNS) await add("pools", column, "TEXT");
+    await add("pools", "capture_window", "TEXT");
   } else {
     /* Added after the move to Postgres (2 December 2026). */
     await store.exec("ALTER TABLE ohlcv_minutes ADD COLUMN IF NOT EXISTS open DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS high DOUBLE PRECISION, ADD COLUMN IF NOT EXISTS close DOUBLE PRECISION");
@@ -184,6 +185,8 @@ export async function openDb(url?: string): Promise<Store> {
     await store.exec("ALTER TABLE pools ADD COLUMN IF NOT EXISTS token_image TEXT");
     /* the token's links from the same Token Info read (7 December 2026): socials at launch on Odds */
     await store.exec(`ALTER TABLE pools ${SOCIAL_COLUMNS.map((c) => `ADD COLUMN IF NOT EXISTS ${c} TEXT`).join(", ")}`);
+    /* the capture window in absolute time, "<from>/<to>" (windows.ts, 8 December 2026); NULL before that */
+    await store.exec("ALTER TABLE pools ADD COLUMN IF NOT EXISTS capture_window TEXT");
   }
   return store;
 }

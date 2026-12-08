@@ -7,9 +7,9 @@ name: Solana Pulse daily
 on:
   # The main run is started by Vercel Cron at 18:17 UTC (vercel.json → app/api/cron/daily → workflow_dispatch). GitHub's
   # own 18:17 schedule was removed on 6 December 2026: delivered hours late (01:00 UTC on 5 December), it moved the day's
-  # capture and Vercel's run then had nothing to do. Only a fallback is left: daily.ts ends at once unless the last
-  # capture started 22 hours ago or more (Vercel's run failed that day). The concurrency group below makes it wait for a
-  # running one.
+  # capture and Vercel's run then had nothing to do. Only a fallback is left: daily.ts ends at once unless the covered
+  # time ended more than 26 hours ago (Vercel's run failed that day). Vercel's run always captures from where the covered
+  # time ended (scripts/pulse/windows.ts, 8 December 2026). The concurrency group below makes it wait for a running one.
   schedule:
     - cron: "13 21 * * *"
   # By hand (Actions → Solana Pulse daily → Run workflow, or: gh workflow run daily.yml -f mode=cache-only):

@@ -15,9 +15,20 @@ import { pagesWanted } from "./sample.ts";
 export const GRADUATED = "pumpswap";
 export const isLaunch = (launchpad: string) => launchpad !== GRADUATED;
 
-type WindowPool = { address: string; launchpad: string; capture_kind: string; cohort_day: string; captured_at: string; sample_pages_total: number | null; sample_page?: number | null };
+type WindowPool = { address: string; launchpad: string; capture_kind: string; cohort_day: string; captured_at: string; sample_pages_total: number | null; sample_page?: number | null; capture_window?: string | null };
 
-export const windowKey = (p: WindowPool) => (p.capture_kind === "daily" ? `daily|${p.captured_at.slice(0, 10)}` : `${p.capture_kind}|${p.cohort_day}`);
+/** The middle of an absolute capture window "<from>/<to>" as a UTC day. */
+const middleDay = (span: string) => { const [a, b] = span.split("/").map(Date.parse); return new Date((a + b) / 2).toISOString().slice(0, 10); };
+
+/**
+ * A daily window is keyed by the UTC day its run captured; a backfill or old catch-up window by the pool's creation day.
+ * A catch-up captured with an absolute window (from 8 December 2026, windows.ts) is keyed by that window itself (its
+ * middle day first), so two catch-ups whose pools were born on the same day stay apart.
+ */
+export const windowKey = (p: WindowPool) =>
+  p.capture_kind === "daily" ? `daily|${p.captured_at.slice(0, 10)}`
+    : p.capture_kind === "catchup" && p.capture_window ? `catchup|${middleDay(p.capture_window)}|${p.capture_window}`
+    : `${p.capture_kind}|${p.cohort_day}`;
 
 export type LaunchWindow = {
   key: string; kind: string; day: string; capturedFrom: string | null;

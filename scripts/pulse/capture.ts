@@ -3,12 +3,15 @@ import { callCount, cg } from "../cg.ts";
 import { BudgetExhausted, DAILY_LIMIT, meter, usedToday } from "./budget.ts";
 import { finishRun, openDb, startRun, utcDay } from "./db.ts";
 import { BACKFILL_SAMPLE, dailySampleOn } from "./sample.ts";
+import { H, parseSpan, spanNote, spanText, type Span } from "./windows.ts";
 
 /**
  * Solana Pulse: capture a cohort of new Solana pools per launchpad, as a sample, with their token's properties.
  *
  *   npx tsx scripts/pulse/capture.ts                 the last 24 hours (run once a day)
  *   npx tsx scripts/pulse/capture.ts --backfill      days 1-7 before now, once (before the index empties, ~8-14 days)
+ *   ... --span <from>/<to> --kind daily|catchup      one window in absolute UTC time (daily.ts, from 8 December 2026:
+ *                                                    windows.ts plans them so they neither overlap nor leave holes)
  *   ... --dry-run                                    plan only: pages and sample sizes, no Token Info or OHLCV
  *
  * Sampling: the megafilter sorted by creation time is a list of every indexed pool of the window in order, 20 a page.
@@ -25,7 +28,13 @@ const dryRun = args.includes("--dry-run");
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 /* A missed day, made up later (daily.ts): "--window 24,48" is the day before the last 24 hours, sampled like a daily capture. */
 const customWindow = args.includes("--window") ? args[args.indexOf("--window") + 1].split(",").map(Number) : null;
-const captureKind = backfill ? "backfill" : customWindow ? "catchup" : "daily";
+/* An absolute window (8 December 2026): the megafilter's hours are worked out again at every call, so the window does
+ * not slide during the run's 20 minutes, and the next window starts exactly where this one ends. */
+const span: Span | null = args.includes("--span") ? parseSpan(args[args.indexOf("--span") + 1]) : null;
+if (args.includes("--span") && !span) throw new Error("--span wants <from>/<to> in ISO time");
+const spanKind = args.includes("--kind") ? args[args.indexOf("--kind") + 1] : "daily";
+if (span && !["daily", "catchup"].includes(spanKind)) throw new Error("--kind is daily or catchup");
+const captureKind = backfill ? "backfill" : span ? spanKind : customWindow ? "catchup" : "daily";
 
 type Pool = {
   attributes: { address: string; name: string; pool_created_at: string; reserve_in_usd: string | null; fdv_usd: string | null };
@@ -34,10 +43,17 @@ type Pool = {
 
 const db = await openDb();
 const left = await meter(db, 0);
-const runId = await startRun(db, `capture-${captureKind}`.replace("capture-daily", "capture"), dryRun ? "dry-run" : customWindow ? `window ${customWindow.join("-")}h` : null);
+const runId = await startRun(db, `capture-${captureKind}`.replace("capture-daily", "capture"), dryRun ? "dry-run" : span ? spanNote(span) : customWindow ? `window ${customWindow.join("-")}h` : null);
 
-async function page(dex: string, hourMin: number, hourMax: number, number: number, cache: Map<number, Pool[]>): Promise<Pool[]> {
+/** A window in hours before now (the old form) or in absolute time; the megafilter wants hours before the call. */
+type CaptureWindow = { hourMin: number; hourMax: number } | { span: Span };
+/* to 1/10,000 of an hour (0.36 s) */
+const hours4 = (ms: number) => Math.round((ms / H) * 10_000) / 10_000;
+const hoursOf = (w: CaptureWindow) => ("span" in w ? { hourMin: Math.max(0, hours4(Date.now() - w.span.to)), hourMax: hours4(Date.now() - w.span.from) } : w);
+
+async function page(dex: string, window: CaptureWindow, number: number, cache: Map<number, Pool[]>): Promise<Pool[]> {
   if (cache.has(number)) return cache.get(number)!;
+  const { hourMin, hourMax } = hoursOf(window);
   const result = await cg("/onchain/pools/megafilter", { networks: "solana", dexes: dex, pool_created_hour_min: hourMin, pool_created_hour_max: hourMax, sort: "pool_created_at_desc", page: number });
   if (result.status !== 200) throw new Error(`megafilter ${dex} page ${number}: ${result.status} ${JSON.stringify(result.body).slice(0, 160)}`);
   const rows = ((result.body as { data?: Pool[] }).data ?? []);
@@ -46,8 +62,9 @@ async function page(dex: string, hourMin: number, hourMax: number, number: numbe
 }
 
 /** The last page with pools: a guess from page 1's time span, then a search around it (a few calls). */
-async function lastPage(dex: string, hourMin: number, hourMax: number, cache: Map<number, Pool[]>): Promise<number> {
-  const first = await page(dex, hourMin, hourMax, 1, cache);
+async function lastPage(dex: string, window: CaptureWindow, cache: Map<number, Pool[]>): Promise<number> {
+  const first = await page(dex, window, 1, cache);
+  const { hourMin, hourMax } = hoursOf(window);
   if (first.length < 20) return first.length ? 1 : 0;
   const times = first.map((pool) => Date.parse(pool.attributes.pool_created_at));
   const spanMs = Math.max(60_000, Math.max(...times) - Math.min(...times));
@@ -56,7 +73,7 @@ async function lastPage(dex: string, hourMin: number, hourMax: number, cache: Ma
   let high = 0;
   /* Up from the guess until a page is not full, then bisect between the last full page and the first short one. */
   for (let step = 0; step < 6 && !high; step++) {
-    const rows = await page(dex, hourMin, hourMax, guess, cache);
+    const rows = await page(dex, window, guess, cache);
     if (rows.length === 20) {
       low = guess;
       guess *= 2;
@@ -65,14 +82,14 @@ async function lastPage(dex: string, hourMin: number, hourMax: number, cache: Ma
   if (!high) return low;
   while (high - low > 1) {
     const middle = Math.floor((low + high) / 2);
-    const rows = await page(dex, hourMin, hourMax, middle, cache);
+    const rows = await page(dex, window, middle, cache);
     if (rows.length === 20) low = middle;
     else high = middle;
   }
-  return (await page(dex, hourMin, hourMax, high, cache)).length ? high : low;
+  return (await page(dex, window, high, cache)).length ? high : low;
 }
 
-const POOL_COLUMNS = ["address", "token_address", "launchpad", "name", "created_at", "cohort_day", "captured_at", "capture_kind", "age_hours_at_capture", "sample_page", "sample_pages_total", "initial_reserve_usd", "initial_fdv_usd"];
+const POOL_COLUMNS = ["address", "token_address", "launchpad", "name", "created_at", "cohort_day", "captured_at", "capture_kind", "age_hours_at_capture", "sample_page", "sample_pages_total", "initial_reserve_usd", "initial_fdv_usd", "capture_window"];
 const UPDATE_INFO = `UPDATE pools SET info_status = ?, gt_score = ?, gt_details = ?, mint_authority = ?, freeze_authority = ?, top10_pct = ?, holders_count = ?, dev_holding_pct = ?, has_developer = ?,
   curve_pct = ?, curve_completed = ?, migrated_pool = ?, is_nsfw = ?, categories = ?, token_name = ?, token_symbol = ?, token_description = ?, token_image = ?,
   websites = ?, twitter_handle = ?, telegram_handle = ?, discord_url = ? WHERE address = ?`;
@@ -127,8 +144,9 @@ async function readActivity(pool: { address: string; created_at: string }) {
   await db.insertMany("activity", ["address", "day_index", "volume_usd", "active_hours", "fetched_at"], rows, ACTIVITY_CONFLICT);
 }
 
-const windows = backfill
+const windows: CaptureWindow[] = backfill
   ? [1, 2, 3, 4, 5, 6, 7].map((day) => ({ hourMin: 24 * day, hourMax: 24 * (day + 1) }))
+  : span ? [{ span }]
   : customWindow
     ? [{ hourMin: customWindow[0], hourMax: customWindow[1] }]
     : [{ hourMin: 0, hourMax: 24 }];
@@ -140,36 +158,41 @@ try {
     for (const [dex, wanted] of Object.entries(sample)) {
       if (only && !only.includes(dex)) continue;
       const cache = new Map<number, Pool[]>();
-      const pages = await lastPage(dex, window.hourMin, window.hourMax, cache);
+      const pages = await lastPage(dex, window, cache);
       const pagesWanted = Math.min(pages, Math.ceil(wanted / 20));
       const step = pages / Math.max(1, pagesWanted);
       const offset = pagesWanted >= pages ? 0 : randomInt(0, Math.max(1, Math.floor(step)));
       const chosen = [...new Set(Array.from({ length: pagesWanted }, (_, index) => Math.min(pages, Math.floor(offset + index * step) + 1)))];
-      const cohortDay = utcDay(new Date(Date.now() - ((window.hourMin + window.hourMax) / 2) * 3_600_000));
+      const { hourMin, hourMax } = hoursOf(window);
+      const cohortDay = utcDay(new Date(Date.now() - ((hourMin + hourMax) / 2) * 3_600_000));
       let added = 0;
       if (!dryRun) {
         for (const number of chosen) {
-          const rows = (await page(dex, window.hourMin, window.hourMax, number, cache)).map((pool) => {
+          const rows = (await page(dex, window, number, cache)).map((pool) => {
             const created = pool.attributes.pool_created_at;
             return [
               pool.attributes.address, pool.relationships.base_token.data.id.replace(/^solana_/, ""), dex, pool.attributes.name, created, utcDay(new Date(created)),
               new Date().toISOString(), captureKind, (Date.now() - Date.parse(created)) / 3_600_000, number, pages, num(pool.attributes.reserve_in_usd), num(pool.attributes.fdv_usd),
+              span ? spanText(span) : null,
             ];
           });
           added += await db.insertMany("pools", POOL_COLUMNS, rows, "ON CONFLICT (address) DO NOTHING");
         }
         const pending = await needsInfo(dex, cohortDay);
         /* The days the window spans can straddle two UTC dates: take every pool still without info for this launchpad. */
-        const pendingAll = [...pending, ...(await needsInfo(dex, utcDay(new Date(Date.now() - window.hourMin * 3_600_000)))), ...(await needsInfo(dex, utcDay(new Date(Date.now() - window.hourMax * 3_600_000))))];
+        const pendingAll = [...pending, ...(await needsInfo(dex, utcDay(new Date(Date.now() - hoursOf(window).hourMin * 3_600_000)))), ...(await needsInfo(dex, utcDay(new Date(Date.now() - hoursOf(window).hourMax * 3_600_000))))];
         const seen = new Set<string>();
         for (const pool of pendingAll) {
           if (seen.has(pool.address)) continue;
           seen.add(pool.address);
           await readInfo(pool);
-          if (pool.capture_kind !== "daily") await readActivity(pool);
+          /* hourly activity only for the old windows (status.ts reads it for the backfill); a window in absolute time
+           * (8 December 2026) is captured fresh like a daily one, so its pools get none (about one call a pool saved) */
+          if (pool.capture_kind !== "daily" && !span) await readActivity(pool);
         }
       }
-      const line = `${backfill || customWindow ? `${window.hourMin}-${window.hourMax}h` : "24h"} ${dex.padEnd(18)} pages=${String(pages).padStart(5)} (~${pages * 20} pools) sampled pages=${chosen.length} new pools=${added} · calls today ${await usedToday(db)}`;
+      const label = "span" in window ? `${captureKind} ${spanText(window.span)}` : backfill || customWindow ? `${window.hourMin}-${window.hourMax}h` : "24h";
+      const line = `${label} ${dex.padEnd(18)} pages=${String(pages).padStart(5)} (~${pages * 20} pools) sampled pages=${chosen.length} new pools=${added} · calls today ${await usedToday(db)}`;
       summary.push(line);
       console.log(line);
     }

@@ -5,7 +5,8 @@ import { openDb } from "../pulse/db.ts";
 import { etfPanel } from "../pulse/etf-panel.ts";
 import { wilson } from "../pulse/insights.ts";
 import { kaplanMeier, medianHours } from "../pulse/survival.ts";
-import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare } from "../pulse/weights.ts";
+import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, weightedShare, windowKey } from "../pulse/weights.ts";
+import { H, holes, NEW_SCHEDULE_FROM, planCapture, runSpan, spanNote, union, type Span, type Window } from "../pulse/windows.ts";
 import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
@@ -207,6 +208,86 @@ await test("launches chart: window bounds of daily, catch-up and backfill window
   assert.deepEqual(spans.get("daily|2026-12-05"), { from: "2026-12-04T01:00:30.000Z", to: "2026-12-05T01:00:30Z" });
   assert.deepEqual(spans.get("catchup|2026-12-04"), { from: "2026-12-04T01:05:00.000Z", to: "2026-12-05T01:05:00.000Z" });
   assert.deepEqual(spans.get("backfill|2026-11-29"), { from: "2026-11-28T17:56:09.000Z", to: "2026-11-29T17:56:09.000Z" });
+});
+
+await test("capture windows: an exact span on the pools wins, and a new catch-up keeps its own key", async () => {
+  const db = { all: async () => [] } as unknown as Parameters<typeof windowSpans>[0];
+  const span = "2026-12-08T07:31:15.000Z/2026-12-08T18:19:00.000Z";
+  const p = { capture_kind: "catchup", cohort_day: "2026-12-08", captured_at: "2026-12-08T18:20:00Z", launchpad: "pump-fun", capture_window: span, address: "a", sample_pages_total: 10 };
+  const key = windowKey(p);
+  assert.equal(key, `catchup|2026-12-08|${span}`);
+  const old = { ...p, capture_window: null, address: "b" };
+  assert.equal(windowKey(old), "catchup|2026-12-08");
+  const spans = await windowSpans(db, [p] as unknown as Parameters<typeof windowSpans>[1], [{ key, kind: "catchup", day: "2026-12-08", capturedFrom: null, launches: 0, sampled: 0, byLaunchpad: {} }]);
+  assert.deepEqual(spans.get(key), { from: "2026-12-08T07:31:15.000Z", to: "2026-12-08T18:19:00.000Z" });
+});
+
+await test("capture windows: old runs read as spans", () => {
+  assert.deepEqual(runSpan({ job: "capture", started_at: "2026-12-08T07:31:15Z", note: null }), { from: Date.parse("2026-12-07T07:31:15Z"), to: Date.parse("2026-12-08T07:31:15Z") });
+  assert.deepEqual(runSpan({ job: "capture-catchup", started_at: "2026-12-08T07:07:34Z", note: "window 24-28h" }), { from: Date.parse("2026-12-07T03:07:34Z"), to: Date.parse("2026-12-07T07:07:34Z") });
+  assert.equal(runSpan({ job: "capture", started_at: "2026-12-08T07:31:15Z", note: "dry-run" }), null);
+  const s = { from: Date.parse("2026-12-08T07:31:15Z"), to: Date.parse("2026-12-08T18:19:00Z") };
+  assert.deepEqual(runSpan({ job: "capture-catchup", started_at: "2026-12-08T18:19:05Z", note: spanNote(s) }), s);
+});
+
+await test("capture windows: Vercel always captures, the late fallback does not, no overlap and no hole", () => {
+  const T = (iso: string) => Date.parse(iso);
+  /* what the database holds on 8 December 2026 (the old schedule) */
+  const covered: Span[] = [
+    { from: T("2026-12-06T02:53:49Z"), to: T("2026-12-07T02:53:49Z") },
+    { from: T("2026-12-07T03:07:34Z"), to: T("2026-12-07T07:07:34Z") },
+    { from: T("2026-12-07T07:31:15Z"), to: T("2026-12-08T07:31:15Z") },
+  ];
+  const made: Window[] = [];
+  /* one run: the plan, the current window, then catch-ups while the budget allows `catchupRoom` of them */
+  const run = (at: string, fallback: boolean, catchupRoom = Infinity) => {
+    const plan = planCapture(covered, T(at), fallback);
+    const done = [...(plan.current ? [plan.current] : []), ...plan.catchups.slice(0, catchupRoom)];
+    covered.push(...done); made.push(...done);
+    return plan;
+  };
+  /* Vercel tonight: 10.8 h since the 07:31 capture, a catch-up window from its end */
+  let p = run("2026-12-08T18:19:00Z", false);
+  assert.equal(p.current?.kind, "catchup"); assert.equal(p.current?.from, T("2026-12-08T07:31:15Z")); assert.equal(p.catchups.length, 0);
+  /* GitHub delivers the 21:13 fallback 10 h late: it captures nothing */
+  p = run("2026-12-09T07:04:00Z", true);
+  assert.ok(p.skip); assert.equal(p.current, null);
+  /* Vercel a little earlier than yesterday (23.99 h): still the daily window, from yesterday's end */
+  p = run("2026-12-09T18:18:30Z", false);
+  assert.equal(p.current?.kind, "daily"); assert.equal(p.current?.from, T("2026-12-08T18:19:00Z"));
+  p = run("2026-12-10T18:21:00Z", false);
+  assert.equal(p.current?.kind, "daily");
+  /* 11 December: Vercel's run fails; the fallback at 21:20 (27 h) takes the last 24 h and catches up the 3 h before */
+  p = run("2026-12-11T21:20:00Z", true);
+  assert.equal(p.skip, null); assert.equal(p.current?.kind, "daily"); assert.equal(p.catchups.length, 1);
+  assert.equal(p.catchups[0].from, T("2026-12-10T18:21:00Z")); assert.equal(p.catchups[0].to, T("2026-12-10T21:20:00Z"));
+  /* the next Vercel run: 21 h, a catch-up window; a manual run ten minutes later captures nothing */
+  p = run("2026-12-12T18:19:00Z", false);
+  assert.equal(p.current?.kind, "catchup");
+  p = run("2026-12-12T18:29:00Z", false);
+  assert.equal(p.current, null); assert.equal(p.catchups.length, 0);
+  /* three days without any run; the budget allows one catch-up window, the rest waits for the next evening */
+  p = run("2026-12-16T18:19:00Z", false, 1);
+  assert.equal(p.current?.kind, "daily"); assert.equal(p.catchups.length, 3);
+  assert.ok(p.catchups.every((w) => w.to - w.from <= 24 * H)); assert.ok(p.catchups[0].to > p.catchups[1].to, "newest first");
+  p = run("2026-12-17T18:19:00Z", false);
+  assert.equal(p.current?.kind, "daily"); assert.equal(p.catchups.length, 2);
+  /* every window made: no two overlap, and together with the old ones they leave no hole since the new schedule */
+  const sorted = [...made].sort((a, b) => a.from - b.from);
+  for (let i = 1; i < sorted.length; i++) assert.ok(sorted[i].from >= sorted[i - 1].to, `overlap at ${new Date(sorted[i].from).toISOString()}`);
+  assert.ok(made.every((w) => w.from >= T("2026-12-08T07:31:15Z")), "no new window reaches into the old ones");
+  assert.deepEqual(holes(covered, NEW_SCHEDULE_FROM, T("2026-12-17T18:19:00Z")), []);
+  assert.equal(union(made).length, 1);
+});
+
+await test("capture windows: no capture yet, and the fallback when nothing was captured for days", () => {
+  const now = Date.parse("2026-12-20T18:17:00Z");
+  const first = planCapture([], now, false);
+  assert.deepEqual(first.current, { kind: "daily", from: now - 24 * H, to: now });
+  const old = planCapture([{ from: now - 80 * H, to: now - 56 * H }], now, true);
+  assert.equal(old.skip, null); assert.equal(old.current?.kind, "daily");
+  /* the 32 h after the old window, then the 64 h before it (6 days back), newest first */
+  assert.deepEqual(old.catchups.map((w) => (w.to - w.from) / H), [24, 8, 24, 24, 16]);
 });
 
 console.log(`compute tests: ${passed} passed`);

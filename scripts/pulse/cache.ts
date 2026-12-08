@@ -10,6 +10,7 @@ import { graduationSecond, migratedPools } from "./graduation-second.ts";
 import { fmtLiquidity, liquidityByLaunchpad, type GraduateLiquidity } from "../../lib/core/liquidity.ts";
 import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAUNCHPADS, launchCurve, load, lottery, themes, weightedCurves, type Pool } from "./workspace.ts";
 import { isLaunch, launchWindows, weightedShare, windowKey } from "./weights.ts";
+import { parseSpan } from "./windows.ts";
 
 /**
  * The app's data: everything the pages show that comes from our own database, computed once a day after the curves
@@ -188,16 +189,24 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
  * From–to of each capture window (7 December 2026, Highlights "Daily memecoin launches"): a bar is dated by the middle of
  * its window and normalised to 24 h, so a daily run GitHub delivered late (4 December's at 01:00 UTC on the 5th) sits on
  * the day it mostly covers. Daily: the 24 h before the window's first capture. Catch-up: the run's "window A-Bh" note,
- * hours before the run started. Backfill: the run's 24 h block whose middle falls on the window's day. Null when the run
+ * hours before the run started. Backfill: the run's 24 h block whose middle falls on the window's day. From 8 December
+ * 2026 every daily and catch-up window carries its exact span (capture_window, windows.ts). Null when the run
  * is not found (the page then uses the window's day and 24 h).
  */
 export async function windowSpans(db: Store, pools: Pool[], windows: ReturnType<typeof launchWindows>) {
   const H = 3_600_000;
   const runs = await db.all<{ job: string; started_at: string; finished_at: string | null; note: string | null }>("SELECT job, started_at, finished_at, note FROM runs WHERE job IN ('capture-catchup', 'capture-backfill') ORDER BY started_at");
   const firstAt = new Map<string, string>();
-  for (const p of pools) { const k = windowKey(p); const c = firstAt.get(k); if (!c || p.captured_at < c) firstAt.set(k, p.captured_at); }
+  /* windows captured from 8 December 2026 carry their exact span (windows.ts) */
+  const exact = new Map<string, string>();
+  for (const p of pools) {
+    const k = windowKey(p); const c = firstAt.get(k); if (!c || p.captured_at < c) firstAt.set(k, p.captured_at);
+    if (p.capture_window) exact.set(k, p.capture_window);
+  }
   const spans = new Map<string, { from: string; to: string } | null>();
   for (const w of windows) {
+    const x = parseSpan(exact.get(w.key));
+    if (x) { spans.set(w.key, { from: new Date(x.from).toISOString(), to: new Date(x.to).toISOString() }); continue; }
     if (w.kind === "daily") {
       spans.set(w.key, w.capturedFrom ? { from: new Date(Date.parse(w.capturedFrom) - 24 * H).toISOString(), to: w.capturedFrom } : null);
       continue;
@@ -243,11 +252,17 @@ async function league(db: Store, pools: Pool[], definition: Definition, liquidit
  */
 export function coveredHours(pools: Pool[], from: number, to: number) {
   const spans: Array<[number, number]> = [];
+  /* windows captured from 8 December 2026 carry their exact span (windows.ts) */
+  const exact = new Set<string>();
+  for (const p of pools) {
+    const x = parseSpan(p.capture_window);
+    if (x && !exact.has(p.capture_window!)) { exact.add(p.capture_window!); spans.push([x.from / 1000, x.to / 1000]); }
+  }
   for (const w of launchWindows(pools)) {
-    if (w.kind === "daily" && w.capturedFrom) { const end = Date.parse(w.capturedFrom) / 1000; spans.push([end - 86_400, end]); }
+    if (w.kind === "daily" && w.capturedFrom && !pools.some((p) => p.window_key === w.key && p.capture_window)) { const end = Date.parse(w.capturedFrom) / 1000; spans.push([end - 86_400, end]); }
   }
   const catchup = new Map<string, [number, number]>();
-  for (const p of pools.filter((x) => x.capture_kind === "catchup")) { const s = catchup.get(p.cohort_day) ?? [Infinity, -Infinity]; catchup.set(p.cohort_day, [Math.min(s[0], p.createdAt), Math.max(s[1], p.createdAt)]); }
+  for (const p of pools.filter((x) => x.capture_kind === "catchup" && !x.capture_window)) { const s = catchup.get(p.cohort_day) ?? [Infinity, -Infinity]; catchup.set(p.cohort_day, [Math.min(s[0], p.createdAt), Math.max(s[1], p.createdAt)]); }
   spans.push(...catchup.values());
   const clipped = spans.map(([a, b]) => [Math.max(a, from), Math.min(b, to)] as [number, number]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
   let total = 0, end = -Infinity;

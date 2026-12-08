@@ -67,8 +67,9 @@ export const QUOTA = {
   /** Credits per call, divide by this. Was 1.3 (first research); measured 1.0 on 4–5 December 2026: /key fell by 6,782
    * between two runs whose jobs made about 6,790 calls (the app used next to none). */
   creditsPerCall: 1,
-  /** Never more than this in one day's jobs, whatever the quota says (6 December 2026: was 8,000; the larger sample). */
-  maxPerDay: 15_000,
+  /** Never more than this in one day's jobs, whatever the quota says (6 December 2026: was 8,000, the larger sample;
+   * 8 December 2026: was 15,000, lifetimes were cut at 4,974 of 8,794 pools; the month's quota allows it). */
+  maxPerDay: 18_000,
   /** If /key cannot be read. */
   fallback: 4_500,
 };

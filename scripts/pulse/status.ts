@@ -36,6 +36,19 @@ for (const row of await db.all(`SELECT launchpad, capture_kind, COUNT(*) AS n, $
   console.log(`  ${String(row.launchpad).padEnd(18)} ${String(row.capture_kind).padEnd(8)} n=${String(row.n).padStart(4)} info ok=${row.info_ok ?? 0} pending=${row.info_pending ?? 0} days ${row.first_day}…${row.last_day} avg GT=${round1(row.gt)} top10=${round1(row.top10)}% mint on=${row.mint_on ?? 0} freeze on=${row.freeze_on ?? 0} graduated=${row.graduated ?? 0}`);
 }
 
+/* Socials at launch (read only, no call; 8 December 2026): tokens of the daily capture from 7 December 2026 on, when
+ * Token Info's links began to be stored. "read" = websites not NULL (a successful read after the columns existed). */
+{
+  const has = (column: string) => `${column} IS NOT NULL AND ${column} != ''`;
+  const site = "websites IS NOT NULL AND websites != '[]'";
+  const s = await db.get<Record<string, number | null>>(`SELECT COUNT(*) AS n, ${flag("websites IS NOT NULL")} AS read, ${flag(site)} AS websites, ${flag(has("twitter_handle"))} AS twitter,
+    ${flag(has("telegram_handle"))} AS telegram, ${flag(has("discord_url"))} AS discord,
+    ${flag(`websites IS NOT NULL AND NOT (${site}) AND NOT (${has("twitter_handle")}) AND NOT (${has("telegram_handle")}) AND NOT (${has("discord_url")})`)} AS none
+    FROM pools WHERE capture_kind = 'daily' AND captured_at >= '2026-12-07'`);
+  const v = (k: string) => Number(s?.[k] ?? 0);
+  console.log(`\nsocials at launch (daily capture from 7 Dec): ${v("n")} tokens, ${v("read")} read · websites ${v("websites")} · twitter ${v("twitter")} · telegram ${v("telegram")} · discord ${v("discord")} · none of them ${v("none")}`);
+}
+
 console.log(`\nsurvival from the backfill (alive on day N: volume ≥ ${MIN_VOLUME} $ and trades in ≥ ${MIN_HOURS} hours that day):`);
 const DAYS = [1, 3, 5, 7];
 console.log(`  ${"launchpad".padEnd(18)} ${"pools".padStart(6)} ${DAYS.map((day) => `day ${day}`.padStart(9)).join("")}`);
