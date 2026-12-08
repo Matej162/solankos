@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { AthDistance, GainersLosers, HighestVolume } from "@/components/Movers";
-import { LaunchBars, type LaunchDay } from "@/components/EtfParts";
+import { LaunchBars } from "@/components/EtfParts";
+import { launchDays as launchDays_, type LaunchWindowRow } from "@/lib/core/launch-days";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { TokenLogo } from "@/components/TokenLogo";
@@ -54,29 +55,9 @@ function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
 
 export default async function HighlightsPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
-  const [h, movers, trending, volume, launches] = await Promise.all([cached<Highlights>(`highlights:${def}`), memeMovers(), trendingPools(), topVolumePools(), cached<{ windows: Array<{ window: string; launches: number; sampled: number; from?: string; to?: string }> }>("launches")]);
-  /* Launches per UTC day (7 December 2026, Matej): a bar is dated by the middle of the window it covers (UTC) and is
-   * normalised to 24 h (launches ÷ hours of the window × 24); windows whose middles fall on the same date are merged
-   * (sum of launches ÷ sum of hours × 24). A late daily run (4 December's, delivered at 01:00 UTC on the 5th) so sits on
-   * the day it mostly covers. A rebuilt window (backfill, undercounts older days) is used only on a date no other window
-   * covers. A date without any window is an empty place on the axis. Without stored bounds: the window's day and 24 h. */
-  const H = 3_600_000;
-  const spans = (launches?.windows ?? []).map((w) => {
-    const [kind, day] = w.window.split("|");
-    const from = w.from ? Date.parse(w.from) : Date.parse(`${day}T00:00:00Z`), to = w.to ? Date.parse(w.to) : from + 24 * H;
-    return { kind, launches: w.launches, from, to, hours: (to - from) / H, date: new Date((from + to) / 2).toISOString().slice(0, 10) };
-  }).filter((w) => w.hours > 0);
-  const byDate = new Map<string, typeof spans>();
-  for (const w of spans.filter((x) => x.kind !== "backfill")) byDate.set(w.date, [...(byDate.get(w.date) ?? []), w]);
-  for (const w of spans.filter((x) => x.kind === "backfill")) if (!byDate.has(w.date) || byDate.get(w.date)!.every((x) => x.kind === "backfill")) byDate.set(w.date, [...(byDate.get(w.date) ?? []), w]);
-  const dates = [...byDate.keys()].sort();
-  const launchDays: LaunchDay[] = [];
-  for (let t = dates.length ? Date.parse(dates[0]) : 0; dates.length && t <= Date.parse(dates.at(-1)!); t += 24 * H) {
-    const date = new Date(t).toISOString().slice(0, 10), ws = byDate.get(date);
-    launchDays.push(ws
-      ? { date, launches: Math.round((ws.reduce((s, w) => s + w.launches, 0) / ws.reduce((s, w) => s + w.hours, 0)) * 24), kind: ws.every((w) => w.kind === "backfill") ? "backfill" : "window", windows: ws.map((w) => ({ from: new Date(w.from).toISOString(), to: new Date(w.to).toISOString() })) }
-      : { date, launches: null, kind: "none", windows: [] });
-  }
+  const [h, movers, trending, volume, launches] = await Promise.all([cached<Highlights>(`highlights:${def}`), memeMovers(), trendingPools(), topVolumePools(), cached<{ windows: LaunchWindowRow[] }>("launches")]);
+  /* Launches per UTC day: one rule with the Weekly report (lib/core/launch-days.ts) */
+  const launchDays = launchDays_(launches?.windows ?? []);
   /* "about N a day": the mean of the daily captures' launches, as before (unchanged) */
   const daily = (launches?.windows ?? []).filter((w) => w.window.startsWith("daily|"));
   const dailyN = daily.length;

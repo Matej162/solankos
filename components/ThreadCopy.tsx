@@ -20,3 +20,13 @@ export function ThreadCopy({ posts }: { posts: string[] }) {
     </div>
   );
 }
+
+/** One post to copy (Weekly report head, 8 December 2026): "Copy for X", then "Copied" for a moment. */
+export function CopyForX({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button type="button" className="btn btn-copyx" title={text} onClick={() => { navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1800); }}>
+      {copied ? "Copied" : "Copy for X"}
+    </button>
+  );
+}

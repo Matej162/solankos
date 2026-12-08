@@ -1,4 +1,5 @@
 import { LaunchpadLabel } from "@/components/LaunchpadMark";
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
@@ -15,6 +16,11 @@ import { asOf, defFrom, memeMovers, overview, sampleText } from "@/lib/server/ov
 import { fmtHours, type SurvivalData } from "@/lib/server/survival";
 
 export const revalidate = 300;
+/* the shared link's card: today's Insight of the day (app/api/og/insight, 8 December 2026) */
+export const metadata: Metadata = {
+  openGraph: { images: [{ url: "/api/og/insight", width: 1200, height: 630 }] },
+  twitter: { card: "summary_large_image", images: ["/api/og/insight"] },
+};
 
 /*
  * The landing page (4–5 December 2026). Layout, spacing, type and colours follow Design's "SP Home v2" export

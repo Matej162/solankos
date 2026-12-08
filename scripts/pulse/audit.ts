@@ -435,10 +435,17 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
       const s = share(week.map((i) => ({ hit: i.m >= 10, w: i.w })));
       add("weekly lottery: measured", cache.get("weekly:strict")?.current?.lottery?.measured, week.length, "");
       add("weekly lottery 10×: tokens that got there", cache.get("weekly:strict")?.current?.lottery?.reached?.[1]?.k, s.k, "");
+      /* the X thread's odds post (8 December 2026): 2× first, 10× after it, under the same point-estimate rule */
+      const s2 = share(week.map((i) => ({ hit: i.m >= 2, w: i.w })));
+      add("weekly lottery 2×: tokens that got there", cache.get("weekly:strict")?.current?.lottery?.reached?.[0]?.k, s2.k, "");
       if (week.length) {
-        if (s.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 10×: point estimate", must: [`Odds: 1 in ${big(100 / s.pct)} new tokens`], mustNot: [] });
-        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`Odds: ${s.k} token${s.k > 1 ? "s" : ""} of ${week.length} measured new tokens reached 10×`, `at best about 1 in ${big(100 / s.high)}`], mustNot: [`Odds: 1 in `] });
-        else expect.push({ path: "/weekly", what: "weekly 10×: none", must: [`Odds: none of ${week.length}`, `at best 1 in ${big(100 / s.high)}`], mustNot: [] });
+        const doubled = "doubled from their price at minutes 5–15, before graduation";
+        if (s2.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 2×: point estimate", must: [`1 in ${big(100 / s2.pct)} new tokens ${doubled}`], mustNot: [] });
+        else if (s2.k) expect.push({ path: "/weekly", what: `weekly 2×: ${s2.k} token(s), no point estimate`, must: [`${s2.k} of ${big(week.length)} measured new tokens ${doubled}: at best about 1 in ${big(100 / s2.high)}`], mustNot: [] });
+        else expect.push({ path: "/weekly", what: "weekly 2×: none", must: [`None of ${big(week.length)} measured new tokens ${doubled}`], mustNot: [] });
+        if (s.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 10×: point estimate", must: [`10×: 1 in ${big(100 / s.pct)} (${s.k} tokens)`], mustNot: [] });
+        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`10×: ${s.k} token${s.k > 1 ? "s" : ""}, at best about 1 in ${big(100 / s.high)}`], mustNot: [] });
+        else expect.push({ path: "/weekly", what: "weekly 10×: none", must: [`10×: none (at best 1 in ${big(100 / s.high)})`], mustNot: [] });
       }
     }
   }
@@ -792,20 +799,8 @@ for (const def of ["strict", "default"] as Def[]) {
   if (hlTop) expect.push({ path: "/highlights", what: `launchpad of the day: ${hlTop.lp}`, must: [`(${hlTop.k} of ${hlTop.n}, 95% CI`], mustNot: [] });
   else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in today's sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
-  /* Weekly: the report's week (dates from the page data), plain counts k of n, each token weighing 1 */
-  const wk = cache.get("weekly:strict")?.current;
-  if (wk) {
-    const from = Date.parse(wk.from), to = Date.parse(wk.to);
-    const g = measured.filter((p) => p.launchpad !== "pumpswap" && Date.parse(p.created_at) >= from && Date.parse(p.created_at) < to);
-    const wb = [...new Set(g.map((p) => p.launchpad))].map((lp) => {
-      const x = g.filter((p) => p.launchpad === lp).map((p) => ({ p, ever: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever }));
-      return { lp, k: x.filter((y) => y.ever).length, n: x.length, b: backed(x.map((y) => ({ alive: y.ever, known: true, w: 1, window: windowOf(y.p) }))) };
-    });
-    const wbR = top(wb, (x) => x.k / x.n), wbTop = wbR.named;
-    if (wbTop) expect.push({ path: "/weekly", what: `best launchpad of the week: ${wbTop.lp}`, must: [`% ever alive (${wbTop.k} of ${wbTop.n}).`], mustNot: [] });
-    else if (wbR.few && g.length) expect.push({ path: "/weekly", what: "best launchpad of the week: one launchpad passes, none named", must: [`Best launchpad: ${FEW}`], mustNot: [] });
-    else if (g.length) expect.push({ path: "/weekly", what: "best launchpad of the week: too few to name", must: ["Best launchpad: too few tokens this week to name one"], mustNot: [] });
-  }
+  /* Weekly (8 December 2026): no launchpad is named the best of the week */
+  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Wall St vs Degens", "Kill zone"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data"] });
 }
 /* Weekly cards: alive at 1 h (pools observed >= 1 h) and median lifetime, under the minimum-alive rule */
 for (const def of ["strict", "default"] as Def[]) {
@@ -820,6 +815,23 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: weekly alive at 1 h (%; "–" under ${MIN_ALIVE}: ${k1})`, wk.alive1h?.shown === false ? null : wk.alive1h?.pct ?? null, gate(k1, share(e1.map((x) => ({ hit: x.l.hours > 1, w: x.w }))).pct), "%");
   const ev = items.filter((x) => x.l.ever), m0 = kmMedian(ev);
   add(`${def}: weekly median lifetime (h)`, wk.medianLifeHours, m0 !== null && aliveCount(ev, m0) >= MIN_ALIVE ? m0 : null, "h");
+  /* Lifespans of the week: the longest lifetime among the week's ever-alive tokens, the fastest observed death */
+  const byAddr = (x: { p: { address: string } }, y: { p: { address: string } }) => (x.p.address < y.p.address ? -1 : 1);
+  const longest = [...ev].sort((x, y) => y.l.hours - x.l.hours || byAddr(x, y))[0];
+  const fastest = ev.filter((x) => !x.l.alive).sort((x, y) => x.l.hours - y.l.hours || byAddr(x, y))[0];
+  add(`${def}: weekly longest lifetime (h)`, wk.lifespans?.longest?.hours ?? null, longest ? longest.l.hours : null, "h");
+  add(`${def}: weekly fastest death (h)`, wk.lifespans?.fastest?.hours ?? null, fastest ? fastest.l.hours : null, "h");
+  if (def === "strict" && wk.lifespans?.longest && longest?.p.address === wk.lifespans.longest.pool) expect.push({ path: "/weekly", what: "weekly longest-lived token", must: [`$${wk.lifespans.longest.symbol}`], mustNot: [] });
+  /* 24h survivors → day 7 per launchpad: of all sampled tokens alive at 24 h and read at least 7 days after launch, k
+   * alive at day 7 (plain counts); shown only with MIN_ALIVE alive at day 7 */
+  for (const sv of wk.survivors ?? []) {
+    const all = measured.filter((p) => p.launchpad === sv.launchpad).map((p) => ({ p, l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
+    const at24 = all.filter((x) => aliveAt(x.l, 24) && Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 168 * 3_600_000);
+    const k7 = at24.filter((x) => aliveAt(x.l, 168)).length;
+    add(`${def}: weekly ${sv.launchpad} 24h survivors read 7 days later (n)`, sv.day7?.n ?? 0, at24.length, "");
+    add(`${def}: weekly ${sv.launchpad} alive at day 7 of them (k)`, sv.day7?.k ?? 0, k7, "");
+    if (def === "strict" && k7 >= MIN_ALIVE) expect.push({ path: "/weekly", what: `weekly ${sv.launchpad}: 24h survivors → day 7`, must: [`(${k7} of ${at24.length})`], mustNot: [] });
+  }
 }
 
 /* ---------- Overview (4 December 2026), written again ----------

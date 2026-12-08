@@ -7,6 +7,9 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
+  /* absolute URLs for the shared-link cards (PULSE_SITE_URL, as in "Share on X") */
+  metadataBase: new URL((process.env.PULSE_SITE_URL || "https://solana-pulse-five.vercel.app").replace(/\/$/, "")),
+  openGraph: { siteName: "Solana Pulse", type: "website" },
   title: { default: "Solana Pulse", template: "%s · Solana Pulse" },
   description: "How long new Solana tokens survive, by launchpad, with the Solana market around them. Data by CoinGecko API.",
 };

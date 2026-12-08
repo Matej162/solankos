@@ -660,3 +660,37 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .news-pulse-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; font-size: 13px; color: var(--text2); }
 .news-pulse-row + .news-pulse-row { border-top: 1px solid var(--line); }
 .news-pulse-row b { font: 500 13px/1 var(--font-geist-mono), monospace; color: var(--text); }
+
+/* Weekly report (8 December 2026, after Design's "SP Weekly") */
+.wk { --wk-grey: color-mix(in oklch, var(--text) 28%, var(--panel)); max-width: 1080px; gap: 28px; }
+.wk-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.wk-title { margin: 0; font: 600 34px/1.1 var(--font-geist), sans-serif; letter-spacing: -0.03em; text-wrap: balance; }
+.wk-dek { margin: 0; font: 400 15px/1.6 var(--font-geist), sans-serif; color: var(--text2); text-wrap: pretty; }
+.btn-copyx { height: 36px; padding: 0 14px; border-radius: 8px; border: none; background: var(--text); color: var(--bg); font: 600 13px/1 var(--font-geist), sans-serif; cursor: pointer; }
+.btn-copyx:hover { opacity: 0.88; }
+.wk-fine { font-size: 11px; line-height: 1.45; color: var(--dim); }
+.wk-h3 { font: 600 14px/1.2 var(--font-geist), sans-serif; }
+.wk-duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.wk-hero { position: relative; background: var(--panel); padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.wk-hero::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, #9945ff, #14f195); }
+.wk-big { font: 700 clamp(60px, 8vw, 88px)/0.95 var(--font-geist), sans-serif; letter-spacing: -0.05em; background: linear-gradient(90deg, #9945ff, #14f195); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: 4px; }
+.wk-days { background: var(--panel); padding: 20px 24px; display: flex; flex-direction: column; gap: 14px; }
+.wk-bars { flex: 1; min-height: 160px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.wk-bar-col { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.wk-bar { width: 100%; min-height: 2px; border-radius: 4px 4px 0 0; }
+.wk-bar-none { width: 100%; height: 2px; border-top: 1px dashed var(--line); }
+.wk-table { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
+.wk-tr { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 2fr); gap: 24px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--line); font: 400 13.5px/1.2 var(--font-geist), sans-serif; }
+.wk-tr:last-child { border-bottom: 0; }
+.wk-th { font: 500 10px/1 var(--font-geist-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.wk-track { flex: 1; height: 6px; border-radius: 3px; background: var(--chip); overflow: hidden; display: flex; }
+.wk-track > span { height: 100%; border-radius: 3px; }
+.wk-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.wk-card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.wk-mid { font: 600 36px/1 var(--font-geist), sans-serif; letter-spacing: -0.03em; }
+.wk-hist { height: 92px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.wk-hist-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wk-hist-none { width: 100%; height: 100%; border-radius: 3px 3px 0 0; background: repeating-linear-gradient(135deg, var(--chip) 0 3px, transparent 3px 6px); opacity: 0.7; }
+.wk-kv { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); font: 400 13px/1.3 var(--font-geist), sans-serif; color: var(--text2); }
+.wk-kv b { font-weight: 500; color: var(--text); font-size: 13px; }
+@media (max-width: 760px) { .wk-tr { grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 0.8fr); } .wk-tr > :last-child { grid-column: 1 / -1; } }

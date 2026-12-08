@@ -175,7 +175,8 @@ export function EtfFundTable({ rows, flowDate, head }: { rows: FundRow[]; funds:
 
 const LAUNCH_RANGES = [7, 14, 21, 30] as const;
 /** A UTC day of the launches chart: launches per 24 h of the windows dated on it, or null when no window covers it. */
-export type LaunchDay = { date: string; launches: number | null; kind: string; windows: Array<{ from: string; to: string }> };
+export type { LaunchDay } from "@/lib/core/launch-days";
+import type { LaunchDay } from "@/lib/core/launch-days";
 const utcTime = (iso: string) => `${day(iso)} ${iso.slice(11, 16)}`;
 /**
  * Launches indexed per UTC day (estimate from the sampled windows): bars with a date axis and a count axis, a crosshair
