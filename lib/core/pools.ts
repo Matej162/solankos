@@ -32,3 +32,28 @@ const DEX: Record<string, string> = {
   orca: "Orca", "letsbonk-fun": "LetsBonk", "bags-fm": "Bags", moonit: "Moonit", lifinity: "Lifinity", phoenix: "Phoenix", fluxbeam: "FluxBeam",
 };
 export const dexName = (id: string) => DEX[id] ?? id.split("-").map((w) => (w ? w[0].toUpperCase() + w.slice(1) : w)).join(" ");
+
+/** DEX ids of the launchpads we sample (bonding curves; lib/launchpads.ts): a token's first pool there is its launch. */
+export const LAUNCHPAD_DEXES = new Set(["pump-fun", "letsbonk-fun", "raydium-launchlab", "meteora-dbc", "bags-fm", "moonit"]);
+
+/**
+ * A token's launch from its top pools (Matej, 8 December 2026). Known only when it can be shown:
+ * - not graduated: the oldest top pool is a launchpad's (pump.fun, LetsBonk, ...), so that pool is the launch;
+ * - a graduated pump.fun token (a PumpSwap pool, and a pump.fun pool or a "pump" mint): only with CoinGecko's graduation
+ *   time (launchpad_details.completed_at); the PumpSwap pool's date alone is not enough (an early graduate moved to
+ *   Raydium first, and many old pools carry a 1 May 2026 re-index date).
+ * Otherwise the launch pool is not among the top pools (BONK, WIF, TRUMP, neet): `known` is false, `pool` the oldest
+ * top pool, and the page shows no age.
+ */
+type LaunchPool = { address: string; dex: string; createdAt: number };
+export function launchOf<P extends LaunchPool>(pools: P[], address: string, completedAt: number | null, migratedPool: string | null = null) {
+  const earliest = (list: P[]) => list.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
+  const oldest = earliest(pools);
+  const swaps = pools.filter((p) => p.dex === "pumpswap");
+  const graduated = swaps.length > 0 && (oldest.dex === "pump-fun" || address.endsWith("pump"));
+  if (graduated) {
+    if (completedAt === null) return { known: false, graduated: true, pool: oldest, at: oldest.createdAt };
+    return { known: true, graduated: true, pool: swaps.find((p) => p.address === migratedPool) ?? earliest(swaps), at: completedAt };
+  }
+  return { known: LAUNCHPAD_DEXES.has(oldest.dex), graduated: false, pool: oldest, at: oldest.createdAt };
+}

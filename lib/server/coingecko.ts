@@ -21,6 +21,23 @@ export async function cg<T>(path: string, params: Record<string, string | number
   }
 }
 
+/* The Token report's own cache (Matej, 8 December 2026): a response is reused for at most `ttl` seconds (default 60) and
+ * never after that. Unlike Next's cache there is no stale copy: once the time is up the request waits for a fresh read.
+ * Requests for the same URL in flight at once share one call. An empty answer (error) is not kept. Per server instance. */
+const fresh = new Map<string, { at: number; value: Promise<unknown> }>();
+export async function cgFresh<T>(path: string, params: Record<string, string | number | boolean> = {}, ttl = 60): Promise<T | null> {
+  const key = path + "?" + new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  const now = Date.now();
+  const hit = fresh.get(key);
+  if (hit && now - hit.at < ttl * 1000) return hit.value as Promise<T | null>;
+  if (fresh.size > 500) for (const [k, v] of fresh) if (now - v.at >= ttl * 1000) fresh.delete(k);
+  const value = cg<T>(path, params, 0);
+  fresh.set(key, { at: now, value });
+  const result = await value;
+  if (result === null && fresh.get(key)?.value === value) fresh.delete(key);
+  return result;
+}
+
 export type MarketCoin = {
   id: string; symbol: string; name: string; image: string; current_price: number; market_cap: number | null; total_volume: number | null;
   price_change_percentage_1h_in_currency?: number | null; price_change_percentage_24h_in_currency?: number | null; price_change_percentage_7d_in_currency?: number | null;

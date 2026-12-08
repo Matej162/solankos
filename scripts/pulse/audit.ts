@@ -1267,7 +1267,10 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
  * TRUMP and Pistacio read "Dead" one day before: day-old cached candles. Independently, through scripts/cg.ts: the
  * token's top pools where it is the base token; the strict bar met on any of them (24 h volume >= $5,000, 24 h trades
  * >= 25, 6 h volume >= 1/24 of the bar) means the live page must not say "Dead". A few well-known tokens and the
- * newest sampled pump.fun token; with --page only (a handful of CoinGecko calls). */
+ * newest sampled pump.fun token; with --page only (a handful of CoinGecko calls).
+ * Age (8 December 2026): an age only when the launch is known, i.e. the oldest top pool is a sampled launchpad's, or a
+ * graduated pump.fun token (a PumpSwap pool and a pump.fun pool or "pump" mint) has CoinGecko's graduation time
+ * (Token Info launchpad_details.completed_at). Otherwise the page shows "Oldest pool" and no "Age" card. */
 {
   const argv = process.argv.slice(2);
   const base = argv.includes("--page") ? argv[argv.indexOf("--page") + 1] : null;
@@ -1292,11 +1295,20 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
         const tx = Number(p.attributes.transactions?.h24?.buys ?? 0) + Number(p.attributes.transactions?.h24?.sells ?? 0);
         return v24 >= 5_000 && tx >= 25 && v6 >= 5_000 / 24;
       });
+      const info = (await cg(`/onchain/networks/solana/tokens/${address}/info`, {})).body as { data?: { attributes?: Record<string, any> } } | null;
+      const lpd = info?.data?.attributes?.launchpad_details;
+      const oldest = own.reduce<(typeof own)[number] | null>((a, b) => (!a || Date.parse(b.attributes.pool_created_at) < Date.parse(a.attributes.pool_created_at) ? b : a), null);
+      const oldestDex = String(oldest?.relationships?.dex?.data?.id ?? "");
+      const isGrad = own.some((p) => p.relationships?.dex?.data?.id === "pumpswap") && (oldestDex === "pump-fun" || address.endsWith("pump"));
+      const ageKnown = isGrad ? !!(lpd?.completed && lpd?.completed_at) : ["pump-fun", "letsbonk-fun", "raydium-launchlab", "meteora-dbc", "bags-fm", "moonit"].includes(oldestDex);
       const html = await (await fetch(`${base}/token?address=${address}`, { headers: { cookie: "pulse_def=strict", "x-forwarded-for": `10.9.9.${Math.floor(Math.random() * 250)}` } })).text();
       const status = html.match(/kpi-value (?:up|down)">([^<]+)</)?.[1] ?? "no status";
       const bad = active && status === "Dead";
       if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
-      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"${bad ? " → WRONG" : ""}`);
+      const ageCard = html.match(/kicker">(Age|Age since graduation|Oldest pool)</)?.[1] ?? "none";
+      const badAge = ageKnown ? ageCard === "Oldest pool" || ageCard === "none" : ageCard !== "Oldest pool" || /last real trade at d/.test(html);
+      if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
+      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), card "${ageCard}"${bad || badAge ? " → WRONG" : ""}`);
     }
     if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }
   }

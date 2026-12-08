@@ -11,7 +11,7 @@ import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
 import { insightFor, INSIGHT_ORDER, pickInsight, planPicks } from "../../lib/core/insight.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
-import { dexName, isStablePair, poolsShowMarket } from "../../lib/core/pools.ts";
+import { dexName, isStablePair, launchOf, poolsShowMarket } from "../../lib/core/pools.ts";
 import { windowSpans } from "../pulse/cache.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
@@ -334,5 +334,22 @@ await test("token report: a token whose own pools traded in the last 24 h is nev
   assert.equal(dexName("raydium-clmm"), "Raydium CLMM");
   assert.equal(dexName("pump-fun"), "pump.fun");
   assert.equal(dexName("some-new-dex"), "Some New Dex");
+});
+test("token report: an age only when the launch is known (BONK, neet have no age; a fresh pump.fun token keeps it)", () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  /* BONK, 8 December 2026: the oldest top pool is an Orca pool from 2023, not a launchpad's */
+  const bonk = launchOf([{ address: "a", dex: "orca", createdAt: at("2026-05-01T00:00:04Z") }, { address: "b", dex: "orca", createdAt: at("2023-07-05T14:33:04Z") }], "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", null);
+  assert.equal(bonk.known, false);
+  assert.equal(bonk.pool.address, "b");
+  /* neet: a graduated pump.fun mint without CoinGecko's graduation time; the PumpSwap pool's date (1 May 2026) is not used */
+  const neet = launchOf([{ address: "s", dex: "pumpswap", createdAt: at("2026-05-01T00:01:39Z") }, { address: "m", dex: "meteora", createdAt: at("2025-05-01T14:06:00Z") }], "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump", null);
+  assert.equal(neet.known, false);
+  assert.equal(neet.graduated, true);
+  /* TIT: graduated with completed_at, measured from it on the migrated pool */
+  const tit = launchOf([{ address: "p", dex: "pump-fun", createdAt: at("2026-12-02T17:47:44Z") }, { address: "s", dex: "pumpswap", createdAt: at("2026-12-02T17:58:18Z") }], "3kBoWjnbVrfHiPtj1D6GQk5ARKkPYkjAYCPnMXvipump", at("2026-12-02T17:58:18Z"), "s");
+  assert.deepEqual([tit.known, tit.graduated, tit.pool.address, tit.at], [true, true, "s", at("2026-12-02T17:58:18Z")]);
+  /* a fresh pump.fun token: its pump.fun pool is the launch */
+  const fresh = launchOf([{ address: "p", dex: "pump-fun", createdAt: 100 }], "LEOpump", null);
+  assert.deepEqual([fresh.known, fresh.graduated, fresh.at], [true, false, 100]);
 });
 console.log(`compute tests: ${passed} passed`);
