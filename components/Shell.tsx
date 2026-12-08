@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { applyTheme, setCookie, storage } from "@/lib/client-prefs";
-import { IconBank, IconCalendar, IconChart, IconCurve, IconDice, IconGrid, IconMenu, IconMethod, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
+import { IconBank, IconCalendar, IconChart, IconCurve, IconDice, IconGrid, IconMenu, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
 
 type Item = { href: string; label: string; icon: React.ReactNode };
 /* Every page has its own icon (3 December 2026): the dashboards, a divider, then the tools. */
@@ -20,7 +20,6 @@ const TOOLS: Item[] = [
   { href: "/token", label: "Token report", icon: <IconSearch /> },
   { href: "/news", label: "News", icon: <IconNews /> },
   { href: "/weekly", label: "Weekly report", icon: <IconCalendar /> },
-  { href: "/method", label: "Method", icon: <IconMethod /> },
 ];
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`));
 
@@ -115,13 +114,13 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
           {/* open sidebar: the settings stand at the foot; collapsed: behind the gear (CSS decides, so the server render matches) */}
           <div className="settings-block">
             <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-            <button className="menu-link" onClick={() => setIntroAgain(true)}>What is Solana Pulse?</button>
+            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined}>Method</Link><button onClick={() => setIntroAgain(true)}>What is Solana Pulse?</button></div>
           </div>
           <button className="nav-item settings-gear" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
           {menu && (
             <div className="menu" role="menu">
               <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-              <button className="menu-link" onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solana Pulse?</button>
+              <div className="foot-links"><Link href="/method" onClick={() => setMenu(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solana Pulse?</button></div>
             </div>
           )}
           <div className="sidebar-foot-text">Data by CoinGecko API · SoSoValue<br />Visual style after Coinlee</div>

@@ -3,16 +3,39 @@ import { Faq } from "@/components/Faq";
 import { LOTTERY_RULE } from "@/lib/core/odds";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { ALIVE_AT_READ_HOURS, DEAD_CHECK_SHARE, DEFINITIONS, HOURLY_RATE_SHARE, YOUNG_HOURS } from "@/lib/core/survival-rules";
+import { LAUNCHPADS } from "@/lib/launchpads";
+import { cached } from "@/lib/server/db";
 
 export const metadata: Metadata = { title: "Method" };
+export const revalidate = 600;
+
+/* "At a glance" (8 December 2026): the sample's size and the latest update come from the cache the pages read */
+type Survival = { computedAt: string; launches: number };
 
 /** How every number is defined. Thresholds are read from the same code that computes them, so this page cannot drift. */
-export default function MethodPage() {
+export default async function MethodPage() {
   const d = DEFINITIONS.default, s = DEFINITIONS.strict;
+  const surv = await cached<Survival>("survival:strict");
+  const pads = LAUNCHPADS.filter((l) => l.id !== "pumpswap").map((l) => l.name);
+  const updated = surv ? new Date(surv.computedAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC" : "–";
+  const glance: Array<[string, React.ReactNode]> = [
+    ["Tokens sampled", surv ? `${surv.launches.toLocaleString("en-US")} new tokens sampled` : "–"],
+    ["Since", "1 Dec 2026, daily capture"],
+    ["Launchpads", pads.join(", ")],
+    ["Refresh", "daily, 18:17 UTC via Vercel Cron"],
+    ["Last update", updated],
+    ["Sources", "CoinGecko API, SoSoValue"],
+  ];
   const usd = (v: number) => `${v.toLocaleString("en-US")} USD`;
   return (
     <div className="content dz">
       <header className="page-head"><div><h1 className="page-title">Method</h1><p className="page-sub">How every number on Solana Pulse is defined and where it comes from. Open a question for the answer.</p></div></header>
+      <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <span className="kicker">At a glance</span>
+        <div className="glance">
+          {glance.map(([k, v]) => (<div key={k}><span>{k}</span><b>{v}</b></div>))}
+        </div>
+      </section>
       <Faq title="About Method" items={[
         { q: "How is the sample taken?", a: <>
         <p style={{ margin: 0 }}>Every day we take a systematic random sample of the new pools CoinGecko indexes on each launchpad: whole pages spread evenly over the day from a random start, so every new pool has the same chance, traded or not. Token traits (GT Score, holder shares, developer share) are stored when the pool is sampled, since CoinGecko shows only their current state.</p>
@@ -39,6 +62,22 @@ export default function MethodPage() {
         </> },
         { q: "Where do the SOL ETF numbers come from?", a: <>
         <p style={{ margin: 0 }}>Daily net flows and net assets of US spot SOL ETFs from SoSoValue. A day on which every fund reports 0 is a real day without flows (SoSoValue publishes it as zero, “Update completed”) and is drawn as a thin line on zero. A day SoSoValue has not published (no row or no value) and a value copied from the previous day are shown as <b>not published</b>, a hatched gap, never as zero. When SoSoValue&apos;s daily total is not out yet but every fund has reported, the total is the funds&apos; sum (on every day with both, they agree to the cent). Cumulative inflows are not shown, as the per-fund sums disagree with the total.</p>
+        </> },
+        { q: "Strict or Default: which should I use?", a: <>
+        <p style={{ margin: 0 }}><b>Strict</b> (the default view): a token is alive when its last 24 h had at least {usd(s.minVolumeUsd)} volume and {s.minTrades} traded minutes ({s.minBuyers} distinct buyers in the daily snapshots). <b>Default</b>: {usd(d.minVolumeUsd)} and {d.minTrades} traded minutes ({d.minBuyers} buyers). Both also need the hour before to carry at least 1/{Math.round(1 / HOURLY_RATE_SHARE)} of the daily volume bar. Strict asks for a market you could actually trade in; Default also counts small, early activity, so its shares are higher and its lifetimes longer.</p>
+        <p style={{ margin: 0 }}>Use Strict for headlines and comparisons; use Default to see how many tokens trade at all. Switch with “Survival definition” at the foot of the sidebar (behind the gear when the sidebar is collapsed); every page shows the same data under the rule you choose, and the choice is remembered.</p>
+        </> },
+        { q: "How are the numbers checked?", a: <>
+        <p style={{ margin: 0 }}>By an independent audit (scripts/pulse/audit.ts) run before every release. It does not use the app&apos;s code: it reads the database again, computes every number with its own implementation of the rules (lifetimes from minute candles, Kaplan–Meier, weights, the lottery, the minimum-alive rule) and compares it with what the pages read, within a stated tolerance.</p>
+        <p style={{ margin: 0 }}>It then opens the pages and checks that each sentence says exactly that: the numbers, the “1 in N” and “k of n”, which launchpad is named or that none is, that no share stands on fewer than {MIN_ALIVE} tokens, that the Insight of the day follows its rule, the SOL ETF days, and that news links open in a new tab with CoinGecko images only. A single mismatch fails the release.</p>
+        </> },
+        { q: "What changed along the way?", a: <>
+        <p style={{ margin: 0 }}><b>Daily captures only</b> (4 Dec 2026): a first-week rebuild (23–30 Nov) is kept but no longer used for any number, because it was read days after launch and would see only the survivors. <b>Weighted by launches</b> (3–4 Dec): each sampled pool counts for the launches it stands for. <b>The minimum-alive rule and k of n</b> (3–4 Dec): a share, a “1 in N” or a named winner needs at least {MIN_ALIVE} tokens behind it, and every share shows k of n.</p>
+        <p style={{ margin: 0 }}><b>PumpSwap is not a launchpad</b> (7 Dec): it is where pump.fun tokens trade after graduation, and most new PumpSwap pools are not graduates, so it is left out of every launch number. <b>The lottery counts only peaks before graduation</b> (7 Dec), on the pool of the entry price. <b>Catch-up windows</b> (8 Dec): a missed or late daily run is filled by a catch-up capture of exactly the hours not yet covered, so windows meet without gaps or overlaps.</p>
+        </> },
+        { q: "Glossary", a: <>
+        <p style={{ margin: 0 }}><b>Bonding curve</b>: the launchpad&apos;s own price formula a new token trades on first; the price rises as tokens are bought. <b>Graduation</b>: the curve completes and the token moves to a regular pool (pump.fun to PumpSwap, others to Raydium or Meteora pools). <b>Real market / alive</b>: the token met the survival definition in the last 24 h (see Strict or Default); <b>ever alive</b>: it did at least once.</p>
+        <p style={{ margin: 0 }}><b>k of n</b>: k tokens out of n behind a share, so you can see how much stands behind it. <b>95% CI</b>: the range the true share most likely lies in (Wilson interval); a small n gives a wide range. <b>Weighted by launches</b>: a sampled token counts for as many launches as it stands for, so pump.fun, sampled in part, is not outweighed by small launchpads sampled whole.</p>
         </> },
         { q: "What are the limits?", a: <>
         <p style={{ margin: 0 }}>The sample covers pools CoinGecko indexes, so the very shortest-lived launches may be undercounted. Liquidity has no history, so “liquidity after graduation” is the latest read. {`Minute candles are read again while a pool is younger than ${YOUNG_HOURS} h or still alive; a dead pool only in a daily check of ${Math.round(DEAD_CHECK_SHARE * 100)}% of dead pools, so a token that comes back after dying can be counted dead (the check measures how often).`} Traits correlate with survival, they do not cause it. The Degen Index is calibrating until there are 14 days of daily data. Honeypot checks are not available on Solana.</p>

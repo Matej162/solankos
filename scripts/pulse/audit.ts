@@ -202,6 +202,9 @@ for (const def of ["strict", "default"] as Def[]) {
   /* page value or null (a point left out, or null in the cache, is "–" on the page) */
   const point = (h: number) => { const p = s?.all.points.find((x: { hours: number }) => x.hours === h); return p ? p.survival * 100 : null; };
   const x100 = (v: number | null | undefined) => (v === null || v === undefined ? null : v * 100);
+  /* Method "At a glance" (8 December 2026): the sampled count is the measured new launches, PumpSwap left out */
+  add(`${def}: new launches sampled`, s?.launches, launches.length, "");
+  if (def === "strict") expect.push({ path: "/method", what: "Method: at a glance", must: ["At a glance", `${launches.length.toLocaleString("en-US")} new tokens sampled`, "1 Dec 2026, daily capture", "daily, 18:17 UTC via Vercel Cron", "CoinGecko API, SoSoValue", "Strict or Default: which should I use?", "How are the numbers checked?", "What changed along the way?", "Glossary"], mustNot: [", PumpSwap<", "<b>PumpSwap,", ", PumpSwap, ", "nav-label\">Method<"] });
   add(`${def}: ever alive, new launches, weighted (%)`, s?.all.everAlivePct, (items.filter((x) => x.l.ever).reduce((a, x) => a + x.w, 0) / sw) * 100, "%");
   for (const h of [1, 24, 72, 168]) add(`${def}: alive at ${h} h (KM, %; "–" under ${MIN_ALIVE} alive: ${aliveCount(items, h)})`, point(h), gate(aliveCount(items, h), km(items, h) * 100), "%");
   const s1 = km(items, 1), a24 = aliveCount(items, 24);
