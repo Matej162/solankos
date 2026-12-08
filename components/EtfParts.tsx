@@ -138,7 +138,7 @@ export function EtfFundTable({ rows, flowDate, head }: { rows: FundRow[]; funds:
   const dates = rows[0]?.flows.map((f) => f.date) ?? [];
   const flowCell = (f: { value: number | null; reason?: string }) => f.value === null
     ? <Tooltip text={`not published${f.reason === "duplicate" ? " (copy of the day before)" : ""}`}><span tabIndex={0} style={{ color: "var(--dim)" }}>–</span></Tooltip>
-    : <span className={f.value > 0 ? "up" : f.value < 0 ? "down" : ""}>{f.value === 0 ? "0" : money(f.value)}</span>;
+    : <span className={f.value > 0 ? "up" : f.value < 0 ? "down" : ""}>{f.value === 0 ? "$0" : money(f.value)}</span>;
   const pctOf = (v: number | null) => (v === null ? "–" : `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}%`);
   const fund = (r: FundRow) => <td style={{ textAlign: "left" }}>{r.name}{r.exchange && <span className="etf-sub">{r.exchange}</span>}</td>;
   return (
