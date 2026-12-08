@@ -35,8 +35,10 @@ async function write(db: Store, key: string, payload: unknown) {
  * The newest capture window (weights.ts), launches only: the one "today's sample" every page shows. A daily window or a
  * catch-up window, whichever was captured last (8 December 2026: a catch-up is sampled the same way, random pages of
  * its window, so it counts wherever a daily one does); only the rebuild of 23–30 November stays out (HEADLINE_KINDS).
- * hours: the window's length (24 for an old daily window; a catch-up's from its span), null when not known.
+ * hours: the window's length from its span (windowSpans: the pools' capture_window, or the run's note for an older
+ * catch-up), 24 for an old daily window, null when not known. The spans are set once per cache run (spansNow).
  */
+let spansNow = new Map<string, { from: string; to: string } | null>();
 function latestWindow(pools: Pool[]) {
   const first = new Map<string, string>(), span = new Map<string, string>();
   for (const p of pools) {
@@ -46,8 +48,8 @@ function latestWindow(pools: Pool[]) {
   }
   const w = launchWindows(pools).filter((x) => x.kind === "daily" || x.kind === "catchup").sort((a, b) => (first.get(a.key) ?? "").localeCompare(first.get(b.key) ?? "")).at(-1);
   if (!w) return null;
-  const x = parseSpan(span.get(w.key));
-  const hours = x ? (x.to - x.from) / 3_600_000 : w.kind === "daily" ? 24 : null;
+  const x = parseSpan(span.get(w.key)), known = spansNow.get(w.key);
+  const hours = x ? (x.to - x.from) / 3_600_000 : known ? (Date.parse(known.to) - Date.parse(known.from)) / 3_600_000 : w.kind === "daily" ? 24 : null;
   return { window: { ...w, capturedFrom: w.capturedFrom ?? first.get(w.key) ?? null }, cohort: pools.filter((p) => p.window_key === w.key && isLaunch(p.launchpad)), hours };
 }
 
@@ -352,6 +354,8 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   const grad = await graduationFacts(db, pools);
   const computedAt = new Date().toISOString();
   const dailyDays = new Set(pools.filter((p) => p.capture_kind === "daily").map((p) => p.cohort_day)).size;
+  /* each window's from–to (the latest sample's length on Overview and Market) */
+  spansNow = await windowSpans(db, pools, launchWindows(pools));
 
   for (const definition of Object.values(DEFINITIONS)) {
     const def = definition.name;
