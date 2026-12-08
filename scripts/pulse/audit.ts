@@ -1098,6 +1098,23 @@ const { outlook } = await import("../../lib/core/outlook.ts");
 console.log(above.length ? `\n1 h above ever alive: ${above.join("; ")}\n` : "\n1 h ≤ ever alive for every launchpad and both definitions (page and independent)\n");
 if (above.length) process.exitCode = 1;
 
+/* ---------- News (8 December 2026): no sample headlines, the Pulse today box, every news link in a new tab ---------- */
+expect.push({ path: "/news", what: "news: Design layout, no sample headlines", must: ["What moved Solana today", "Pulse today", "Solana news", "CoinGecko insights", "SOL ETF net flow"], mustNot: ["Sample headlines", "SAMPLE HEADLINES", "In Pulse data"] });
+{
+  const argv = process.argv.slice(2);
+  const base = argv.includes("--page") ? argv[argv.indexOf("--page") + 1] : null;
+  if (base) {
+    const html = await (await fetch(base + "/news")).text();
+    /* every article link goes to a new tab; images only from CoinGecko's own CDN */
+    const links = [...html.matchAll(/<a [^>]*class="news-link"[^>]*>/g)].map((m) => m[0]);
+    const sameTab = links.filter((a) => !a.includes('target="_blank"')).length;
+    const imgs = [...html.matchAll(/<img [^>]*src="([^"]+)"/g)].map((m) => m[1]).filter((s) => !s.startsWith("/"));
+    const foreign = imgs.filter((s) => !s.startsWith("https://assets.coingecko.com/") && !s.startsWith("https://coin-images.coingecko.com/"));
+    console.log(`news: ${links.length} article links (${sameTab} not in a new tab), ${imgs.length} images (${foreign.length} not from CoinGecko)`);
+    if (sameTab || foreign.length) process.exitCode = 1;
+  }
+}
+
 /* ---------- Insight of the day, written again (8 December 2026) ----------
  * Every candidate's sentence from the numbers above (and two more here), the list of valid candidates and its order, the
  * day's pick by the rule (first valid after yesterday's in the fixed order, none of the last 7 days; else the one shown

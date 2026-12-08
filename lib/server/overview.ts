@@ -143,3 +143,23 @@ export function defFrom(value: string | undefined): Def {
 
 /** The site's address in shared posts: PULSE_SITE_URL (e.g. https://pulse.coinlee.app later), else the Vercel address. */
 export const siteUrl = () => (process.env.PULSE_SITE_URL || "https://solana-pulse-five.vercel.app").replace(/\/$/, "");
+
+/**
+ * Three of today's market numbers for the News page's "Pulse today" box (8 December 2026): SOL price, Solana memecoins'
+ * market cap and the last published SOL ETF net flow. The same CoinGecko requests as overview() (same URL, same
+ * revalidate), so they share its cached responses; the ETF day comes from workspace_cache.
+ */
+export async function pulseToday() {
+  const [price, categories, etf] = await Promise.all([
+    cg<{ solana: { usd: number; usd_market_cap: number; usd_24h_change: number } }>("/simple/price", { ids: "solana", vs_currencies: "usd", include_market_cap: true, include_24hr_change: true }, 300),
+    cg<Category[]>("/coins/categories", {}, 600),
+    cached<{ days: EtfDay[] }>("etf"),
+  ]);
+  const meme = categories?.find((c) => c.id === "solana-meme-coins") ?? null;
+  const etfLatest = [...(etf?.days ?? [])].reverse().find((d) => d.total.flow.value !== null) ?? null;
+  return {
+    sol: price?.solana ? { usd: price.solana.usd, change24: price.solana.usd_24h_change } : null,
+    meme: meme?.market_cap ? { cap: meme.market_cap, change24: meme.market_cap_change_24h ?? null } : null,
+    etf: etfLatest ? { date: etfLatest.date, flow: etfLatest.total.flow.value! } : null,
+  };
+}

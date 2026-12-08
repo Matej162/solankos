@@ -32,7 +32,8 @@ export const trendingPools = () => pools("/onchain/networks/solana/trending_pool
 export const topVolumePools = () => pools("/onchain/networks/solana/pools", { sort: "h24_volume_usd_desc" });
 export type PoolRow = Awaited<ReturnType<typeof trendingPools>>[number];
 
-type NewsItem = { title: string; url: string; source_name?: string; author?: string; posted_at: string; type?: string; related_coin_ids?: string[] };
+/* image: CoinGecko's own copy of the article image (assets.coingecko.com), part of the /news response */
+type NewsItem = { title: string; url: string; image?: string | null; source_name?: string; author?: string; posted_at: string; type?: string; related_coin_ids?: string[] };
 type InsightItem = { title: string; description?: string; posted_at: string; related_coin_ids?: string[] };
 const listOf = <T,>(r: unknown): T[] => (Array.isArray(r) ? (r as T[]) : ((r as { data?: T[] })?.data ?? []));
 

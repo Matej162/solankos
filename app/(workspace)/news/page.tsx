@@ -1,45 +1,50 @@
 import type { Metadata } from "next";
+import { NewsFeed, type FeedItem } from "@/components/NewsFeed";
 import { solanaNews } from "@/lib/server/market";
+import { pulseToday } from "@/lib/server/overview";
 
 export const metadata: Metadata = { title: "News" };
 export const revalidate = 600;
 
 const TOPIC: Record<string, string> = { solana: "Solana", bonk: "BONK", dogwifcoin: "WIF", "pudgy-penguins": "PENGU", "official-trump": "TRUMP", fartcoin: "FARTCOIN" };
+const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
+/** When this page version was built (ISR, at most revalidate seconds old): "2h ago" counts from here. */
+const builtAt = () => Date.now();
+const signed = (v: number, digits = 1) => <span className={v >= 0 ? "up" : "down"}>{v >= 0 ? "+" : "−"}{Math.abs(v).toFixed(digits)}%</span>;
 
+/** News (8 December 2026, after Design's "SP News"): CoinGecko's Solana news and insights, newest first, filtered by
+ * keepNews as before; beside the lead story three of today's market numbers, not about the article. */
 export default async function NewsPage() {
-  const { news, insights } = await solanaNews();
-  const now = Date.parse(news[0]?.posted_at ?? "") || 0;
-  const ago = (iso: string) => {
-    const h = (now - Date.parse(iso)) / 3_600_000;
-    return h < 1 ? "latest hour" : h < 24 ? `${Math.round(h)} h before the newest` : `${Math.round(h / 24)} d before the newest`;
-  };
-  const memeCount = news.filter((n) => n.topic !== "solana").length;
+  const [{ news, insights }, today] = await Promise.all([solanaNews(), pulseToday()]);
+  const now = builtAt();
+  const items: FeedItem[] = [
+    ...news.map((n) => ({ key: n.url, kind: "news" as const, title: n.title, summary: null, url: n.url, image: n.image ?? null, source: n.source_name ?? n.author ?? "News", tag: TOPIC[n.topic] ?? n.topic, postedAt: n.posted_at })),
+    ...insights.map((i, k) => ({ key: `insight-${k}-${i.posted_at}`, kind: "insight" as const, title: i.title, summary: i.description ?? null, url: null, image: null, source: "CoinGecko insights", tag: "Insight", postedAt: i.posted_at })),
+  ].sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+  const rows: Array<[string, React.ReactNode]> = [
+    ["SOL price", today.sol ? <>{`$${today.sol.usd.toFixed(2)}`} {signed(today.sol.change24)}</> : "–"],
+    ["Solana memecoins market cap", today.meme ? <>{usd(today.meme.cap)} {today.meme.change24 !== null && signed(today.meme.change24)}</> : "–"],
+    [`SOL ETF net flow${today.etf ? `, ${new Date(today.etf.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""}`, today.etf ? <span className={today.etf.flow >= 0 ? "up" : "down"}>{today.etf.flow >= 0 ? "+" : "−"}{usd(Math.abs(today.etf.flow))}</span> : "–"],
+  ];
   return (
     <div className="content">
-      <header className="page-head"><div><h1 className="page-title">News</h1><p className="page-sub">Solana news and CoinGecko insights, newest first.</p></div></header>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 2fr) minmax(280px, 1fr)", gap: 22 }}>
-        <section className="panel" style={{ display: "flex", flexDirection: "column" }}>
-          <div className="section-head panel-pad" style={{ paddingBottom: 6 }}><h2 className="section-title">Latest</h2><span className="kicker">{news.length} articles · Solana and the largest Solana memecoins</span></div>
-          {news.map((n) => (
-            <a key={n.url} href={n.url} target="_blank" rel="noopener" style={{ display: "flex", flexDirection: "column", gap: 4, padding: "12px 20px", borderTop: "1px solid var(--line)" }}>
-              <span style={{ fontWeight: 600, lineHeight: 1.35 }}>{n.title}</span>
-              <span className="kpi-sub">{n.source_name ?? n.author ?? "–"} · {new Date(n.posted_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC · {ago(n.posted_at)} · <span className="badge badge-acc">{TOPIC[n.topic] ?? n.topic}</span></span>
-            </a>
-          ))}
-          {!news.length && <p className="section-note panel-pad">No news from CoinGecko right now.</p>}
-          <p className="kpi-sub panel-pad" style={{ margin: 0 }}>{memeCount} of these are about memecoins: CoinGecko has news only for coins with a CoinGecko id, so new launches never have any. Data by CoinGecko API.</p>
-        </section>
-        <section className="panel" style={{ display: "flex", flexDirection: "column", alignSelf: "start" }}>
-          <div className="section-head panel-pad" style={{ paddingBottom: 6 }}><h2 className="section-title">CoinGecko insights</h2><span className="kicker">Solana · {insights.length}</span></div>
-          {insights.map((i, k) => (
-            <div key={k} style={{ display: "flex", flexDirection: "column", gap: 4, padding: "12px 20px", borderTop: "1px solid var(--line)" }}>
-              <b style={{ fontSize: 13.5, lineHeight: 1.35 }}>{i.title}</b>
-              {i.description && <span className="section-note" style={{ fontSize: 12.5 }}>{i.description}</span>}
-              <span className="kpi-sub">{new Date(i.posted_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC</span>
-            </div>
-          ))}
-        </section>
-      </div>
+      <NewsFeed
+        items={items}
+        now={now}
+        head={
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <span className="kicker">News · {new Date(now).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}</span>
+            <h1 className="page-title" style={{ fontSize: 30, letterSpacing: "-0.025em" }}>What moved Solana today</h1>
+          </div>
+        }
+        aside={
+          <div className="news-pulse">
+            <div className="news-pulse-head"><span>Pulse today</span><a href="/market">Market →</a></div>
+            {rows.map(([k, v]) => (<div key={k} className="news-pulse-row"><span>{k}</span><b>{v}</b></div>))}
+          </div>
+        }
+      />
+      <footer className="src">News and insights from the CoinGecko API (images are CoinGecko&apos;s copies) · links open the original article · Pulse today: CoinGecko API, SoSoValue.</footer>
     </div>
   );
 }
