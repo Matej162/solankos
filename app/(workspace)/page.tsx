@@ -265,7 +265,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/highlights" kicker="Today's lifespans" action="Open highlights" foot={hl ? `longest: daily captures (${hl.stillAlive} alive of ${n(hl.sampled)}) · fastest: latest sample (${hl.deathsInCohort} deaths of ${n(hl.cohortSize)}) · floor ${hl.floorMinutes} min` : "no data"}>
+        <Card href="/highlights" kicker="Today's lifespans" action="Open highlights" foot={hl ? `longest: daily captures (${hl.stillAlive} alive of ${n(hl.sampled)}) · fastest: today's sample (${hl.deathsInCohort} deaths of ${n(hl.cohortSize)}) · floor ${hl.floorMinutes} min` : "no data"}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--up)" }}>Longest alive</span>
             {longest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
@@ -274,7 +274,7 @@ export default async function OverviewPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--down)" }}>Fastest death<Info text={hl ? `Measurement floor: a token needs ${hl.floorMinutes} traded minutes to count as alive, so no death before about ${hl.floorMinutes} min can be seen.` : "Measurement floor"} /></span>
             {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
-            {!fastest.length && <span className="ex-note">No death in the latest sample.</span>}
+            {!fastest.length && <span className="ex-note">No death in today&apos;s sample.</span>}
           </div>
         </Card>
 

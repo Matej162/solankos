@@ -26,10 +26,11 @@ function niceTicks(min: number, max: number, count = 5) {
 const pad = { l: 58, r: 70, t: 12, b: 26 };
 
 /**
- * Single-series area chart: one line, a soft fill, recessive grid, crosshair and tooltip on hover, the last value as a
- * pill at the right end. Points marked `reconstructed` are drawn dashed (and the tooltip says so).
+ * Single-series area chart: one line, a soft fill, recessive grid, crosshair and tooltip on hover (the SOL ETF tooltip:
+ * date, then a dot, the series and its value; 8 December 2026), the last value as a pill at the right end. Points marked
+ * `reconstructed` are drawn dashed (and the tooltip says so).
  */
-export function AreaChart({ points, height = 300, format = fmtUsd, label }: { points: Point[]; height?: number; format?: (v: number) => string; label: string }) {
+export function AreaChart({ points, height = 300, format = fmtUsd, label, tipLabel }: { points: Point[]; height?: number; format?: (v: number) => string; label: string; tipLabel?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [hover, setHover] = useState<number | null>(null);
@@ -93,9 +94,10 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label }: { po
         )}
       </svg>
       {h && (
-        <div className="chart-tip" style={tipAt(geo.x(h.t) / width, geo.y(h.v) - 24, { minTop: 4, maxTop: height - 64 })}>
-          <div style={{ fontWeight: 600 }}>{format(h.v)}</div>
-          <div style={{ color: "var(--dim)" }}>{new Date(h.t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: geo.span <= 2 * 86_400_000 ? "short" : undefined, timeZone: "UTC" })}{h.reconstructed ? " · reconstructed" : ""}</div>
+        <div className="etf-tip" style={tipAt(geo.x(h.t) / width, geo.y(h.v) - 24, { minTop: 4, maxTop: height - 80 })}>
+          <b>{new Date(h.t).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: geo.span <= 2 * 86_400_000 ? "short" : undefined, timeZone: "UTC" })}</b>
+          <span className="etf-tip-row"><span><i style={{ background: "var(--spark)" }} />{tipLabel ?? label}</span><b>{format(h.v)}</b></span>
+          {h.reconstructed && <span style={{ color: "var(--text2)" }}>reconstructed</span>}
         </div>
       )}
     </div>

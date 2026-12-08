@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { AreaChart } from "@/components/AreaChart";
+import { MemeCapChart } from "@/components/MemeCapChart";
 import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { EmbedButton } from "@/components/EmbedButton";
 import { MoversTable } from "@/components/MoversTable";
@@ -8,8 +8,7 @@ import { SolPriceChart } from "@/components/SolPriceChart";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
-import { tooFew } from "@/lib/core/best";
-import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence, sampleText } from "@/lib/server/overview";
+import { asOf, defFrom, insightOfDay, memeMovers, overview, sampleText } from "@/lib/server/overview";
 
 export const metadata: Metadata = { title: "Market" };
 export const revalidate = 300;
@@ -17,19 +16,12 @@ export const revalidate = 300;
 const usd = (v: number | null | undefined, digits = 2) => (v === null || v === undefined ? "–" : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(digits)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
 const change = (v: number | null | undefined, unit = "%") =>
   v === null || v === undefined || !Number.isFinite(v) ? <span style={{ color: "var(--dim)" }}>–</span> : <span className={v >= 0 ? "up" : "down"}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(unit === " pts" ? 2 : 1)}{unit}</span>;
-const weekAgo = (points: Array<{ t: number; v: number }>) => {
-  if (points.length < 8) return null;
-  const last = points.at(-1)!;
-  const before = [...points].reverse().find((p) => p.t <= last.t - 7 * 86_400_000);
-  return before ? ((last.v - before.v) / before.v) * 100 : null;
-};
 
 /** The market around the sample (moved from the Overview on 4 December 2026): SOL, memecoins, stablecoins, ETF flows,
  * meme dominance, the Degen Index parts and the movers. The Overview's market strip links here. */
 export default async function MarketPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [o, movers] = await Promise.all([overview(def), memeMovers()]);
-  const sentence = marketSentence(o);
   const cohort = o.pulse?.cohort ?? null;
   const insightList = o.pulse?.insights ?? [];
   const insight = insightOfDay(insightList);
@@ -38,7 +30,6 @@ export default async function MarketPage() {
   const firstDaily = o.degen?.windows?.[0]?.window.split("|")[1];
   const indexFrom = firstDaily ? new Date(Date.parse(firstDaily) + (minDays - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
   const latestWindow = o.degen?.windows?.at(-1);
-  const solW = weekAgo(o.solPoints);
   const shareText = insight ? `${insight.highlight} ${insight.text} (${insight.note}). Data by CoinGecko API, via Solana Pulse` : "";
 
   return (
@@ -54,11 +45,10 @@ export default async function MarketPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head">
           <h2 className="section-title">Market Overview</h2><span className="live-dot">LIVE</span>
-          {sentence && <span className="section-note">{sentence}</span>}
         </div>
         <div className="panel">
-          <div className="grid-kpi">
-            <div className="kpi" id="sol"><span className="kicker">SOL price</span><span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h{solW !== null && <> · {change(solW)} w/w</>}</span></div>
+          <div className="grid-kpi grid-kpi-7">
+            <div className="kpi" id="sol"><span className="kicker">SOL price</span><span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
             <div className="kpi"><span className="kicker">SOL market cap</span><span className="kpi-value">{usd(o.sol?.usd_market_cap)}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
             <div className="kpi" id="memecoins"><span className="kicker">Solana memecoins</span><span className="kpi-value">{usd(o.meme?.market_cap)}</span><span className="kpi-sub">{change(o.meme?.market_cap_change_24h)} 24h</span></div>
             <div className="kpi">
@@ -69,7 +59,7 @@ export default async function MarketPage() {
             <div className="kpi" id="stablecoins">
               <span className="kicker">Stablecoins<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
               <span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</span>
-              <span className="kpi-sub">{o.stableChange !== null ? <>{change(o.stableChange)} since last daily record</> : `daily record from ${o.measuredFrom ?? "–"}`}</span>
+              <span className="kpi-sub">{change(o.stableChange)} 1d</span>
             </div>
             <div className="kpi">
               <span className="kicker">SOL ETF net flow</span>
@@ -77,15 +67,8 @@ export default async function MarketPage() {
               <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"}</span>
             </div>
             <div className="kpi">
-              <span className="kicker">Sampled today<Info text="Our latest daily random sample of new launches (every launchpad except PumpSwap, whose pools are graduated tokens): sampled tokens one hour old or more, and how many were still alive one hour after launch. The share is weighted by launches indexed per launchpad." /></span>
+              <span className="kicker">Sampled today<Info text={`Today's sample (every capture window of the last ~24 h, every launchpad except PumpSwap): tokens one hour old or more / how many were still alive one hour after launch${cohort ? ` (${cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% weighted by launches` : "too few alive for a share"}; ${sampleText(cohort)})` : ""}.`} /></span>
               <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>{def}</span></span>
-              <span className="kpi-sub">{cohort && cohort.eligible1h ? (cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% alive at 1h · sample n=${cohort.eligible1h}` : `share not shown: ${tooFew(cohort.alive1h)}`) : "no daily sample yet"}</span>
-            </div>
-            <div className="kpi" style={{ background: "var(--acc-tint)" }}>
-              <span className="kicker" style={{ display: "flex", justifyContent: "space-between", gap: 4, whiteSpace: "nowrap" }}>Degen index <span className="badge badge-warn" style={{ padding: "1px 4px", letterSpacing: "0.02em" }}>Calibrating</span></span>
-              <span className="kpi-value" style={{ fontSize: 15 }}>{degenDays} of {minDays} days</span>
-              <div style={{ height: 6, borderRadius: 3, background: "var(--chip)", overflow: "hidden" }}><div style={{ width: `${Math.min(100, (degenDays / minDays) * 100)}%`, height: "100%", background: "var(--sol-gradient)" }} /></div>
-              <span className="kpi-sub">{indexFrom ? `index from ${indexFrom}` : "needs daily data"}</span>
             </div>
           </div>
 
@@ -124,7 +107,7 @@ export default async function MarketPage() {
               {insight ? (
                 <>
                   <p style={{ margin: 0, fontSize: 19, lineHeight: 1.35, fontWeight: 600 }}>
-                    <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{insight.highlight}</span> {insight.text} <span style={{ color: "var(--dim)", fontWeight: 400, fontSize: 15 }}>({insight.note})</span>
+                    <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{insight.highlight}</span> {insight.text}.<Info text={insight.note} />
                   </p>
                   <div style={{ display: "flex", gap: 8, marginTop: "auto" }}>
                     <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener">Share on X</a>
@@ -136,26 +119,21 @@ export default async function MarketPage() {
           </div>
 
           <div className="panel-pad" style={{ borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div className="section-head"><h3 className="section-title" style={{ fontSize: 14.5 }}>SOL Price</h3><span className="kicker">Mkt cap <b style={{ color: "var(--text)" }}>{usd(o.sol?.usd_market_cap)}</b> · 24h <b style={{ color: "var(--text)" }}>{o.sol ? `${o.sol.usd_24h_change.toFixed(1)}%` : "–"}</b></span></div>
+            <SolPriceChart initial={o.solPoints} head={<>
+              <h3 className="section-title" style={{ fontSize: 14.5 }}>SOL Price</h3>
+              <span className="kicker">Mkt cap <b style={{ color: "var(--text)" }}>{usd(o.sol?.usd_market_cap)}</b> · 24h <b style={{ color: "var(--text)" }}>{o.sol ? `${o.sol.usd_24h_change.toFixed(1)}%` : "–"}</b></span>
               <EmbedButton path="/embed/sol-price" title="SOL price" />
-            </div>
-            {solSentence(o.solPoints) && <p className="section-note" style={{ margin: 0 }}>{solSentence(o.solPoints)}</p>}
-            <SolPriceChart initial={o.solPoints} />
+            </>} />
           </div>
 
           <div className="panel-pad" style={{ borderTop: "1px solid var(--line)", display: "flex", flexDirection: "column", gap: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              <div className="section-head">
-                <h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Memecoins Market Cap</h3>
-                <span className="kicker">Now <b style={{ color: "var(--text)" }}>{usd(o.meme?.market_cap)}</b> · dominance <b style={{ color: "var(--text)" }}>{o.memeDom?.toFixed(1) ?? "–"}%</b></span>
-                <span className="badge badge-warn">Reconstructed history</span>
-              </div>
+            <MemeCapChart points={o.memeSeries} head={<>
+              <h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Memecoins Market Cap</h3>
+              <span className="kicker">Now <b style={{ color: "var(--text)" }}>{usd(o.meme?.market_cap)}</b> · dominance <b style={{ color: "var(--text)" }}>{o.memeDom?.toFixed(1) ?? "–"}%</b></span>
+              <span className="badge badge-warn">Reconstructed history</span>
+              <Info text={`Dashed: reconstructed · solid: measured daily${o.measuredFrom ? ` from ${o.measuredFrom}` : ""}.`} />
               <EmbedButton path="/embed/memecoins" title="Solana memecoins market cap" />
-            </div>
-            {memeSentence(o.memeSeries) && <p className="section-note" style={{ margin: 0 }}>{memeSentence(o.memeSeries)}</p>}
-            <AreaChart points={o.memeSeries} label="Solana memecoins market cap" />
-            <span className="src">dashed: reconstructed · solid: measured daily{o.measuredFrom ? ` from ${o.measuredFrom}` : ""}</span>
+            </>} />
           </div>
         </div>
       </section>

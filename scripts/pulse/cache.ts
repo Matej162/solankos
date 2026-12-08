@@ -31,30 +31,11 @@ async function write(db: Store, key: string, payload: unknown) {
   );
 }
 
-/**
- * The newest capture window (weights.ts), launches only: the one "today's sample" every page shows. A daily window or a
- * catch-up window, whichever was captured last (8 December 2026: a catch-up is sampled the same way, random pages of
- * its window, so it counts wherever a daily one does); only the rebuild of 23–30 November stays out (HEADLINE_KINDS).
- * hours: the window's length from its span (windowSpans: the pools' capture_window, or the run's note for an older
- * catch-up), 24 for an old daily window, null when not known. The spans are set once per cache run (spansNow).
- */
+/** Each window's from–to (windowSpans), set once per cache run before the payloads are written. */
 let spansNow = new Map<string, { from: string; to: string } | null>();
-function latestWindow(pools: Pool[]) {
-  const first = new Map<string, string>(), span = new Map<string, string>();
-  for (const p of pools) {
-    if (!isLaunch(p.launchpad)) continue;
-    const c = first.get(p.window_key); if (!c || p.captured_at < c) first.set(p.window_key, p.captured_at);
-    if (p.capture_window) span.set(p.window_key, p.capture_window);
-  }
-  const w = launchWindows(pools).filter((x) => x.kind === "daily" || x.kind === "catchup").sort((a, b) => (first.get(a.key) ?? "").localeCompare(first.get(b.key) ?? "")).at(-1);
-  if (!w) return null;
-  const x = parseSpan(span.get(w.key)), known = spansNow.get(w.key);
-  const hours = x ? (x.to - x.from) / 3_600_000 : known ? (Date.parse(known.to) - Date.parse(known.from)) / 3_600_000 : w.kind === "daily" ? 24 : null;
-  return { window: { ...w, capturedFrom: w.capturedFrom ?? first.get(w.key) ?? null }, cohort: pools.filter((p) => p.window_key === w.key && isLaunch(p.launchpad)), hours };
-}
 
 /**
- * The windows behind "Today's sample" (Overview, Market; 8 December 2026, Matej): every daily and catch-up window that
+ * The windows behind "Today's sample" (Overview, Market, Highlights, and the day Weekly ends on; 8 December 2026, Matej): every daily and catch-up window that
  * covers part of the last ~24 h, i.e. of the 24 h before the newest window's end, not only the newest one (a short
  * catch-up alone would be a small sample). Each window is taken whole; the text says how many hours they span.
  * Spans: the pools' capture_window, else windowSpans (spansNow), else an old daily window's 24 h before its capture.
@@ -116,9 +97,9 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   /* null (left out) under MIN_ALIVE tokens alive at 24 h, as on Survival */
   if (c1 && c1.p24GivenX !== null && kz.p24 !== null) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch, ${definition.name}, weighted by launches, ${c1.atRiskAtX} alive at 1 h of n=${kz.pools} sampled`, link: "/survival" });
   const median = kz.deathQuartilesAmongAlive[1];
-  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market (Kaplan–Meier: tokens still alive count as alive)", note: `${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
+  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", note: `Kaplan–Meier, tokens still alive count as alive; ${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
-  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch, and the new pool is left almost empty", note: (() => { const q = liquidityByLaunchpad(liquidity)["meteora-dbc"]; return q && q.median !== null ? `median liquidity after ${fmtLiquidity(q.median)} (n=${q.known} with a known liquidity), sample n=${dbc.graduated}` : `sample n=${dbc.graduated}`; })(), link: "/launchpads" });
+  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch", note: (() => { const q = liquidityByLaunchpad(liquidity)["meteora-dbc"]; return q && q.median !== null ? `n=${dbc.graduated} graduations; the new pool's median liquidity after graduation is ${fmtLiquidity(q.median)} (n=${q.known} with a known liquidity)` : `n=${dbc.graduated} graduations`; })(), link: "/launchpads" });
   return out;
 }
 
@@ -204,7 +185,8 @@ function launchHour(pools: Pool[], definition: Definition, launchpads: string[])
 async function highlights(db: Store, all: Pool[], definition: Definition) {
   /* New launches only: a PumpSwap pool's clock starts at graduation, so it is not a launch story */
   const pools = all.filter((p) => isLaunch(p.launchpad));
-  const latest = latestWindow(all);
+  /* the same windows as Today's sample: every capture window of the last ~24 h (8 December 2026) */
+  const latest = recentWindows(all);
   const rows = await db.all<{ address: string; token_address: string; token_image: string | null }>("SELECT address, token_address, token_image FROM pools");
   const tokens = new Map(rows.map((r) => [r.address, r.token_address]));
   /* logos stored at capture (Token Info image_url, 5 December 2026); none before that: the page draws the initial */
@@ -229,7 +211,7 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
   const deathsAtFloor = deaths.filter((p) => life.get(p.address)!.hours * 60 < floorMinutes + 5).length;
   return {
     floorMinutes, deathsAtFloor,
-    cohortSize: cohort.length, windowEnd: latest?.window.capturedFrom ?? null, windowHours: latest?.hours ?? null,
+    cohortSize: cohort.length, windowEnd: latest?.end ?? null, windowHours: latest?.hours ?? null,
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
     launchpadOfDay: best, launchpadOfDayWhy: bestWhy, launchpadRanking: byLp,
     fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,
@@ -440,8 +422,9 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
   /* Weekly report: the 7 closed UTC days before the day of the latest daily capture, and the 7 before those. The page
    * reads the market at the same end (00:00 UTC of that day), so every number in the report ends on the same day. */
   {
-    const w = latestWindow(pools)?.window;
-    const ref = w?.capturedFrom ? Date.parse(w.capturedFrom) : Date.now();
+    /* the day the newest capture window ends (the windows of Today's sample, 8 December 2026); every window in the week counts */
+    const recent = recentWindows(pools);
+    const ref = recent ? Date.parse(recent.end) : Date.now();
     const end = Math.floor(ref / 86_400_000) * 86_400;
     for (const definition of Object.values(DEFINITIONS)) {
       await write(db, `weekly:${definition.name}`, { computedAt, definition: definition.name, current: week(pools, definition, end - 7 * 86_400, end, chase.graduatedAt), previous: week(pools, definition, end - 14 * 86_400, end - 7 * 86_400, chase.graduatedAt) });
