@@ -9,7 +9,7 @@ import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { tooFew } from "@/lib/core/best";
-import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence, windowText } from "@/lib/server/overview";
+import { asOf, defFrom, insightOfDay, marketSentence, memeMovers, memeSentence, overview, solSentence, sampleText } from "@/lib/server/overview";
 
 export const metadata: Metadata = { title: "Market" };
 export const revalidate = 300;
@@ -165,7 +165,7 @@ export default async function MarketPage() {
         { q: "What is meme dominance?", a: <p>The market cap of CoinGecko&apos;s “Solana Meme” category divided by SOL&apos;s market cap. Stablecoin dominance is USDC + USDT issued on Solana divided by SOL&apos;s market cap.</p> },
         { q: "Why is part of the memecoin chart dashed?", a: <p>{o.recon ? `Before our daily record started, the history is rebuilt from today's top ${o.recon.top} memecoins (${o.recon.date}; they were ${o.recon.coveragePct}% of the category that day), so it understates the past. From ${o.measuredFrom ?? "the first daily record"} the line is the category's own daily value.` : "Before our daily record started, the history is rebuilt from today's largest memecoins and understates the past."}</p> },
         { q: "What is the Degen Index?", a: <p>{`A daily score of launch activity, first-hour buying and survival, each ranked against the last 30 days. It needs ${minDays} days of daily data and we have ${degenDays}${indexFrom ? `; the first value appears on ${indexFrom}` : ""}. Until then the page shows its parts.`}</p> },
-        { q: "What is “sampled today”?", a: <p>{cohort ? `Our latest random sample of new launches (every launchpad except PumpSwap): ${cohort.eligible1h} tokens at least an hour old, of about ${Math.round(cohort.launchesPerDay).toLocaleString("en-US")} launches indexed in the ${windowText(cohort.windowHours)} before the capture of ${cohort.window.split("|")[1]}. The share alive at 1 h is weighted by launches per launchpad.` : "Our latest daily random sample of new launches; none yet."}</p> },
+        { q: "What is “sampled today”?", a: <p>{cohort ? `Our random sample of new launches over every capture window of the last ~24 h (every launchpad except PumpSwap): ${sampleText(cohort)}, counting tokens at least an hour old. The share alive at 1 h is weighted by launches per launchpad.` : "Our latest daily random sample of new launches; none yet."}</p> },
         { q: "Where does the data come from?", a: <p>Market data from the CoinGecko API (prices, categories, on-chain supply), SOL ETF flows from SoSoValue, and survival figures from our own daily sample.</p> },
       ]} />
       <footer className="src">Data by CoinGecko API (market, on-chain) · SoSoValue (SOL ETF) · Pulse figures from our daily sample.</footer>

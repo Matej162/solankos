@@ -28,8 +28,8 @@ const RULES = { default: { v: 500, t: 10 }, strict: { v: 5_000, t: 25 } } as con
 type Def = keyof typeof RULES;
 
 const db = await openDb();
-const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_window: string | null; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; curve_completed: number | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null; websites: string | null; twitter_handle: string | null; telegram_handle: string | null; discord_url: string | null }>(
-  `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_window, p.capture_kind, p.cohort_day, p.sample_pages_total, p.sample_page, p.migrated_pool, p.curve_completed,
+const pools = await db.all<{ address: string; token_address: string; name: string; launchpad: string; created_at: string; captured_at: string; capture_window: string | null; age_hours_at_capture: number | null; capture_kind: string; cohort_day: string; sample_pages_total: number | null; sample_page: number | null; migrated_pool: string | null; curve_completed: number | null; observed_at: string | null; fetched_pools: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null; websites: string | null; twitter_handle: string | null; telegram_handle: string | null; discord_url: string | null }>(
+  `SELECT p.address, p.token_address, p.name, p.launchpad, p.created_at, p.captured_at, p.capture_window, p.age_hours_at_capture, p.capture_kind, p.cohort_day, p.sample_pages_total, p.sample_page, p.migrated_pool, p.curve_completed,
           p.info_status, p.gt_score, p.top10_pct, p.dev_holding_pct, p.has_developer, p.websites, p.twitter_handle, p.telegram_handle, p.discord_url,
           f.observed_at, f.pools AS fetched_pools
      FROM pools p LEFT JOIN lifetime_fetch f ON f.address = p.address`
@@ -54,6 +54,8 @@ const firstOpenRows = (await db.all<{ address: string; t: number; open: number |
 const liqGrads = await db.all<{ address: string; launchpad: string; reserve_usd: number | null }>("SELECT g.address, p.launchpad, g.reserve_usd FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad != 'pumpswap' AND p.capture_kind != 'backfill'");
 const liqSnaps = await db.all<{ address: string; reserve_usd: number | null; day: string }>("SELECT address, reserve_usd, day FROM snapshots WHERE source_pool IS NOT NULL AND source_pool != address AND missing = 0 AND reserve_usd IS NOT NULL ORDER BY day");
 const gradRows = await db.all<{ address: string; migrated_created_at: string | null }>("SELECT address, migrated_created_at FROM graduations WHERE migrated_created_at IS NOT NULL");
+/* catch-up runs, for the spans of old catch-up windows (Today's sample, 8 December 2026) */
+const catchupRuns = await db.all<{ started_at: string; note: string | null }>("SELECT started_at, note FROM runs WHERE job = 'capture-catchup' ORDER BY started_at");
 await db.close();
 /* daily capture and catch-ups only; the rebuild stays stored, so every count below is checked against both */
 const HEADLINE = new Set(["daily", "catchup"]);
@@ -93,6 +95,26 @@ const measured = used.filter((p) => p.observed_at);
 const midDay = (span: string) => { const [a, b] = span.split("/").map(Date.parse); return new Date((a + b) / 2).toISOString().slice(0, 10); };
 const windowOf = (p: (typeof pools)[number]) => (p.capture_kind === "daily" ? `daily|${p.captured_at.slice(0, 10)}` : p.capture_kind === "catchup" && p.capture_window ? `catchup|${midDay(p.capture_window)}|${p.capture_window}` : `${p.capture_kind}|${p.cohort_day}`);
 /* the latest sample (8 December 2026): the daily or catch-up window captured last (first capture time), launches only */
+/* Today's sample (8 December 2026): every daily and catch-up window ending in the 24 h before the newest window's end,
+ * among measured launches. Spans written again: capture_window; an old daily window the 24 h before its first capture;
+ * an old catch-up the run's "window A-Bh" before the run that started last before its first capture. */
+const recentKeys = (list: Array<(typeof pools)[number]>) => {
+  const by = new Map<string, Array<(typeof pools)[number]>>();
+  for (const p of list) if (p.launchpad !== "pumpswap" && (p.capture_kind === "daily" || p.capture_kind === "catchup")) (by.get(windowOf(p)) ?? by.set(windowOf(p), []).get(windowOf(p))!).push(p);
+  const spans: Array<{ key: string; from: number; to: number }> = [];
+  for (const [key, g] of by) {
+    const cw = g.find((p) => p.capture_window)?.capture_window;
+    const first = g.map((p) => p.captured_at).sort()[0];
+    if (cw) { const [a, b] = cw.split("/").map(Date.parse); spans.push({ key, from: a, to: b }); continue; }
+    if (key.startsWith("daily|")) { spans.push({ key, from: Date.parse(first) - 86_400_000, to: Date.parse(first) }); continue; }
+    const run = [...catchupRuns].reverse().find((r) => r.started_at <= first);
+    const m = /window (d+)-(d+)h/.exec(run?.note ?? "");
+    if (run && m) { const t = Date.parse(run.started_at); spans.push({ key, from: t - Number(m[2]) * 3_600_000, to: t - Number(m[1]) * 3_600_000 }); }
+  }
+  if (!spans.length) return { keys: new Set<string>(), hours: 0 };
+  const end = Math.max(...spans.map((x) => x.to)), chosen = spans.filter((x) => x.to > end - 86_400_000);
+  return { keys: new Set(chosen.map((x) => x.key)), hours: (end - Math.min(...chosen.map((x) => x.from))) / 3_600_000 };
+};
 const latestKey = (list: Array<(typeof pools)[number]>) => {
   const first = new Map<string, string>();
   for (const p of list) if (p.launchpad !== "pumpswap" && (p.capture_kind === "daily" || p.capture_kind === "catchup")) { const k = windowOf(p), c = first.get(k); if (!c || p.captured_at < c) first.set(k, p.captured_at); }
@@ -206,9 +228,9 @@ for (const def of ["strict", "default"] as Def[]) {
   const pf = measured.filter((p) => p.launchpad === "pump-fun" && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 86_400_000);
   const never = pf.filter((p) => !life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever).length;
   add(`${def}: pump.fun never alive (%)`, s?.neverAlive.find((r: { launchpad: string }) => r.launchpad === "pump-fun")?.pct, (never / pf.length) * 100, "%");
-  /* today's sample (Overview): latest daily window, launches, observed >= 1 h */
-  const latest = latestKey(launches);
-  const today = items.filter((x) => windowOf(x.p) === latest && Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 3_600_000);
+  /* today's sample (Overview): the windows of the last ~24 h, launches, observed >= 1 h */
+  const recent = recentKeys(launches).keys;
+  const today = items.filter((x) => recent.has(windowOf(x.p)) && Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 3_600_000);
   const o = cache.get(`overview:${def}`)?.cohort;
   add(`${def}: sample today, n (Overview)`, o?.eligible1h, today.length, "");
   add(`${def}: sample today, alive 1 h (pools)`, o?.alive1h, today.filter((x) => x.l.hours > 1).length, "");
@@ -232,8 +254,8 @@ for (const def of ["strict", "default"] as Def[]) {
     sums.set(win, (sums.get(win) ?? 0) + Math.max(g.pages * 20, g.measured));
   }
   const daily = [...sums.entries()].filter(([k]) => k.startsWith("daily|")).sort();
-  const lk = latestKey(used);
-  add("launches indexed, latest sample's window (Overview)", cache.get("overview:strict")?.cohort?.launchesPerDay, lk ? sums.get(lk) ?? null : null, "");
+  const rk = recentKeys(measured).keys;
+  add("launches indexed, windows of the last ~24 h (Overview)", cache.get("overview:strict")?.cohort?.launchesPerDay, rk.size ? [...rk].reduce((a, k) => a + (sums.get(k) ?? 0), 0) : null, "");
   const mean = daily.reduce((s, [, v]) => s + v, 0) / daily.length;
   const league = cache.get("league:strict")?.rows.reduce((s: number, r: { launchesPerDay: number | null }) => s + (r.launchesPerDay ?? 0), 0);
   add("launches indexed / day, mean of daily captures (League sum)", league, mean, "");
@@ -563,7 +585,7 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
   for (const def of ["strict", "default"] as Def[]) {
     const odds = cache.get(`odds:${def}`);
     for (const [label, key, filter, weighted] of [["pump.fun", "traits", (lp: string) => lp === "pump-fun", false], ["all launches", "traitsLaunches", (lp: string) => lp !== "pumpswap", true]] as const) {
-      const base = measured.filter((p) => filter(p.launchpad) && p.capture_kind !== "backfill" && Number(p.info_status) === 200 && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 86_400_000);
+      const base = measured.filter((p) => filter(p.launchpad) && p.capture_kind !== "backfill" && p.age_hours_at_capture !== null && Number(p.age_hours_at_capture) <= 24 && Number(p.info_status) === 200 && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 86_400_000);
       const lives = new Map(base.map((p) => [p.address, life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def)]));
       const ever = new Map(base.map((p) => [p.address, lives.get(p.address)!.ever]));
       /* alive at 24 h (6 December 2026): every token here was read at least 24 h after launch */
@@ -572,7 +594,7 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
       const shareOf24 = (g: typeof base) => share(g.map((p) => ({ hit: !!at24.get(p.address), w: weighted ? weight(p) : 1 })));
       const page = odds?.[key];
       /* early trading: its own base (daily, read >= 25 h after launch); hit = a real trade at 25 h or later */
-      const earlyBase = measured.filter((p) => filter(p.launchpad) && p.capture_kind !== "backfill" && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 25 * 3_600_000);
+      const earlyBase = measured.filter((p) => filter(p.launchpad) && p.capture_kind !== "backfill" && p.age_hours_at_capture !== null && Number(p.age_hours_at_capture) <= 24 && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 25 * 3_600_000);
       const dayHit = new Map(earlyBase.map((p) => { const c = Date.parse(p.created_at) / 1000; return [p.address, life(p.address, c, Date.parse(p.observed_at!) / 1000, def).last >= c + 25 * 3_600]; }));
       const earlyBands = EARLY.map(([b, lo, hi]) => { const g = earlyBase.filter((p) => { const m = tradedIn15(p.address, Date.parse(p.created_at) / 1000); return m >= lo && m <= hi; }); const sh = share(g.map((p) => ({ hit: !!dayHit.get(p.address), w: weighted ? weight(p) : 1 }))); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; });
       const pageEarly = page?.traits?.find((t: { id: string }) => t.id === "early");
@@ -809,8 +831,8 @@ for (const def of ["strict", "default"] as Def[]) {
   }
   /* today's sample */
   const launches = measured.filter((p) => p.launchpad !== "pumpswap");
-  const latest = latestKey(launches);
-  const today = launches.filter((p) => windowOf(p) === latest && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 3_600_000).map((p) => ({ p, w: weight(p), l: lifeOf(p) }));
+  const recent = recentKeys(launches).keys;
+  const today = launches.filter((p) => recent.has(windowOf(p)) && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 3_600_000).map((p) => ({ p, w: weight(p), l: lifeOf(p) }));
   const t = cache.get(`overview:${def}`)?.cohort?.today;
   const part = (test: (l: Life) => boolean) => share(today.map((x) => ({ hit: test(x.l), w: x.w })));
   const never = part((l) => !l.ever), died = part((l) => l.ever && !l.alive), still = part((l) => l.alive);
@@ -820,8 +842,8 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: Overview today, still alive (tokens)`, t?.alive.k, still.k, "");
   add(`${def}: Overview today, n`, t?.never.n, today.length, "");
   if (def === "strict") {
-    const launchesLatest = [...groups.entries()].filter(([key]) => key.slice(0, key.lastIndexOf("|")) === latest && !key.endsWith("|pumpswap")).reduce((a, [, g]) => a + Math.max(g.pages * 20, g.measured), 0);
-    expect.push({ path: "/", what: "Q&A: today's sample", must: [`${big(today.length)} tokens were at least an hour old at their last read, out of about ${big(launchesLatest)} launches indexed`], mustNot: [] });
+    const launchesLatest = [...groups.entries()].filter(([key]) => recent.has(key.slice(0, key.lastIndexOf("|"))) && !key.endsWith("|pumpswap")).reduce((a, [, g]) => a + Math.max(g.pages * 20, g.measured), 0);
+    expect.push({ path: "/", what: "Q&A: today's sample", must: [`${big(today.length)} tokens of ~${big(launchesLatest)} launches in the last `], mustNot: [] });
   }
   /* the three parts are every token once */
   if (t && t.never.k + t.died.k + t.alive.k !== t.never.n) rule.push(`${def} Overview today: ${t.never.k} + ${t.died.k} + ${t.alive.k} tokens is not n=${t.never.n}`);

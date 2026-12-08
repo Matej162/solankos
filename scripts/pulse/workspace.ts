@@ -28,6 +28,8 @@ export type Pool = Awaited<ReturnType<typeof poolsWithMinutes>>[number] & {
   name: string; cohort_day: string; capture_kind: string; captured_at: string; sample_pages_total: number | null; window_key: string;
   /** the capture window "<from>/<to>" in UTC (windows.ts, from 8 December 2026); null before */
   capture_window: string | null;
+  /** the token's age in hours when it was captured and its Token Info read (traits count only up to 24 h, 8 December 2026) */
+  age_hours_at_capture: number | null;
   /** launches this pool stands for in its capture window (weights.ts) */
   w: number;
   info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null;
@@ -60,8 +62,8 @@ export const isHeadline = (kind: string) => HEADLINE_KINDS.includes(kind);
 
 export async function load(db: Store): Promise<Pool[]> {
   const base = await poolsWithMinutes(db);
-  const stored = await db.all<{ address: string; launchpad: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; sample_page: number | null; captured_at: string; capture_window: string | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null; websites: string | null; twitter_handle: string | null; telegram_handle: string | null; discord_url: string | null }>(
-    `SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, capture_window, info_status, gt_score, top10_pct, dev_holding_pct, has_developer, websites, twitter_handle, telegram_handle, discord_url FROM pools WHERE capture_kind IN (${HEADLINE_KINDS.map((k) => `'${k}'`).join(", ")})`
+  const stored = await db.all<{ address: string; launchpad: string; name: string; cohort_day: string; capture_kind: string; sample_pages_total: number | null; sample_page: number | null; captured_at: string; capture_window: string | null; age_hours_at_capture: number | null; info_status: number | null; gt_score: number | null; top10_pct: number | null; dev_holding_pct: number | null; has_developer: number | null; websites: string | null; twitter_handle: string | null; telegram_handle: string | null; discord_url: string | null }>(
+    `SELECT address, launchpad, name, cohort_day, capture_kind, sample_pages_total, sample_page, captured_at, capture_window, age_hours_at_capture, info_status, gt_score, top10_pct, dev_holding_pct, has_developer, websites, twitter_handle, telegram_handle, discord_url FROM pools WHERE capture_kind IN (${HEADLINE_KINDS.map((k) => `'${k}'`).join(", ")})`
   );
   const extra = new Map(stored.map((row) => [row.address, row]));
   const rows = base.filter((pool) => extra.has(pool.address)).map((pool) => { const row = extra.get(pool.address)!; return { ...pool, ...row, socials: socialsOf(row) }; });

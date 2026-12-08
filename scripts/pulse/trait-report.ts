@@ -77,7 +77,7 @@ for (const def of Object.values(DEFINITIONS)) {
       if (id !== "socials") table(t.label, "alive at 24 h", t.bands.map((b: any) => ({ label: b.label, k: b.k24 ?? 0, n: b.n, pct: b.pct24 ?? null, low: b.low24, high: b.high24 })));
     }
     /* early trading: read at 25 h or later; outcome a real trade at 25 h or later (window 1–25 h, without minutes 0–15) */
-    const base = pools.filter((p) => view.pads.includes(p.launchpad) && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
+    const base = pools.filter((p) => view.pads.includes(p.launchpad) && p.age_hours_at_capture !== null && Number(p.age_hours_at_capture) <= 24 && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
     const weighted = view.pads.length > 1;
     const item = (p: Pool) => ({ x: realMarketFrom(p.minutes, p.createdAt, DAY_LATER_HOURS, def), w: weighted ? p.w : 1 });
     const tm = new Map(base.map((p) => [p.address, tradedMinutes(p.minutes, p.createdAt)]));

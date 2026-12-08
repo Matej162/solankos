@@ -53,8 +53,40 @@ function latestWindow(pools: Pool[]) {
   return { window: { ...w, capturedFrom: w.capturedFrom ?? first.get(w.key) ?? null }, cohort: pools.filter((p) => p.window_key === w.key && isLaunch(p.launchpad)), hours };
 }
 
+/**
+ * The windows behind "Today's sample" (Overview, Market; 8 December 2026, Matej): every daily and catch-up window that
+ * covers part of the last ~24 h, i.e. of the 24 h before the newest window's end, not only the newest one (a short
+ * catch-up alone would be a small sample). Each window is taken whole; the text says how many hours they span.
+ * Spans: the pools' capture_window, else windowSpans (spansNow), else an old daily window's 24 h before its capture.
+ */
+function recentWindows(pools: Pool[]) {
+  const first = new Map<string, string>(), exact = new Map<string, string>();
+  for (const p of pools) {
+    if (!isLaunch(p.launchpad)) continue;
+    const c = first.get(p.window_key); if (!c || p.captured_at < c) first.set(p.window_key, p.captured_at);
+    if (p.capture_window) exact.set(p.window_key, p.capture_window);
+  }
+  const spanOf = (w: ReturnType<typeof launchWindows>[number]) => {
+    const x = parseSpan(exact.get(w.key)); if (x) return x;
+    const k = spansNow.get(w.key); if (k) return { from: Date.parse(k.from), to: Date.parse(k.to) };
+    const at = w.capturedFrom ?? first.get(w.key);
+    return w.kind === "daily" && at ? { from: Date.parse(at) - 86_400_000, to: Date.parse(at) } : null;
+  };
+  const all = launchWindows(pools).filter((w) => w.kind === "daily" || w.kind === "catchup").map((w) => ({ w, s: spanOf(w) })).filter((x) => x.s !== null) as Array<{ w: ReturnType<typeof launchWindows>[number]; s: { from: number; to: number } }>;
+  if (!all.length) return null;
+  const end = Math.max(...all.map((x) => x.s.to));
+  const chosen = all.filter((x) => x.s.to > end - 86_400_000);
+  const from = Math.min(...chosen.map((x) => x.s.from));
+  const keys = new Set(chosen.map((x) => x.w.key));
+  return {
+    keys: [...keys], end: new Date(end).toISOString(), hours: (end - from) / 3_600_000,
+    launches: chosen.reduce((s, x) => s + x.w.launches, 0),
+    cohort: pools.filter((p) => keys.has(p.window_key) && isLaunch(p.launchpad)),
+  };
+}
+
 function latestCohort(pools: Pool[], definition: Definition) {
-  const latest = latestWindow(pools);
+  const latest = recentWindows(pools);
   if (!latest) return null;
   const eligible = latest.cohort.filter((p) => p.observedAt - p.createdAt >= 3_600);
   const lives = eligible.map((p) => ({ l: lifetime(p.minutes, p.createdAt, p.observedAt, definition), w: p.w }));
@@ -65,9 +97,9 @@ function latestCohort(pools: Pool[], definition: Definition) {
   const part = (test: (l: (typeof lives)[number]["l"]) => boolean) => { const s = weightedShare(lives.map(({ l, w }) => ({ x: test(l), w }))); return { k: s.k, n: s.n, pct: s.n ? s.pct : null }; };
   const stillAlive = part((l) => l.censored);
   return {
-    window: latest.window.key, windowEnd: latest.window.capturedFrom, windowHours: latest.hours, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
+    window: latest.keys.join(" + "), windows: latest.keys, windowEnd: latest.end, windowHours: latest.hours, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
     /* weighted by launches per launchpad; null under MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */
-    alive1hPct: enoughAlive(alive.k) ? alive.pct : null, launchesPerDay: latest.window.launches,
+    alive1hPct: enoughAlive(alive.k) ? alive.pct : null, launchesPerDay: latest.launches,
     today: { never: part((l) => !l.everAlive), died: part((l) => l.everAlive && !l.censored), alive: { ...stillAlive, pct: enoughAlive(stillAlive.k) ? stillAlive.pct : null } },
   };
 }
@@ -90,6 +122,10 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   return out;
 }
 
+/** Read at most TRAITS_MAX_AGE_HOURS after launch: the traits' base (Odds), whatever the capture window. */
+export const TRAITS_MAX_AGE_HOURS = 24;
+const nearBirth = (p: Pool) => p.age_hours_at_capture !== null && Number(p.age_hours_at_capture) <= TRAITS_MAX_AGE_HOURS;
+
 /** First capture that stored socials from Token Info (the card says "collecting since"). */
 const SOCIALS_SINCE = "7 Dec";
 
@@ -100,8 +136,9 @@ const SOCIALS_SINCE = "7 Dec";
  * compares the best and worst band by the rule in lib/core/odds.ts (TRAIT_RULE) and says that traits correlate, not cause.
  */
 function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
-  /* daily capture and catch-ups (8 December 2026: both sampled the same way, near birth; load() leaves the rebuild out) */
-  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
+  /* any capture window (load() leaves the rebuild out), but only tokens whose Token Info was read at most 24 h after launch
+   * (8 December 2026, Matej: "traits read near birth"; an older catch-up read some at 24–48 h) */
+  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.info_status === 200 && nearBirth(p) && p.observedAt - p.createdAt >= 86_400);
   const lives = new Map(base.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
   const ever = (p: Pool) => !!lives.get(p.address)?.everAlive;
   /* alive at 24 h: had a real market past 24 h, or still alive when read at 24 h or later */
@@ -141,7 +178,7 @@ function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
  * numbers so the shared bar code reads them either way.
  */
 function early(pools: Pool[], definition: Definition, launchpads: string[]) {
-  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
+  const base = pools.filter((p) => launchpads.includes(p.launchpad) && nearBirth(p) && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
   const weighted = launchpads.length > 1;
   const hit = new Map(base.map((p) => [p.address, realMarketFrom(p.minutes, p.createdAt, DAY_LATER_HOURS, definition)]));
   const traded = new Map(base.map((p) => [p.address, tradedMinutes(p.minutes, p.createdAt)]));

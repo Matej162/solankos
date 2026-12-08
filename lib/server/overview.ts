@@ -4,7 +4,7 @@ import { cg, solChart, SOLANA_STABLE_MINTS, WSOL_MINT, type Category, type Marke
 export type Def = "strict" | "default";
 /* today: the latest daily sample in three parts (never alive, died, still alive), weighted; pct null under MIN_ALIVE */
 type Part = { k: number; n: number; pct: number | null };
-type Cohort = { window: string; windowEnd: string | null; windowHours?: number | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
+type Cohort = { window: string; windows?: string[]; windowEnd: string | null; windowHours?: number | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
 type Insight = { id: string; highlight: string; text: string; note: string; link: string };
 type EtfDay = { date: string; total: { flow: { value: number | null; reason?: string }; assets: { value: number | null } } };
 type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null };
@@ -105,8 +105,14 @@ export function memeSentence(series: Array<{ t: number; v: number; reconstructed
  * they read the same cached response; each shows its time ("as of", newest last_updated). */
 export const MOVERS_REVALIDATE = 300;
 
-/** The latest sample's window as text: "24 h" for a daily one (23–25 h), else its length (a catch-up, 8 December 2026). */
-export const windowText = (hours: number | null | undefined) => (hours == null || Math.abs(hours - 24) < 1 ? "24 h" : `${hours.toFixed(1)} h`);
+/** "Today's sample" in words (8 December 2026): "<n> tokens of ~<N> launches in the last <h> h (to <end> UTC)"; the
+ * sample joins every capture window of the last ~24 h (cache.ts recentWindows). */
+export function sampleText(c: { eligible1h: number; launchesPerDay: number; windowHours?: number | null; windowEnd: string | null }) {
+  const h = c.windowHours ?? 24;
+  const hours = Math.abs(h - Math.round(h)) < 0.05 ? String(Math.round(h)) : h.toFixed(1);
+  const end = c.windowEnd ? new Date(c.windowEnd).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) : null;
+  return `${c.eligible1h.toLocaleString("en-US")} tokens of ~${Math.round(c.launchesPerDay).toLocaleString("en-US")} launches in the last ${hours} h${end ? ` (to ${end} UTC)` : ""}`;
+}
 
 /** Top memecoin movers (live): the app filters by volume on the client. */
 export async function memeMovers() {
