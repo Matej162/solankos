@@ -2,7 +2,6 @@ import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
-import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { AthDistance, GainersLosers, HighestVolume } from "@/components/Movers";
 import { LaunchBars, type LaunchDay } from "@/components/EtfParts";
 import { Faq } from "@/components/Faq";
@@ -100,7 +99,6 @@ export default async function HighlightsPage() {
     <div className="content dz">
       <header className="page-head">
         <div><h1 className="page-title">Highlights</h1><p className="page-sub">Today&apos;s movers, pools and survival stories on Solana.</p></div>
-        <DefinitionBadge value={def} />
       </header>
 
       {h && (

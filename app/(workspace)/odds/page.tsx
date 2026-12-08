@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { LaunchHour } from "@/components/OddsParts";
 import { ChasingCard, Ladder, TraitsCard, type Chasing, type LotteryRow, type PoolLiquidity, type Reach, type Traits } from "@/components/OddsDesign";
 import { Faq } from "@/components/Faq";
@@ -74,7 +73,6 @@ export default async function OddsPage() {
           <h1 className="dz-title">Odds</h1>
           <p className="dz-sub">The real chance a new token pays off, and the launch traits that go with survival.</p>
         </div>
-        <DefinitionBadge value={def} />
       </header>
 
       <div className="dz-section-head">

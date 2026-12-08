@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { ThreadCopy } from "@/components/ThreadCopy";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
@@ -90,7 +89,6 @@ export default async function WeeklyPage() {
     <div className="content dz">
       <header className="page-head">
         <div><h1 className="page-title">Weekly report</h1><p className="page-sub">Tokens launched {range} (UTC){days}.{partial && <> <span className="badge badge-warn">Partial week</span><Info text={`The daily capture covered ${c.capturedDays} of these 7 days (${Math.round(c.capturedHours ?? 0)} h); every number describes only the captured hours.`} /></>}</p></div>
-        <DefinitionBadge value={def} />
       </header>
       <section className="panel">
         <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>

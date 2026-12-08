@@ -1,7 +1,6 @@
 import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import measuredData from "@/lib/measured/graduation-measured.json";
@@ -58,7 +57,6 @@ export default async function LaunchpadsPage() {
     <div className="content dz">
       <header className="page-head">
         <div><h1 className="page-title">Launchpads</h1><p className="page-sub">Solana launchpads compared on survival, and what graduation really means.</p></div>
-        <DefinitionBadge value={def} />
       </header>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

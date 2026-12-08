@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { EmbedButton } from "@/components/EmbedButton";
 import { Faq } from "@/components/Faq";
 import { FunnelBars, KillZone, SurvivalCurves, type DCurve } from "@/components/SurvivalDesign";
@@ -83,7 +82,6 @@ export default async function SurvivalPage() {
           <h1 className="dz-title">Survival</h1>
           <p className="dz-sub">How long new Solana tokens keep a real market, when they die, and how few make it through the funnel.</p>
         </div>
-        <DefinitionBadge value={def} />
       </header>
 
       <div className="dz-section-head">

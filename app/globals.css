@@ -597,3 +597,9 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .pool-dex { color: var(--text2); overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1500px) { .pool-age { display: none; } }
 @media (max-width: 1100px) { .mv-left { grid-template-columns: 52px 0 96px minmax(0, 1fr); } .mv-right { grid-template-columns: minmax(0, 1fr) 96px 0 52px; } .mv-price { visibility: hidden; } }
+
+/* 8 December 2026: the LIVE dot breathes (still under reduced motion); legend under a chart */
+.live-dot::before { animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse { 0%, 100% { opacity: 1; box-shadow: 0 0 0 3px color-mix(in oklch, var(--up) 25%, transparent); } 50% { opacity: 0.55; box-shadow: 0 0 0 5px color-mix(in oklch, var(--up) 8%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .live-dot::before { animation: none; } }
+.chart-legend { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--dim); }

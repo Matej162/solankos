@@ -23,12 +23,14 @@ function niceTicks(min: number, max: number, count = 5) {
   return ticks;
 }
 
-const pad = { l: 58, r: 70, t: 12, b: 26 };
+/* the value axis is on the right, next to the last-value pill (8 December 2026) */
+const pad = { l: 12, r: 72, t: 12, b: 26 };
 
 /**
  * Single-series area chart: one line, a soft fill, recessive grid, crosshair and tooltip on hover (the SOL ETF tooltip:
  * date, then a dot, the series and its value; 8 December 2026), the last value as a pill at the right end. Points marked
- * `reconstructed` are drawn dashed (and the tooltip says so).
+ * `reconstructed` are drawn dashed (and the tooltip says so). The value axis is on the right; a tick label the pill would
+ * cover is left out.
  */
 export function AreaChart({ points, height = 300, format = fmtUsd, label, tipLabel }: { points: Point[]; height?: number; format?: (v: number) => string; label: string; tipLabel?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -76,7 +78,7 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label, tipLab
         {geo.ticks.map((v) => (
           <g key={v}>
             <line x1={pad.l} x2={width - pad.r} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--grid)" />
-            <text className="chart-axis" x={pad.l - 8} y={geo.y(v) + 3.5} textAnchor="end">{format(v)}</text>
+            {Math.abs(geo.y(v) - geo.y(last.v)) >= 16 && <text className="chart-axis" x={width - pad.r + 10} y={geo.y(v) + 3.5} textAnchor="start">{format(v)}</text>}
           </g>
         ))}
         {geo.xTicks.map((t, i) => (<text key={i} className="chart-axis" x={geo.x(t)} y={height - 6} textAnchor={i === 0 ? "start" : i === 5 ? "end" : "middle"}>{fmtDate(t, geo.span)}</text>))}

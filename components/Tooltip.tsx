@@ -1,21 +1,40 @@
 "use client";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-/** A small tooltip on hover or keyboard focus, placed above the trigger (below when there is no room). */
+const M = 8; // margin to the viewport's edge and to the trigger
+
+/**
+ * A small tooltip on hover or keyboard focus (8 December 2026: one rule for every tooltip in the app). It is measured
+ * first, then placed so it stays in view: in the upper part of the screen (e.g. the KPI row at the top of a page) it
+ * opens downward, lower down upward; when that side has no room it flips to the other. Across, it is centred on the
+ * trigger and pushed back inside the viewport.
+ */
 export function Tooltip({ text, children }: { text: React.ReactNode; children: React.ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number; below: boolean } | null>(null);
-  const show = () => {
-    const r = ref.current?.getBoundingClientRect();
-    if (r) setPos({ x: r.left + r.width / 2, y: r.top < 60 ? r.bottom + 8 : r.top - 8, below: r.top < 60 });
-  };
+  const tip = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [style, setStyle] = useState<React.CSSProperties>({ left: 0, top: 0, visibility: "hidden" });
+  useLayoutEffect(() => {
+    if (!open || !ref.current || !tip.current) return;
+    const r = ref.current.getBoundingClientRect();
+    const { width: w, height: h } = tip.current.getBoundingClientRect();
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const roomAbove = r.top - M - h >= M, roomBelow = r.bottom + M + h <= vh - M;
+    const preferBelow = r.top < vh * 0.4;
+    const below = preferBelow ? roomBelow || !roomAbove : !roomAbove && roomBelow;
+    const left = Math.max(M, Math.min(r.left + r.width / 2 - w / 2, vw - M - w));
+    const top = below ? Math.min(r.bottom + M, vh - M - h) : Math.max(M, r.top - M - h);
+    setStyle({ left, top, visibility: "visible" });
+  }, [open, text]);
+  const show = () => setOpen(true);
+  const hide = () => { setOpen(false); setStyle({ left: 0, top: 0, visibility: "hidden" }); };
   return (
-    <span ref={ref} onMouseEnter={show} onMouseLeave={() => setPos(null)} onFocus={show} onBlur={() => setPos(null)} style={{ display: "inline-flex" }}>
+    <span ref={ref} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ display: "inline-flex" }}>
       {children}
-      {pos && typeof document !== "undefined" &&
+      {open && typeof document !== "undefined" &&
         createPortal(
-          <span role="tooltip" className="tip" data-show="true" style={{ left: Math.max(8, Math.min(pos.x, window.innerWidth - 150)), top: pos.y, transform: `translate(-50%, ${pos.below ? "0" : "-100%"})` }}>
+          <span ref={tip} role="tooltip" className="tip" data-show="true" style={style}>
             {text}
           </span>,
           document.body

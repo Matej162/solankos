@@ -4,7 +4,6 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
 import { CopyButton } from "@/components/CopyButton";
-import { DefinitionBadge } from "@/components/DefinitionBadge";
 import { MiniCurve } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
@@ -112,7 +111,6 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
           <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener">Share on X</a>
           <CopyButton text={r.address} />
-          <DefinitionBadge value={def} />
         </div>
       </header>
 
