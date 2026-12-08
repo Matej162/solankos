@@ -12,6 +12,7 @@ import { survival } from "@/lib/server/survival";
 import { launchpadName } from "@/lib/launchpads";
 import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS, bestOf, type Backing } from "@/lib/core/best";
+import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Launchpads" };
 export const revalidate = 600;
@@ -60,11 +61,11 @@ export default async function LaunchpadsPage() {
       </header>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">League table</h2><Info text="Every launchpad's sampled tokens: ever alive, alive at 24 h, median life and graduation, weighted by launches. Click a row for its curve." /><span className="mono">{`n=${s.pools.toLocaleString("en-US")} sampled · ${def}`}</span></div>
+        <div className="section-head"><h2 className="section-title">League table</h2><Info text="Every launchpad's sampled tokens: ever alive, alive at 24 h, median life and graduation, weighted by launches. Click a row for its curve." /><span className="mono">{`n=${s.pools.toLocaleString("en-US")} sampled · ${defLabel(def)}`}</span></div>
         <p className="section-note" style={{ margin: 0 }}>
           {best
-            ? `Under the ${def} definition, ${launchpadName(best.launchpad)} has the most new tokens that ever had a real market (${best.everAlivePct.toFixed(1)}%, ${best.everBacking!.alive} of ${best.sampled.toLocaleString("en-US")}).`
-            : bestWhy === "fewLaunchpads" ? `Under the ${def} definition, ${TOO_FEW_LAUNCHPADS}.` : `Under the ${def} definition, too few tokens to name the launchpad with the most tokens that ever had a real market.`}
+            ? `Under the ${defLabel(def)} definition, ${launchpadName(best.launchpad)} has the most new tokens that ever had a real market (${best.everAlivePct.toFixed(1)}%, ${best.everBacking!.alive} of ${best.sampled.toLocaleString("en-US")}).`
+            : bestWhy === "fewLaunchpads" ? `Under the ${defLabel(def)} definition, ${TOO_FEW_LAUNCHPADS}.` : `Under the ${defLabel(def)} definition, too few tokens to name the launchpad with the most tokens that ever had a real market.`}
           {none.length ? ` None of ${none.map((r) => `${launchpadName(r.launchpad)}'s ${r.sampled}`).join(", ")} sampled tokens did.` : ""}
         </p>
         <League rows={rows} curves={s.curves} all={s.all} indexed={indexed} />
@@ -80,7 +81,7 @@ export default async function LaunchpadsPage() {
         <GraduationTheater dots={l.dots} />
         {g && (
           <table className="table" style={{ fontSize: 12.5 }}>
-            <thead><tr><th>Launchpad</th><th>Graduated<Info text="Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches." /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({def})</th></tr></thead>
+            <thead><tr><th>Launchpad</th><th>Graduated<Info text="Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches." /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({defLabel(def)})</th></tr></thead>
             <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={x.launchpad} /></td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
           </table>
         )}
@@ -88,7 +89,7 @@ export default async function LaunchpadsPage() {
       {gs && <GraduationSecondCard d={gs} m={measured} />}
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text="Graduation share of pump.fun launches read at 24 h or older." /><span className="mono">{`n=${p.pGraduate.eligible.toLocaleString("en-US")} pump.fun · read at 24 h or older · ${def}`}</span></div>
+        <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text="Graduation share of pump.fun launches read at 24 h or older." /><span className="mono">{`n=${p.pGraduate.eligible.toLocaleString("en-US")} pump.fun · read at 24 h or older · ${defLabel(def)}`}</span></div>
         <p className="section-note" style={{ margin: 0 }}>{`${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${p.pGraduate.graduated} of ${p.pGraduate.eligible}, 95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%).`}</p>
       </section>
       <Faq title="About Launchpads" items={faq} />

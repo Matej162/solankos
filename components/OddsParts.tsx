@@ -3,6 +3,7 @@ import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { useState } from "react";
 import { launchpadName } from "@/lib/launchpads";
 import { Tooltip } from "./Tooltip";
+import { defLabel } from "@/lib/core/survival-rules";
 
 type HourData = { launchpads: string[]; pools: number; hours: Array<{ hour: number; n: number; k: number }>; byHour: { pValue: number; minExpected: number } };
 
@@ -24,7 +25,7 @@ export function LaunchHour({ data, def }: { data: HourData[]; def: string }) {
       <p className="section-note" style={{ margin: 0 }}>
         {significant
           ? `For ${who}, the share ever alive differs by launch hour (χ² p=${d.byHour.pValue.toFixed(3)}, n=${d.pools.toLocaleString("en-US")}).`
-          : `For ${who}, launch hour makes no significant difference to the chance of ever being alive (χ² p=${d.byHour.pValue.toFixed(2)}, n=${d.pools.toLocaleString("en-US")}, ${def}). The bars differ, but not more than chance would.`}
+          : `For ${who}, launch hour makes no significant difference to the chance of ever being alive (χ² p=${d.byHour.pValue.toFixed(2)}, n=${d.pools.toLocaleString("en-US")}, ${defLabel(def)}). The bars differ, but not more than chance would.`}
         {d.byHour.minExpected < 5 ? " Some hours have few tokens, so the test is approximate." : ""}
       </p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(24, minmax(0, 1fr))", gap: 2, alignItems: "end", height: 150, borderBottom: "1px solid var(--line)", position: "relative" }} role="img" aria-label={`Share ever alive by launch hour, ${who}`}>

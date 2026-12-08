@@ -67,7 +67,7 @@ export default async function OverviewPage() {
     overview(def), memeMovers(), cached<SurvivalData>(`survival:${def}`), cached<Odds>(`odds:${def}`),
     cached<Highlights>(`highlights:${def}`), cached<{ current: Week }>(`weekly:${def}`), cached<{ tickers: string[]; days: Etf["days"] }>("etf"),
   ]);
-  const defName = def === "strict" ? "Strict" : "Default";
+  const defName = def === "strict" ? "Strict" : "Loose";
 
   /* ---- hero card: pump.fun alone, plain counts (lib/core/outlook.ts): A → B between horizons with MIN_ALIVE alive;
    * k of n = alive at B of the tokens alive at A that had time to reach B ---- */

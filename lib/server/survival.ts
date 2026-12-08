@@ -2,6 +2,7 @@ import { cached } from "./db";
 import { launchpadName } from "../launchpads";
 import { BEST_RULE_TEXT, MIN_ALIVE, MIN_LAUNCHPADS, TOO_FEW_LAUNCHPADS, bestOf, observedFor, type Backing } from "../core/best";
 import type { Def } from "./overview";
+import { defLabel } from "@/lib/core/survival-rules";
 
 type Point = { hours: number; survival: number; atRisk: number; backing?: Backing };
 /* Points, medians and conditional shares are null or left out where fewer than MIN_ALIVE tokens stand behind them
@@ -61,7 +62,7 @@ export function killZoneSentence(k: KillZone, def: Def) {
   const within1h = k.histogram.slice(0, 3).reduce((s, b) => s + (b.share ?? b.k / k.deathsObserved), 0);
   /* a median needs MIN_ALIVE tokens still alive at that age (null otherwise, see above) */
   return `Half of the new tokens that ever had a real market were dead within ${fmtHours(median)} (median lifetime, Kaplan–Meier: tokens still alive count as alive); ${pct(within1h)} of the deaths came in the first hour (${k.deathsObserved} observed deaths, weighted by launches).` +
-    (k.floorMinutes ? ` The ${def} rule needs ${k.floorMinutes} traded minutes before a token counts as alive, so no death before about ${k.floorMinutes} minutes can be seen.` : "");
+    (k.floorMinutes ? ` The ${defLabel(def)} rule needs ${k.floorMinutes} traded minutes before a token counts as alive, so no death before about ${k.floorMinutes} minutes can be seen.` : "");
 }
 
 export { pct };

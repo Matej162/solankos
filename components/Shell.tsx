@@ -53,7 +53,7 @@ function Settings({ def, theme, onDef, onTheme }: { def: Def; theme: "dark" | "l
     <>
       <span className="menu-label">Survival definition</span>
       <div className="seg seg-full" role="radiogroup" aria-label="Survival definition">
-        {(["strict", "default"] as const).map((d) => (<button key={d} role="radio" aria-checked={def === d} data-on={def === d} onClick={() => onDef(d)}>{d === "strict" ? "Strict" : "Default"}</button>))}
+        {(["strict", "default"] as const).map((d) => (<button key={d} role="radio" aria-checked={def === d} data-on={def === d} onClick={() => onDef(d)}>{d === "strict" ? "Strict" : "Loose"}</button>))}
       </div>
       <span className="settings-note">{DEF_TEXT[def]}</span>
       <span className="menu-label">Theme</span>

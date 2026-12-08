@@ -10,6 +10,7 @@ import { defFrom, overview, siteUrl } from "@/lib/server/overview";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { d, hrs, num, oddsPost, pctChange, share, signed, usd, weekFacts, type Week } from "@/lib/server/weekly";
+import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = {
   title: "Weekly report",
@@ -71,7 +72,7 @@ export default async function WeeklyPage() {
 
   const xPost = [
     `Solana memecoins, ${range}:`,
-    never !== null ? `${share(never)} of new tokens never got a real market (n=${num(c.sampled)}, ${def}).` : null,
+    never !== null ? `${share(never)} of new tokens never got a real market (n=${num(c.sampled)}, ${defLabel(def)}).` : null,
     median !== null ? `Median lifetime: ${hrs(median)}.` : null,
     etfPublished.length ? `SOL ETFs: ${usd(etfSum)}.` : null,
     `Data by CoinGecko API, via Solana Pulse ${siteUrl()}/weekly`,
@@ -79,7 +80,7 @@ export default async function WeeklyPage() {
 
   /* the X thread (kept from before; 8 December 2026: no "best launchpad" post, the odds post starts with 2×) */
   const lines = {
-    pulse: c.sampled ? `${f1(c.everAlive.pct)}% of new Solana tokens ever had a real market (${def} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted)${shown1h(c) ? `; ${f1(c.alive1h.pct)}% were still alive 1 h after launch` : ""}.${wow ? ` A week earlier: ${f1(p.everAlive.pct)}% and ${f1(p.alive1h.pct)}%.` : ""}` : null,
+    pulse: c.sampled ? `${f1(c.everAlive.pct)}% of new Solana tokens ever had a real market (${defLabel(def)} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted)${shown1h(c) ? `; ${f1(c.alive1h.pct)}% were still alive 1 h after launch` : ""}.${wow ? ` A week earlier: ${f1(p.everAlive.pct)}% and ${f1(p.alive1h.pct)}%.` : ""}` : null,
     death: median !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(median)} (median lifetime, ${c.deaths} deaths observed).` : null,
     odds: oddsPost(c.lottery.measured, r2, r10),
     market: solNow && solThen ? `SOL ${signed(pctChange(solNow, solThen))} on the week to $${solNow.toFixed(2)} at the close of ${d(new Date(end - 86_400_000).toISOString())}${memeNow && memeThenPoint ? `; Solana memecoins ${signed(pctChange(memeNow, memeThenPoint.v))}${memeThenPoint.reconstructed ? " (top 50, reconstructed)" : ""}` : ""}${domNow !== null ? (domThen !== null ? `; meme dominance ${domThen.toFixed(1)}% → ${domNow.toFixed(1)}% of SOL` : `; meme dominance ${domNow.toFixed(1)}% of SOL`) : ""}.` : null,
@@ -122,7 +123,7 @@ export default async function WeeklyPage() {
           <span className="kicker">The week in one number</span>
           <span className="wk-big">{never !== null ? share(never) : "–"}</span>
           <span style={{ font: "500 16px/1.4 var(--font-geist), sans-serif", color: "var(--text2)" }}>of new tokens never got a real market.</span>
-          <span className="mono wk-fine" style={{ display: "flex", alignItems: "center", gap: 6 }}>{c.sampled ? `n=${num(c.sampled)} · ${def}` : "no daily capture this week"}<Info text={`${num(c.sampled)} new tokens sampled this week from the daily capture, weighted by launches, PumpSwap not counted. ${def === "strict" ? "Strict" : "Default"} definition: ${DEF_TEXT[def]}. Never got a real market: never met that rule.`} /></span>
+          <span className="mono wk-fine" style={{ display: "flex", alignItems: "center", gap: 6 }}>{c.sampled ? `n=${num(c.sampled)} · ${defLabel(def)}` : "no daily capture this week"}<Info text={`${num(c.sampled)} new tokens sampled this week from the daily capture, weighted by launches, PumpSwap not counted. ${def === "strict" ? "Strict" : "Loose"} definition: ${DEF_TEXT[def]}. Never got a real market: never met that rule.`} /></span>
         </div>
         <div className="wk-days">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
@@ -169,7 +170,7 @@ export default async function WeeklyPage() {
 
       <section className="wk-pair">
         <div className="wk-card">
-          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Kill zone{kz && <Info text={`Median lifetime among this week's tokens that ever had a real market (weighted Kaplan–Meier, ${def} definition), and when the observed deaths came. A token needs about ${kz.floorMinutes} traded minutes before it counts as alive, so no death before about ${kz.floorMinutes} min can be seen (hatched: below that floor, or too few tokens that old yet).${dayVisible ? ` ${share(within(24))} of the observed deaths came within the first day.` : ""}`} />}</span>
+          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Kill zone{kz && <Info text={`Median lifetime among this week's tokens that ever had a real market (weighted Kaplan–Meier, ${defLabel(def)} definition), and when the observed deaths came. A token needs about ${kz.floorMinutes} traded minutes before it counts as alive, so no death before about ${kz.floorMinutes} min can be seen (hatched: below that floor, or too few tokens that old yet).${dayVisible ? ` ${share(within(24))} of the observed deaths came within the first day.` : ""}`} />}</span>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
             <span className="wk-mid" style={{ color: median !== null ? "var(--down)" : "var(--dim)" }}>{median !== null ? hrs(median) : "–"}</span>
             <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>{median !== null ? "median lifetime of a token that ever had a real market" : `median not reached with ${MIN_ALIVE} tokens still alive yet`}</span>
@@ -211,7 +212,7 @@ export default async function WeeklyPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <h2 className="section-title">Lifespans of the week</h2>
-          <Info text={`Among this week's ${life?.everAlive ?? 0} sampled tokens that ever had a real market (${def} definition): the longest lifetime (a token still alive: its age at the last read) and the fastest death observed. A token that dies before about ${life?.floorMinutes ?? "–"} traded minutes never counts as alive, so a faster death cannot be seen.`} />
+          <Info text={`Among this week's ${life?.everAlive ?? 0} sampled tokens that ever had a real market (${defLabel(def)} definition): the longest lifetime (a token still alive: its age at the last read) and the fastest death observed. A token that dies before about ${life?.floorMinutes ?? "–"} traded minutes never counts as alive, so a faster death cannot be seen.`} />
         </div>
         <div className="wk-pair">
           {([["Longest-lived", life?.longest ?? null, "up"], ["Fastest death", life?.fastest ?? null, "down"]] as const).map(([kind, t, tone]) => (
@@ -247,7 +248,7 @@ export default async function WeeklyPage() {
         { q: "Can I post the thread?", a: <p>Yes: every post is built from the numbers on this page, with the data sources named. Copy a post or the whole thread.</p> },
         { q: "Where does the data come from?", a: <p>New launches come from our daily random sample (CoinGecko on-chain, weighted by launches, PumpSwap left out); market data from the CoinGecko API at the week&apos;s end; SOL ETF flows from SoSoValue.</p> },
       ]} />
-      <footer className="src">Daily random sample of new launches ({def}, weighted by launches) · market by CoinGecko API at the week&apos;s end · SOL ETF by SoSoValue.</footer>
+      <footer className="src">Daily random sample of new launches ({defLabel(def)}, weighted by launches) · market by CoinGecko API at the week&apos;s end · SOL ETF by SoSoValue.</footer>
     </div>
   );
 }

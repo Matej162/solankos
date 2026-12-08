@@ -15,6 +15,7 @@ import { countsText, gridLabel } from "@/lib/core/outlook";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
 import { launchpadName } from "@/lib/launchpads";
+import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Token report" };
 export const dynamic = "force-dynamic";
@@ -79,7 +80,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const atA = (a: number) => (a === 0 ? `Of ${cohortName} that had a real market` : `Of ${cohortName} still alive at ${gridLabel(a)}${sinceGrad}`);
   const ageNote = ol ? (Math.abs(r.launch.ageHours - ol.from) > 0.05 ? ` (this token: ${hrs(r.launch.ageHours)}${sinceGrad}; the curve is read on whole hours)` : "") : "";
   const headline = !s.everAlive
-    ? { big: "Never alive", text: `This token never had a real market by the ${def} definition${r.cohort ? `, like ${(100 - r.cohort.everAlivePct).toFixed(0)}% of sampled ${cohortName}` : ""}.` }
+    ? { big: "Never alive", text: `This token never had a real market by the ${defLabel(def)} definition${r.cohort ? `, like ${(100 - r.cohort.everAlivePct).toFixed(0)}% of sampled ${cohortName}` : ""}.` }
     : s.alive
       ? (ol?.kind === "ok"
         ? { big: pct(ol.head.share), text: `${atA(ol.from)}${ageNote}, ${pct(ol.head.share)} were still alive ${later(ol.to - ol.from)} later (${countsText(ol.head)}).` }
@@ -87,7 +88,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           ? { big: "–", text: `${atA(ol.from)}${ageNote}: too few tokens observed this long yet (${ol.k} alive at ${gridLabel(ol.at)}${sinceGrad} so far).` }
           : { big: "Alive", text: lp ? `No ${cohortName} curve to compare with yet.` : `It still trades at ${hrs(r.launch.ageHours)}. We don't sample this launchpad yet, so there is no cohort to compare with.` })
       : { big: `Died at ${hrs(s.lifetimeHours)}`, text: `Its last real trade came ${hrs(s.lifetimeHours)} after ${r.graduated ? "graduation" : "launch"}${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.share)} of ${cohortName} were still alive at that age` : ""}.` };
-  const share = `${r.symbol}: ${headline.big} ${headline.text} (${def} definition). Data by CoinGecko API, via Solana Pulse`;
+  const share = `${r.symbol}: ${headline.big} ${headline.text} (${defLabel(def)} definition). Data by CoinGecko API, via Solana Pulse`;
 
   const faq = [
     { q: "How is “X% were still alive later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours${sinceGrad}) that were read long enough after creation to reach the later age, the share that was still alive then: k of n, with a 95% Wilson interval on the same counts. One launchpad, so no weights. A later age is shown only with at least ${MIN_ALIVE} tokens alive.`}</p> },
@@ -122,7 +123,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
             <div className="kpi"><span className="kicker">Launch</span><span className="kpi-value" style={{ fontSize: 17 }}>{lp ?? r.launch.dex}</span><span className="kpi-sub">{new Date(r.launch.createdAt * 1000).toUTCString().slice(5, 22)} UTC{!lp ? " · not a sampled launchpad" : ""}</span></div>
           )}
           <div className="kpi"><span className="kicker">{r.graduated ? "Age since graduation" : "Age"}{r.graduated && <Info text="Its age counts from the PumpSwap pool's creation, not from the pump.fun launch. We don't have a reliable cohort for graduated tokens yet." />}</span><span className="kpi-value">{hrs(r.launch.ageHours)}</span><span className="kpi-sub">{s.tradedMinutes.toLocaleString("en-US")} traded minutes{s.complete ? "" : " (recent part only)"}</span></div>
-          <div className="kpi"><span className="kicker">Status · {def}<Info text="Alive: a real trade (definition met in 24 h, still trading at its hourly pace) within the last 6 hours." /></span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive"}</span><span className="kpi-sub">{s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition"}</span></div>
+          <div className="kpi"><span className="kicker">Status · {defLabel(def)}<Info text="Alive: a real trade (definition met in 24 h, still trading at its hourly pace) within the last 6 hours." /></span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive"}</span><span className="kpi-sub">{s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition"}</span></div>
           <div className="kpi"><span className="kicker">Cohort alive at this age</span><span className="kpi-value">{r.cohort?.atAge ? pct(r.cohort.atAge.share) : "–"}</span><span className="kpi-sub">{r.cohort?.atAge?.n !== undefined ? `${r.cohort.atAge.k} of ${r.cohort.atAge.n} ${cohortName} read this long after ${r.graduated ? "graduation" : "launch"}` : r.cohort ? `${cohortName}, sample n=${r.cohort.pools.toLocaleString("en-US")}` : r.graduated ? "no reliable cohort for graduated tokens yet" : "launchpad not sampled"}</span></div>
           <div className="kpi"><span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span><span className="kpi-value">{r.multiple ? `${r.multiple.toFixed(1)}×` : "–"}</span><span className="kpi-sub">{r.multiple ? "from the minute 5–15 price" : s.complete ? "no trade in minutes 5–15" : "history too long to read here"}</span></div>
           <div className="kpi"><span className="kicker">Price · FDV</span><span className="kpi-value" style={{ fontSize: 17 }}>{usd(r.priceUsd)}</span><span className="kpi-sub">FDV {usd(r.fdvUsd)}</span></div>
@@ -168,7 +169,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           <SurvivalChart curves={[{ launchpad: r.launch.launchpadId ?? "all", pools: r.cohort.pools, everAlivePct: r.cohort.everAlivePct, points: r.cohort.points }]} height={260}
             marker={{ hours: Math.max(1, s.alive ? r.launch.ageHours : s.everAlive ? s.lifetimeHours : 1), label: `$${r.symbol} · ${s.alive ? hrs(r.launch.ageHours) : s.everAlive ? `died ${hrs(s.lifetimeHours)}` : "never alive"}` }} />
         )}
-        {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length >= 2 && <span className="src">Same curve as the Survival page (Kaplan–Meier) · {cohortName} · {def}{r.sampleDays ? ` · launched ${r.sampleDays.first.slice(0, 10)} to ${r.sampleDays.last.slice(0, 10)}` : ""}</span>}
+        {r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length >= 2 && <span className="src">Same curve as the Survival page (Kaplan–Meier) · {cohortName} · {defLabel(def)}{r.sampleDays ? ` · launched ${r.sampleDays.first.slice(0, 10)} to ${r.sampleDays.last.slice(0, 10)}` : ""}</span>}
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>

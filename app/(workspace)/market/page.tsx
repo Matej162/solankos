@@ -10,6 +10,7 @@ import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { asOf, defFrom, memeMovers, overview, sampleText, siteUrl } from "@/lib/server/overview";
 import { insightFor, INSIGHT_ORDER, NO_REPEAT_DAYS } from "@/lib/core/insight";
+import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Market" };
 export const revalidate = 300;
@@ -95,7 +96,7 @@ export default async function MarketPage() {
               {latestWindow && (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 12px", fontSize: 13 }}>
                   <span style={{ color: "var(--text2)" }}>Launches indexed per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
-                  <span style={{ color: "var(--text2)" }}>Alive at 24 h ({def}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
+                  <span style={{ color: "var(--text2)" }}>Alive at 24 h ({defLabel(def)}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
                   <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
                 </div>
               )}

@@ -8,7 +8,7 @@ import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { atHours, curveEnd, curvesSentence, fmtHours, pct, survival } from "@/lib/server/survival";
 import { MIN_ALIVE, observedFor, tooFew } from "@/lib/core/best";
-import { DEFINITIONS } from "@/lib/core/survival-rules";
+import { DEFINITIONS, defLabel } from "@/lib/core/survival-rules";
 import { launchpadName } from "@/lib/launchpads";
 
 export const metadata: Metadata = { title: "Survival" };
@@ -66,7 +66,7 @@ export default async function SurvivalPage() {
   const floor = k.floorMinutes ?? rule.minTrades;
 
   const faq = [
-    { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has a real market: under the ${def} definition, at least $${rule.minVolumeUsd.toLocaleString("en-US")} of volume and ${rule.minTrades} traded minutes in the past 24 hours, still trading at its hourly pace. Its lifetime runs from launch to its last real trade. Switch the definition in the sidebar.`}</p> },
+    { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has a real market: under the ${defLabel(def)} definition, at least $${rule.minVolumeUsd.toLocaleString("en-US")} of volume and ${rule.minTrades} traded minutes in the past 24 hours, still trading at its hourly pace. Its lifetime runs from launch to its last real trade. Switch the definition in the sidebar.`}</p> },
     { q: "Why do some lines stop early?", a: <p>{`A point is drawn only where at least ${MIN_ALIVE} sampled tokens of that launchpad are still alive and observed at that age; fewer would make the share one token's luck. The daily capture started on 1 Dec 2026, so the lines grow every day (${seen ?? "only days of data"}). All launches: ${curveEnd(d.all) || "the full week is shown"}. The ring marks where a line ends.`}</p> },
     ...early.map((c) => ({ q: `Why do ${launchpadName(c.launchpad)} tokens die so fast?`, a: <p>{`Of ${launchpadName(c.launchpad)} tokens in our sample, ${c.everK} ever had a real market, and ${c.everGraduated} of them had graduated. Trading peaks around graduation and stops soon after: ${c.aliveByHour?.[1] ?? 0} were still alive at 1 h and ${c.aliveByHour?.[3] ?? 0} at 3 h, so its line ends near 1 h.`}</p> })),
     { q: "Why is PumpSwap not shown as its own row?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So the sample of new PumpSwap pools is not a cohort of graduates, and it has no line here. Graduation is measured directly from the tokens we follow, on the Launchpads page.</p> },
@@ -86,12 +86,12 @@ export default async function SurvivalPage() {
 
       <div className="dz-section-head">
         <h2>Survival Overview</h2><span className="live-dot">LIVE</span>
-        <span className="mono">n={n} · {def} · launched {date(d.days.first)}–{date(d.days.last)}</span>
+        <span className="mono">n={n} · {defLabel(def)} · launched {date(d.days.first)}–{date(d.days.last)}</span>
       </div>
 
       <div className="dz-panel">
         <div className="dz-kpis">
-          <Kpi label="Ever alive" value={`${d.all.everAlivePct.toFixed(1)}%`} sub={`${def} definition`} n={`n=${n}`} info="Share of new tokens that met the definition in at least one 24 h window, weighted by launches." delta={delta(wk?.current.everAlive.pct, wk?.previous.everAlive.pct, "pts")} />
+          <Kpi label="Ever alive" value={`${d.all.everAlivePct.toFixed(1)}%`} sub={`${defLabel(def)} definition`} n={`n=${n}`} info="Share of new tokens that met the definition in at least one 24 h window, weighted by launches." delta={delta(wk?.current.everAlive.pct, wk?.previous.everAlive.pct, "pts")} />
           <Kpi label="Alive at 1 h" value={a1 ? pct(a1.survival) : "–"} sub={a1 ? `${a1.backing?.alive ?? a1.atRisk} tokens alive` : tooFew(soFar(1))} n={`n=${n}`} delta={delta(wk?.current.alive1h.pct, wk?.previous.alive1h.pct, "pts")} />
           <Kpi label="Alive at 24 h" value={a24 ? pct(a24.survival) : "–"} sub={a24 ? `${a24.backing?.alive ?? a24.atRisk} tokens alive` : tooFew(soFar(24))} n={`n=${n}`} />
           <Kpi label="Alive at 7 d" value={a7 ? pct(a7.survival) : "–"} sub={a7 ? `${a7.backing?.alive ?? a7.atRisk} tokens alive` : tooFew(soFar(168))} n={`n=${n}`} />
@@ -124,7 +124,7 @@ export default async function SurvivalPage() {
         <div className="dz-hour-text">
           <h3>{c1.p24GivenX !== null ? `Alive at 1 h → ${pct(c1.p24GivenX)} alive at 24 h` : "Alive at 1 h → alive at 24 h"}</h3>
           <p className="dz-lead">{c1.p24GivenX !== null && k.p24 !== null ? `Of the new tokens still alive one hour after launch, ${pct(c1.p24GivenX)} are alive at 24 h, against ${pct(k.p24)} of all new tokens from launch.` : `Not shown yet: ${tooFew(k.alive24 ?? 0)} at 24 h.`}</p>
-          <span className="src">{c1.atRiskAtX} alive at 1 h · {def}</span>
+          <span className="src">{c1.atRiskAtX} alive at 1 h · {defLabel(def)}</span>
         </div>
         {rows.length > 0 && (
           <table className="table" style={{ width: "auto", fontSize: 12.5 }}>

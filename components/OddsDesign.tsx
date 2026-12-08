@@ -5,6 +5,7 @@ import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { lotteryText, noGapText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
 import { Info, Tooltip } from "@/components/Tooltip";
 import { fmtLiquidity } from "@/lib/core/liquidity";
+import { defLabel } from "@/lib/core/survival-rules";
 
 /*
  * Odds page parts after Design's "SP Odds" (6 December 2026): the look is Design's, every number and rule ours.
@@ -200,7 +201,7 @@ export function TraitsCard({ traits, launches, def }: { traits: Traits; launches
       <div className="dz-block-head">
         <h3>What goes with survival</h3>
         <Info text={`Launch traits against survival. Each trait shows its best and worst band; a band needs ${TRAIT_RULE.minBand} tokens, a “× gap” also ${TRAIT_RULE.minBestAlive} alive in both bands compared (with fewer in the lower band the card gives the counts, not a ratio). The switch sets the outcome for GT Score and developer share; Early trading and Socials keep their own outcome, written under their name. The dashed line is the average for that outcome.`} />
-        <span className="mono">{`best vs worst band · n=${big(traits.eligible)} pump.fun · ${def}`}</span>
+        <span className="mono">{`best vs worst band · n=${big(traits.eligible)} pump.fun · ${defLabel(def)}`}</span>
         <span className="dz-head-right">
           <span className="mono od-avg-key">{`avg ${avg(traits)}`}</span>
           <span className="dz-seg">{button("ever", "EVER ALIVE")}{button("alive24", "ALIVE 24 H", !ok24)}</span>

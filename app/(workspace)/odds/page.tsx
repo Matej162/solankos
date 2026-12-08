@@ -8,6 +8,7 @@ import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { LOTTERY_RULE, TRAIT_RULE, lotteryText } from "@/lib/core/odds";
 import { fmtLiquidity } from "@/lib/core/liquidity";
+import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Odds" };
 export const revalidate = 600;
@@ -91,7 +92,7 @@ export default async function OddsPage() {
       </div>
 
       <section className="dz-panel dz-block">
-        <div className="dz-block-head"><h3>Launch hour</h3><Info text="Share of pump.fun tokens ever alive by the UTC hour they launched, with a test of whether the hour matters at all." /><span className="mono">{`pump.fun · UTC · ever alive · ${def}`}</span></div>
+        <div className="dz-block-head"><h3>Launch hour</h3><Info text="Share of pump.fun tokens ever alive by the UTC hour they launched, with a test of whether the hour matters at all." /><span className="mono">{`pump.fun · UTC · ever alive · ${defLabel(def)}`}</span></div>
         <LaunchHour data={d.launchHour.filter((h) => h.launchpads.length === 1)} def={def} />
       </section>
       <Faq title="About Odds" items={faq} />

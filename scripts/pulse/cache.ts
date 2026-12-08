@@ -7,7 +7,7 @@ import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
 import { graduationFacts, neverAlive, pumpConditional, wilson } from "./insights.ts";
 import { lifetime } from "./lifetimes.ts";
-import { DAY_LATER_HOURS, realMarketFrom, tradedMinutes } from "../../lib/core/survival-rules.ts";
+import { DAY_LATER_HOURS, realMarketFrom, tradedMinutes, defLabel } from "../../lib/core/survival-rules.ts";
 import { chasing, chasingInputs, doublesAtGraduation } from "./chasing.ts";
 import { graduationSecond, migratedPools } from "./graduation-second.ts";
 import { fmtLiquidity, liquidityByLaunchpad, type GraduateLiquidity } from "../../lib/core/liquidity.ts";
@@ -102,14 +102,14 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   const CORRELATION = "A correlation, not a cause.";
   /* 1 pump.fun never alive (tokens read at 24 h or older, plain count) */
   const pump = neverAlive(pools, definition).find((r) => r.launchpad === "pump-fun");
-  if (pump && pump.pools >= TRAIT_RULE.minBand) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never get a real market", n: `n=${big(pump.pools)}`, note: `${def} definition; pump.fun tokens read at 24 h or older, ${big(pump.never)} of n=${big(pump.pools)} never alive`, link: "/survival" });
+  if (pump && pump.pools >= TRAIT_RULE.minBand) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never get a real market", n: `n=${big(pump.pools)}`, note: `${defLabel(def)} definition; pump.fun tokens read at 24 h or older, ${big(pump.never)} of n=${big(pump.pools)} never alive`, link: "/survival" });
   /* 2 alive at 24 h if alive at 1 h: new launches (no PumpSwap), weighted; null under MIN_ALIVE alive at 24 h */
   const kz = killZone(pools, definition, LAUNCH_PADS);
   const c1 = kz.conditional24h.find((c) => c.x === 1);
-  if (c1 && c1.p24GivenX !== null && kz.p24 !== null) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", n: `${big(c1.atRiskAtX)} alive at 1 h of n=${big(kz.pools)}`, note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch; ${def} definition, weighted by launches, ${big(c1.atRiskAtX)} alive at 1 h of n=${big(kz.pools)} sampled`, link: "/survival" });
+  if (c1 && c1.p24GivenX !== null && kz.p24 !== null) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", n: `${big(c1.atRiskAtX)} alive at 1 h of n=${big(kz.pools)}`, note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch; ${defLabel(def)} definition, weighted by launches, ${big(c1.atRiskAtX)} alive at 1 h of n=${big(kz.pools)} sampled`, link: "/survival" });
   /* 3 median lifetime among the ever alive */
   const median = kz.deathQuartilesAmongAlive[1];
-  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", n: `n=${big(kz.everAlive)} ever alive`, note: `Kaplan–Meier, tokens still alive count as alive; ${def} definition, weighted by launches, ${big(kz.everAlive)} ever alive of n=${big(kz.pools)} sampled`, link: "/survival" });
+  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", n: `n=${big(kz.everAlive)} ever alive`, note: `Kaplan–Meier, tokens still alive count as alive; ${defLabel(def)} definition, weighted by launches, ${big(kz.everAlive)} ever alive of n=${big(kz.pools)} sampled`, link: "/survival" });
   /* 4 Meteora DBC graduations within an hour */
   const q = liquidityByLaunchpad(liquidity);
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
@@ -117,7 +117,7 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   /* 5 ever alive, new launches, weighted */
   const curve = launchCurve(pools, definition);
   const launches = pools.filter((p) => isLaunch(p.launchpad)).length;
-  if (kz.everAlive >= MIN_ALIVE) out.push({ id: "ever-alive", highlight: `${curve.everAlivePct.toFixed(1)}%`, text: "of new Solana tokens ever had a real market", n: `${big(kz.everAlive)} of n=${big(launches)}`, note: `${def} definition, weighted by launches, PumpSwap left out; ${big(kz.everAlive)} of n=${big(launches)} sampled`, link: "/survival" });
+  if (kz.everAlive >= MIN_ALIVE) out.push({ id: "ever-alive", highlight: `${curve.everAlivePct.toFixed(1)}%`, text: "of new Solana tokens ever had a real market", n: `${big(kz.everAlive)} of n=${big(launches)}`, note: `${defLabel(def)} definition, weighted by launches, PumpSwap left out; ${big(kz.everAlive)} of n=${big(launches)} sampled`, link: "/survival" });
   /* 6 pump.fun graduation (status read at 24 h or older, weighted) */
   const pg = pumpConditional(pools, definition).pGraduate;
   if (pg.graduated >= MIN_ALIVE) out.push({ id: "pump-graduation", highlight: `${pg.pct.toFixed(1)}%`, text: "of pump.fun launches graduate", n: `${big(pg.graduated)} of n=${big(pg.eligible)}`, note: `${big(pg.graduated)} of n=${big(pg.eligible)} pump.fun launches whose status was read at 24 h or older, 95% CI ${pg.low.toFixed(1)}–${pg.high.toFixed(1)}%, weighted by launches`, link: "/launchpads" });
@@ -126,17 +126,17 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
   if (r2 && r2.oneIn !== null && r2.k >= LOTTERY_RULE.minHitsForPoint) out.push({ id: "lottery-2x", highlight: `1 in ${big(r2.oneIn)}`, text: "new tokens doubled from their price at minutes 5–15 (before graduation)", n: `${big(r2.k)} tokens of n=${big(r2.n)} measured`, note: `weighted by launches; ${big(r2.k)} tokens of n=${big(r2.n)} measured, 95% CI 1 in ${big(r2.oneInHigh ?? r2.oneIn)}–${big(r2.oneInLow ?? r2.oneIn)}`, link: "/odds" });
   /* 8 launchpad of the day (best-launchpad rule, Highlights) */
   const lp = hl.launchpadOfDay;
-  if (lp) out.push({ id: "launchpad-of-day", highlight: `${lp.pct.toFixed(1)}%`, text: `of ${launchpadName(lp.launchpad)} tokens in today's sample were still alive at 1 h, the best of any launchpad`, n: `${big(lp.k)} of n=${big(lp.n)}`, note: `${def} definition; ${big(lp.k)} of n=${big(lp.n)}, 95% CI ${lp.low.toFixed(0)}–${lp.high.toFixed(0)}%; every capture window of the last ~24 h; named under the best-launchpad rule`, link: "/highlights" });
+  if (lp) out.push({ id: "launchpad-of-day", highlight: `${lp.pct.toFixed(1)}%`, text: `of ${launchpadName(lp.launchpad)} tokens in today's sample were still alive at 1 h, the best of any launchpad`, n: `${big(lp.k)} of n=${big(lp.n)}`, note: `${defLabel(def)} definition; ${big(lp.k)} of n=${big(lp.n)}, 95% CI ${lp.low.toFixed(0)}–${lp.high.toFixed(0)}%; every capture window of the last ~24 h; named under the best-launchpad rule`, link: "/highlights" });
   /* 9–10 traits on pump.fun (TRAIT_RULE): GT Score with a valid gap; early trading with the better band at 5 alive */
   const tr = traits(pools, definition, ["pump-fun"]);
   const gt = traitCompare(tr.traits.find((t) => t.id === "gt")!.bands, "ever");
   const gtPhrase = (label: string) => (label === "Under 40" ? "under 40" : `of ${label}`);
-  if (gt.gap !== null && gt.best && gt.worst) out.push({ id: "gt-score", highlight: pcOf(gt.best.pct ?? 0), text: `of pump.fun tokens with a GT Score ${gtPhrase(gt.best.label)} were ever alive, against ${pcOf(gt.worst.pct ?? 0)} ${gtPhrase(gt.worst.label)}`, n: `${big(gt.best.k)} of n=${big(gt.best.n)} against ${big(gt.worst.k)} of n=${big(gt.worst.n)}`, note: `${def} definition; GT Score at launch, Token Info read within 24 h of launch; ${big(gt.best.k)} of n=${big(gt.best.n)} against ${big(gt.worst.k)} of n=${big(gt.worst.n)}. ${CORRELATION}`, link: "/odds" });
+  if (gt.gap !== null && gt.best && gt.worst) out.push({ id: "gt-score", highlight: pcOf(gt.best.pct ?? 0), text: `of pump.fun tokens with a GT Score ${gtPhrase(gt.best.label)} were ever alive, against ${pcOf(gt.worst.pct ?? 0)} ${gtPhrase(gt.worst.label)}`, n: `${big(gt.best.k)} of n=${big(gt.best.n)} against ${big(gt.worst.k)} of n=${big(gt.worst.n)}`, note: `${defLabel(def)} definition; GT Score at launch, Token Info read within 24 h of launch; ${big(gt.best.k)} of n=${big(gt.best.n)} against ${big(gt.worst.k)} of n=${big(gt.worst.n)}. ${CORRELATION}`, link: "/odds" });
   const early = traitCompare(tr.traits.find((t) => t.id === "early")!.bands, "ever");
   const minutes = (label: string) => label.replace(" min", "");
   if (early.best && early.worst && early.bestAlive >= TRAIT_RULE.minBestAlive && (early.best.pct ?? 0) > (early.worst.pct ?? 0)) {
     const against = early.gap !== null ? `${pcOf(early.worst.pct ?? 0)} with ${minutes(early.worst.label)}` : `${big(early.worst.k)} of ${big(early.worst.n)} with ${minutes(early.worst.label)}`;
-    out.push({ id: "early-trading", highlight: pcOf(early.best.pct ?? 0), text: `of pump.fun tokens trading in ${minutes(early.best.label)} of their first 15 minutes were alive a day later, against ${against}`, n: `${big(early.best.k)} of n=${big(early.best.n)} against ${big(early.worst.k)} of n=${big(early.worst.n)}`, note: `${def} definition; alive a day later = a real market at 25 h or later; ${big(early.best.k)} of n=${big(early.best.n)} against ${big(early.worst.k)} of n=${big(early.worst.n)}. ${CORRELATION}`, link: "/odds" });
+    out.push({ id: "early-trading", highlight: pcOf(early.best.pct ?? 0), text: `of pump.fun tokens trading in ${minutes(early.best.label)} of their first 15 minutes were alive a day later, against ${against}`, n: `${big(early.best.k)} of n=${big(early.best.n)} against ${big(early.worst.k)} of n=${big(early.worst.n)}`, note: `${defLabel(def)} definition; alive a day later = a real market at 25 h or later; ${big(early.best.k)} of n=${big(early.best.n)} against ${big(early.worst.k)} of n=${big(early.worst.n)}. ${CORRELATION}`, link: "/odds" });
   }
   /* 11 Bags graduates' new pools */
   const bags = q["bags-fm"];

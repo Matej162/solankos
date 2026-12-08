@@ -17,6 +17,9 @@
  */
 export type Definition = { name: string; minVolumeUsd: number; minTrades: number; minBuyers: number };
 
+/** The name a reader sees (Matej, 8 December 2026): "default" is shown as "loose"; the key "default" stays in cookies, cache and code. */
+export const defLabel = (name: string) => (name === "default" ? "loose" : name);
+
 export const DEFINITIONS: Record<"default" | "strict", Definition> = {
   default: { name: "default", minVolumeUsd: 500, minTrades: 10, minBuyers: 3 },
   strict: { name: "strict", minVolumeUsd: 5_000, minTrades: 25, minBuyers: 10 },

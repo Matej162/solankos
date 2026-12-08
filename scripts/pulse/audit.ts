@@ -204,7 +204,7 @@ for (const def of ["strict", "default"] as Def[]) {
   const x100 = (v: number | null | undefined) => (v === null || v === undefined ? null : v * 100);
   /* Method "At a glance" (8 December 2026): the sampled count is the measured new launches, PumpSwap left out */
   add(`${def}: new launches sampled`, s?.launches, launches.length, "");
-  if (def === "strict") expect.push({ path: "/method", what: "Method: at a glance", must: ["At a glance", `${launches.length.toLocaleString("en-US")} new tokens sampled`, "1 Dec 2026, daily capture", "daily, 18:17 UTC via Vercel Cron", "CoinGecko API, SoSoValue", "Strict or Default: which should I use?", "How are the numbers checked?", "What changed along the way?", "Glossary"], mustNot: [", PumpSwap<", "<b>PumpSwap,", ", PumpSwap, ", "nav-label\">Method<"] });
+  if (def === "strict") expect.push({ path: "/method", what: "Method: at a glance", must: ["At a glance", `${launches.length.toLocaleString("en-US")} new tokens sampled`, "1 Dec 2026, daily capture", "daily, 18:17 UTC via Vercel Cron", "CoinGecko API, SoSoValue", "Strict or Loose: which should I use?", "How are the numbers checked?", "What changed along the way?", "Glossary"], mustNot: [", PumpSwap<", "<b>PumpSwap,", ", PumpSwap, ", "nav-label\">Method<"] });
   add(`${def}: ever alive, new launches, weighted (%)`, s?.all.everAlivePct, (items.filter((x) => x.l.ever).reduce((a, x) => a + x.w, 0) / sw) * 100, "%");
   for (const h of [1, 24, 72, 168]) add(`${def}: alive at ${h} h (KM, %; "–" under ${MIN_ALIVE} alive: ${aliveCount(items, h)})`, point(h), gate(aliveCount(items, h), km(items, h) * 100), "%");
   const s1 = km(items, 1), a24 = aliveCount(items, 24);
@@ -1297,7 +1297,7 @@ const chosen = [
 ];
 const when = (l: Life) => (l.alive ? `alive at ${l.hours.toFixed(1)} h` : l.ever ? `last real trade ${l.hours < 1 ? `${Math.round(l.hours * 60)} min` : `${l.hours.toFixed(1)} h`} after launch` : "never");
 console.log(`\nCheck by hand (seed ${args.includes("--seed") ? args[args.indexOf("--seed") + 1] : 20261203}): GeckoTerminal minute chart of the pool; the last real trade should match.`);
-console.log("| # | Group | Token | Launchpad | Launched (UTC) | Strict | Default | Pool on GeckoTerminal |\n|---|---|---|---|---|---|---|---|");
+console.log("| # | Group | Token | Launchpad | Launched (UTC) | Strict | Loose | Pool on GeckoTerminal |\n|---|---|---|---|---|---|---|---|");
 chosen.forEach((x, i) => {
   const extra = (x.p.fetched_pools ?? "").split(",").filter((a) => a && a !== x.p.address);
   const links = [x.p.address, ...extra].map((a, j) => `[${j ? "graduated pool" : "pool"}](https://www.geckoterminal.com/solana/pools/${a})`).join(" · ");
