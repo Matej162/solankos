@@ -5,7 +5,7 @@ export type Def = "strict" | "default";
 /* today: the latest daily sample in three parts (never alive, died, still alive), weighted; pct null under MIN_ALIVE */
 type Part = { k: number; n: number; pct: number | null };
 type Cohort = { window: string; windows?: string[]; windowEnd: string | null; windowHours?: number | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
-type Insight = { id: string; highlight: string; text: string; note: string; link: string };
+type Insight = { id: string; highlight: string; text: string; n?: string; note: string; link: string };
 type EtfDay = { date: string; total: { flow: { value: number | null; reason?: string }; assets: { value: number | null } } };
 type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null };
 
@@ -13,7 +13,7 @@ const pctChange = (now: number, before: number) => (before ? ((now - before) / b
 
 /** Everything the Overview shows. Market numbers are live (cached 5–10 min); Pulse numbers come from the daily job. */
 export async function overview(def: Def) {
-  const [price, categories, stables, solYear, pulse, etf, degen, snapshots] = await Promise.all([
+  const [price, categories, stables, solYear, pulse, etf, degen, snapshots, picks] = await Promise.all([
     cg<{ solana: { usd: number; usd_market_cap: number; usd_24h_change: number } }>("/simple/price", { ids: "solana", vs_currencies: "usd", include_market_cap: true, include_24hr_change: true }, 300),
     cg<Category[]>("/coins/categories", {}, 600),
     cg<{ data: Array<{ attributes: { address: string; normalized_total_supply?: string; total_supply: string; decimals: number; image_url?: string | null } }> }>(`/onchain/networks/solana/tokens/multi/${[...Object.values(SOLANA_STABLE_MINTS), WSOL_MINT].join(",")}`, {}, 900),
@@ -24,6 +24,8 @@ export async function overview(def: Def) {
     query<{ day: string; key: string; value: number; reconstructed: number; source: string }>(
       "SELECT day, key, value, reconstructed, source FROM market_snapshots WHERE key IN ('category:solana-meme-coins:market_cap', 'reconstructed:solana-meme-coins:market_cap_top50', 'stable:USDC:supply_solana', 'stable:USDT:supply_solana') ORDER BY day"
     ),
+    /* Insight of the day: the stored picks by UTC date (lib/core/insight.ts) */
+    cached<{ picks: Record<string, string> }>(`insight-picks:${def}`),
   ]);
 
   const sol = price?.solana ?? null;
@@ -70,7 +72,7 @@ export async function overview(def: Def) {
   const recon = reconMatch ? { top: Number(reconMatch[1]), date: reconMatch[2], coveragePct: Number(reconMatch[3]) } : null;
   const measuredFrom = snapshots.find((r) => r.key === "category:solana-meme-coins:market_cap")?.day ?? null;
 
-  return { logos, sol, meme, supply: supply || null, stableChange, memeDom, memeDomYesterday, stableDom, etfLatest, pulse, degen, memeSeries, solPoints, recon, measuredFrom };
+  return { logos, sol, meme, supply: supply || null, stableChange, memeDom, memeDomYesterday, stableDom, etfLatest, pulse, degen, memeSeries, solPoints, recon, measuredFrom, insightPicks: picks?.picks ?? {} };
 }
 
 /* ---------- sentences built from numbers ---------- */
@@ -139,7 +141,5 @@ export function defFrom(value: string | undefined): Def {
   return value === "default" ? "default" : "strict";
 }
 
-/** The insight shown today: rotates through the computed insights by UTC date. */
-export function insightOfDay<T>(list: T[]): T | null {
-  return list.length ? list[Math.floor(Date.now() / 86_400_000) % list.length] : null;
-}
+/** The site's address in shared posts: PULSE_SITE_URL (e.g. https://pulse.coinlee.app later), else the Vercel address. */
+export const siteUrl = () => (process.env.PULSE_SITE_URL || "https://solana-pulse-five.vercel.app").replace(/\/$/, "");

@@ -9,6 +9,7 @@ import { aliveAt, launchWeights, launchWindows, weightedKM, weightedQuantile, we
 import { H, holes, NEW_SCHEDULE_FROM, planCapture, runSpan, spanNote, union, type Span, type Window } from "../pulse/windows.ts";
 import { bestOf, pickBest } from "../../lib/core/best.ts";
 import { outlook } from "../../lib/core/outlook.ts";
+import { insightFor, INSIGHT_ORDER, pickInsight, planPicks } from "../../lib/core/insight.ts";
 import { gatedQuantile } from "../pulse/workspace.ts";
 import { isStablePair } from "../../lib/core/pools.ts";
 import { windowSpans } from "../pulse/cache.ts";
@@ -288,6 +289,26 @@ await test("capture windows: no capture yet, and the fallback when nothing was c
   assert.equal(old.skip, null); assert.equal(old.current?.kind, "daily");
   /* the 32 h after the old window, then the 64 h before it (6 days back), newest first */
   assert.deepEqual(old.catchups.map((w) => (w.to - w.from) / H), [24, 8, 24, 24, 16]);
+});
+
+await test("insight of the day: fixed order, a different one each day, none within 7 days, stored picks kept", () => {
+  const all = [...INSIGHT_ORDER];
+  /* 30 days with every candidate valid: consecutive days differ, no repeat within 7 days */
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 11, 8 + i)).toISOString().slice(0, 10));
+  const picks = planPicks(all, {}, days);
+  days.forEach((d, i) => { for (let n = 1; n <= 7 && i - n >= 0; n++) assert.notEqual(picks[d], picks[days[i - n]]); });
+  assert.equal(picks[days[0]], all[0]);
+  assert.equal(picks[days[1]], all[1]);
+  /* an invalid candidate is skipped, the order goes on after yesterday's */
+  assert.equal(pickInsight(all.filter((id) => id !== "median-life"), { "2026-12-08": "first-hour" }, "2026-12-09"), "instant-graduation");
+  /* with fewer valid than 8, the one shown longest ago */
+  const few = ["never-alive", "first-hour"];
+  assert.equal(pickInsight(few, { "2026-12-07": "first-hour", "2026-12-08": "never-alive" }, "2026-12-09"), "first-hour");
+  /* a stored pick is never changed; insightFor uses it while it is valid, else the rule */
+  assert.deepEqual(planPicks(all, { "2026-12-08": "chasing" }, ["2026-12-08"]), { "2026-12-08": "chasing" });
+  const list = all.map((id) => ({ id }));
+  assert.equal(insightFor(list, { "2026-12-08": "chasing" }, Date.parse("2026-12-08T12:00:00Z"))?.id, "chasing");
+  assert.equal(insightFor(list.filter((x) => x.id !== "chasing"), { "2026-12-07": "gt-score", "2026-12-08": "chasing" }, Date.parse("2026-12-08T12:00:00Z"))?.id, "early-trading");
 });
 
 console.log(`compute tests: ${passed} passed`);

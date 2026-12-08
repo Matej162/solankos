@@ -1,4 +1,7 @@
-import { backing, bestOf, enoughAlive } from "../../lib/core/best.ts";
+import { backing, bestOf, enoughAlive, MIN_ALIVE } from "../../lib/core/best.ts";
+import { dayOf, pcOf, planPicks, type Insight, type Picks } from "../../lib/core/insight.ts";
+import { LOTTERY_RULE, TRAIT_RULE, traitCompare } from "../../lib/core/odds.ts";
+import { launchpadName } from "../../lib/launchpads.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
 import { openDb, type Store } from "./db.ts";
 import { etfPanel } from "./etf-panel.ts";
@@ -85,21 +88,62 @@ function latestCohort(pools: Pool[], definition: Definition) {
   };
 }
 
-/** Insight candidates, each a sentence made of computed numbers; the app shows one a day (rotation by date). */
-function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnType<typeof graduationFacts>>, liquidity: GraduateLiquidity[]) {
-  const out: Array<{ id: string; highlight: string; text: string; note: string; link: string }> = [];
+/**
+ * Insight candidates (Matej, 8 December 2026), each a sentence made of computed numbers and only when it passes its own
+ * rule; lib/core/insight.ts picks one a day. `n` goes into the shared post, `note` into the card's "i". Comparisons say
+ * both shares with their counts (never a bare ratio) and that they are a correlation, not a cause.
+ */
+type HighlightsOut = Awaited<ReturnType<typeof highlights>>;
+function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnType<typeof graduationFacts>>, liquidity: GraduateLiquidity[], chase: Awaited<ReturnType<typeof chasingInputs>>, hl: HighlightsOut) {
+  const out: Insight[] = [];
+  const def = definition.name;
+  const big = (v: number) => Math.round(v).toLocaleString("en-US");
+  const CORRELATION = "A correlation, not a cause.";
+  /* 1 pump.fun never alive (tokens read at 24 h or older, plain count) */
   const pump = neverAlive(pools, definition).find((r) => r.launchpad === "pump-fun");
-  if (pump) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never trade a real day", note: `${definition.name} definition, sample n=${pump.pools}`, link: "/survival" });
-  /* New launches only (no PumpSwap), weighted by launches */
+  if (pump && pump.pools >= TRAIT_RULE.minBand) out.push({ id: "never-alive", highlight: `${Math.round(pump.pct)}%`, text: "of new pump.fun tokens never get a real market", n: `n=${big(pump.pools)}`, note: `${def} definition; pump.fun tokens read at 24 h or older, ${big(pump.never)} of n=${big(pump.pools)} never alive`, link: "/survival" });
+  /* 2 alive at 24 h if alive at 1 h: new launches (no PumpSwap), weighted; null under MIN_ALIVE alive at 24 h */
   const kz = killZone(pools, definition, LAUNCH_PADS);
   const c1 = kz.conditional24h.find((c) => c.x === 1);
-  /* the conditional share itself; the "× likelier" multiplier is 1 ÷ alive at 1 h by construction, so not a headline */
-  /* null (left out) under MIN_ALIVE tokens alive at 24 h, as on Survival */
-  if (c1 && c1.p24GivenX !== null && kz.p24 !== null) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch, ${definition.name}, weighted by launches, ${c1.atRiskAtX} alive at 1 h of n=${kz.pools} sampled`, link: "/survival" });
+  if (c1 && c1.p24GivenX !== null && kz.p24 !== null) out.push({ id: "first-hour", highlight: `${(c1.p24GivenX * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h", n: `${big(c1.atRiskAtX)} alive at 1 h of n=${big(kz.pools)}`, note: `against ${(kz.p24 * 100).toFixed(1)}% of all new tokens from launch; ${def} definition, weighted by launches, ${big(c1.atRiskAtX)} alive at 1 h of n=${big(kz.pools)} sampled`, link: "/survival" });
+  /* 3 median lifetime among the ever alive */
   const median = kz.deathQuartilesAmongAlive[1];
-  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", note: `Kaplan–Meier, tokens still alive count as alive; ${definition.name} definition, weighted by launches, ${kz.everAlive} ever alive of n=${kz.pools} sampled`, link: "/survival" });
+  if (median !== null) out.push({ id: "median-life", highlight: median < 1 ? `${Math.round(median * 60)} min` : `${median.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market", n: `n=${big(kz.everAlive)} ever alive`, note: `Kaplan–Meier, tokens still alive count as alive; ${def} definition, weighted by launches, ${big(kz.everAlive)} ever alive of n=${big(kz.pools)} sampled`, link: "/survival" });
+  /* 4 Meteora DBC graduations within an hour */
+  const q = liquidityByLaunchpad(liquidity);
   const dbc = grad.find((g) => g.launchpad === "meteora-dbc");
-  if (dbc && dbc.graduated) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch", note: (() => { const q = liquidityByLaunchpad(liquidity)["meteora-dbc"]; return q && q.median !== null ? `n=${dbc.graduated} graduations; the new pool's median liquidity after graduation is ${fmtLiquidity(q.median)} (n=${q.known} with a known liquidity)` : `n=${dbc.graduated} graduations`; })(), link: "/launchpads" });
+  if (dbc && dbc.graduated >= TRAIT_RULE.minBand) out.push({ id: "instant-graduation", highlight: `${Math.round(dbc.within60min.pct)}%`, text: "of Meteora DBC graduations happen within an hour of launch", n: `n=${big(dbc.graduated)} graduations`, note: q["meteora-dbc"] && q["meteora-dbc"].median !== null ? `n=${big(dbc.graduated)} graduations; the new pool's median liquidity after graduation is ${fmtLiquidity(q["meteora-dbc"].median)} (n=${big(q["meteora-dbc"].known)} with a known liquidity)` : `n=${big(dbc.graduated)} graduations`, link: "/launchpads" });
+  /* 5 ever alive, new launches, weighted */
+  const curve = launchCurve(pools, definition);
+  const launches = pools.filter((p) => isLaunch(p.launchpad)).length;
+  if (kz.everAlive >= MIN_ALIVE) out.push({ id: "ever-alive", highlight: `${curve.everAlivePct.toFixed(1)}%`, text: "of new Solana tokens ever had a real market", n: `${big(kz.everAlive)} of n=${big(launches)}`, note: `${def} definition, weighted by launches, PumpSwap left out; ${big(kz.everAlive)} of n=${big(launches)} sampled`, link: "/survival" });
+  /* 6 pump.fun graduation (status read at 24 h or older, weighted) */
+  const pg = pumpConditional(pools, definition).pGraduate;
+  if (pg.graduated >= MIN_ALIVE) out.push({ id: "pump-graduation", highlight: `${pg.pct.toFixed(1)}%`, text: "of pump.fun launches graduate", n: `${big(pg.graduated)} of n=${big(pg.eligible)}`, note: `${big(pg.graduated)} of n=${big(pg.eligible)} pump.fun launches whose status was read at 24 h or older, 95% CI ${pg.low.toFixed(1)}–${pg.high.toFixed(1)}%, weighted by launches`, link: "/launchpads" });
+  /* 7 lottery 2×, new launches, weighted; a "1 in N" from LOTTERY_RULE.minHitsForPoint tokens */
+  const r2 = lottery(pools, LAUNCH_PADS, chase.graduatedAt).reached.find((r) => r.multiple === 2);
+  if (r2 && r2.oneIn !== null && r2.k >= LOTTERY_RULE.minHitsForPoint) out.push({ id: "lottery-2x", highlight: `1 in ${big(r2.oneIn)}`, text: "new tokens doubled from their price at minutes 5–15 (before graduation)", n: `${big(r2.k)} tokens of n=${big(r2.n)} measured`, note: `weighted by launches; ${big(r2.k)} tokens of n=${big(r2.n)} measured, 95% CI 1 in ${big(r2.oneInHigh ?? r2.oneIn)}–${big(r2.oneInLow ?? r2.oneIn)}`, link: "/odds" });
+  /* 8 launchpad of the day (best-launchpad rule, Highlights) */
+  const lp = hl.launchpadOfDay;
+  if (lp) out.push({ id: "launchpad-of-day", highlight: `${lp.pct.toFixed(1)}%`, text: `of ${launchpadName(lp.launchpad)} tokens in today's sample were still alive at 1 h, the best of any launchpad`, n: `${big(lp.k)} of n=${big(lp.n)}`, note: `${def} definition; ${big(lp.k)} of n=${big(lp.n)}, 95% CI ${lp.low.toFixed(0)}–${lp.high.toFixed(0)}%; every capture window of the last ~24 h; named under the best-launchpad rule`, link: "/highlights" });
+  /* 9–10 traits on pump.fun (TRAIT_RULE): GT Score with a valid gap; early trading with the better band at 5 alive */
+  const tr = traits(pools, definition, ["pump-fun"]);
+  const gt = traitCompare(tr.traits.find((t) => t.id === "gt")!.bands, "ever");
+  const gtPhrase = (label: string) => (label === "Under 40" ? "under 40" : `of ${label}`);
+  if (gt.gap !== null && gt.best && gt.worst) out.push({ id: "gt-score", highlight: pcOf(gt.best.pct ?? 0), text: `of pump.fun tokens with a GT Score ${gtPhrase(gt.best.label)} were ever alive, against ${pcOf(gt.worst.pct ?? 0)} ${gtPhrase(gt.worst.label)}`, n: `${big(gt.best.k)} of n=${big(gt.best.n)} against ${big(gt.worst.k)} of n=${big(gt.worst.n)}`, note: `${def} definition; GT Score at launch, Token Info read within 24 h of launch; ${big(gt.best.k)} of n=${big(gt.best.n)} against ${big(gt.worst.k)} of n=${big(gt.worst.n)}. ${CORRELATION}`, link: "/odds" });
+  const early = traitCompare(tr.traits.find((t) => t.id === "early")!.bands, "ever");
+  const minutes = (label: string) => label.replace(" min", "");
+  if (early.best && early.worst && early.bestAlive >= TRAIT_RULE.minBestAlive && (early.best.pct ?? 0) > (early.worst.pct ?? 0)) {
+    const against = early.gap !== null ? `${pcOf(early.worst.pct ?? 0)} with ${minutes(early.worst.label)}` : `${big(early.worst.k)} of ${big(early.worst.n)} with ${minutes(early.worst.label)}`;
+    out.push({ id: "early-trading", highlight: pcOf(early.best.pct ?? 0), text: `of pump.fun tokens trading in ${minutes(early.best.label)} of their first 15 minutes were alive a day later, against ${against}`, n: `${big(early.best.k)} of n=${big(early.best.n)} against ${big(early.worst.k)} of n=${big(early.worst.n)}`, note: `${def} definition; alive a day later = a real market at 25 h or later; ${big(early.best.k)} of n=${big(early.best.n)} against ${big(early.worst.k)} of n=${big(early.worst.n)}. ${CORRELATION}`, link: "/odds" });
+  }
+  /* 11 Bags graduates' new pools */
+  const bags = q["bags-fm"];
+  if (bags && bags.median !== null && bags.known >= TRAIT_RULE.minBand) out.push({ id: "bags-liquidity", highlight: fmtLiquidity(bags.median), text: "is the median liquidity of a Bags graduate's new pool", n: `n=${big(bags.known)} graduates`, note: `liquidity of the pool each Bags graduate moved into, at our latest read; n=${big(bags.known)} graduates with a known liquidity`, link: "/launchpads" });
+  /* 12 chasing the pump on pump.fun: 2–5× against under 1×, both bands TRAIT_RULE.minBand tokens and minBestAlive doubles */
+  const ch = chasing(pools, chase, ["pump-fun"]);
+  const up = ch.bands.find((b) => b.label === "2–5×"), down = ch.bands.find((b) => b.label === "Under 1×");
+  if (up && down && up.n >= TRAIT_RULE.minBand && down.n >= TRAIT_RULE.minBand && up.k >= TRAIT_RULE.minBestAlive && down.k >= TRAIT_RULE.minBestAlive) out.push({ id: "chasing", highlight: pcOf(up.pct ?? 0), text: `of pump.fun tokens already up 2–5× when you could buy doubled again on the curve, against ${pcOf(down.pct ?? 0)} below their first price`, n: `${big(up.k)} of n=${big(up.n)} against ${big(down.k)} of n=${big(down.n)}`, note: `entry = price at minutes 5–15 against the first trade; doubled while still on the launch curve; ${big(up.k)} of n=${big(up.n)} against ${big(down.k)} of n=${big(down.n)}. ${CORRELATION}`, link: "/odds" });
   return out;
 }
 
@@ -378,11 +422,25 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
 
   for (const definition of Object.values(DEFINITIONS)) {
     const def = definition.name;
+    const list = insights(pools, definition, grad, liquidity, chase, await highlights(db, pools, definition));
     await write(db, `overview:${def}`, {
       computedAt, definition: def,
       cohort: latestCohort(pools, definition),
-      insights: insights(pools, definition, grad, liquidity),
+      insights: list,
     });
+    /* Insight of the day (8 December 2026): today's and tomorrow's pick (UTC) are stored once and never changed, so every
+     * visitor sees the same one all day; picks older than 30 days are dropped */
+    {
+      const key = `insight-picks:${def}`;
+      const row = await db.get<{ payload: string }>("SELECT payload FROM workspace_cache WHERE key = ?", [key]);
+      const stored: Picks = row ? (JSON.parse(row.payload).picks ?? {}) : {};
+      const now = Date.now();
+      const picks = planPicks(list.map((i) => i.id), stored, [dayOf(now), dayOf(now + 86_400_000)]);
+      const keep = dayOf(now - 30 * 86_400_000);
+      await write(db, key, { computedAt, definition: def, picks: Object.fromEntries(Object.entries(picks).filter(([d]) => d >= keep).sort()) });
+      /* the run's log lists every valid candidate and the picks (numbers only, nothing secret) */
+      console.log(`insights ${def}: ${list.map((i) => `[${i.id}] ${i.highlight} ${i.text} (${i.n})`).join(" | ")}; picks ${dayOf(now)} ${picks[dayOf(now)] ?? "none"}, ${dayOf(now + 86_400_000)} ${picks[dayOf(now + 86_400_000)] ?? "none"}`);
+    }
     await write(db, `survival:${def}`, {
       computedAt, definition: def, pools: pools.length,
       curves: weightedCurves(pools, definition),

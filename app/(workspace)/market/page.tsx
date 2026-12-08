@@ -8,7 +8,8 @@ import { SolPriceChart } from "@/components/SolPriceChart";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
-import { asOf, defFrom, insightOfDay, memeMovers, overview, sampleText } from "@/lib/server/overview";
+import { asOf, defFrom, memeMovers, overview, sampleText, siteUrl } from "@/lib/server/overview";
+import { insightFor, INSIGHT_ORDER, NO_REPEAT_DAYS } from "@/lib/core/insight";
 
 export const metadata: Metadata = { title: "Market" };
 export const revalidate = 300;
@@ -24,13 +25,15 @@ export default async function MarketPage() {
   const [o, movers] = await Promise.all([overview(def), memeMovers()]);
   const cohort = o.pulse?.cohort ?? null;
   const insightList = o.pulse?.insights ?? [];
-  const insight = insightOfDay(insightList);
+  const insight = insightFor(insightList, o.insightPicks);
   const degenDays = o.degen?.dailyDays ?? 0;
   const minDays = o.degen?.minDays ?? 14;
   const firstDaily = o.degen?.windows?.[0]?.window.split("|")[1];
   const indexFrom = firstDaily ? new Date(Date.parse(firstDaily) + (minDays - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
   const latestWindow = o.degen?.windows?.at(-1);
-  const shareText = insight ? `${insight.highlight} ${insight.text} (${insight.note}). Data by CoinGecko API, via Solana Pulse` : "";
+  /* the card's sentence, its n, the attribution and a link to the page with the data (8 December 2026) */
+  const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solana Pulse ${siteUrl()}${insight.link}` : "";
+  const howPicked = `One of ${insightList.length} facts that pass their rules today (of ${INSIGHT_ORDER.length} kinds), a different one each day and none repeated within ${NO_REPEAT_DAYS} days; the same for every visitor.`;
 
   return (
     <div className="content dz">
@@ -103,7 +106,7 @@ export default async function MarketPage() {
               {insight ? (
                 <>
                   <p style={{ margin: 0, fontSize: 19, lineHeight: 1.35, fontWeight: 600 }}>
-                    <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{insight.highlight}</span> {insight.text}.<Info text={insight.note} />
+                    <span style={{ background: "var(--sol-gradient)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" }}>{insight.highlight}</span> {insight.text}.<Info text={`${insight.note}${/[.)]$/.test(insight.note) ? "" : "."} ${howPicked}`} />
                   </p>
                   <div style={{ display: "flex", gap: 8 }}>
                     <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`} target="_blank" rel="noopener">Share on X</a>

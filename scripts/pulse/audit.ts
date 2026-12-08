@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { openDb } from "./db.ts";
+import { launchpadName } from "../../lib/launchpads.ts";
 
 /**
  * Independent re-check of the headline numbers (3 December 2026). Everything is recomputed here from the raw tables
@@ -56,6 +57,10 @@ const liqSnaps = await db.all<{ address: string; reserve_usd: number | null; day
 const gradRows = await db.all<{ address: string; migrated_created_at: string | null }>("SELECT address, migrated_created_at FROM graduations WHERE migrated_created_at IS NOT NULL");
 /* catch-up runs, for the spans of old catch-up windows (Today's sample, 8 December 2026) */
 const catchupRuns = await db.all<{ started_at: string; note: string | null }>("SELECT started_at, note FROM runs WHERE job = 'capture-catchup' ORDER BY started_at");
+/* Insight of the day (8 December 2026): Meteora DBC graduations (minutes to graduate), and the age at the newest read of
+ * each pool's graduation status (Token Info at capture, or a later snapshot) for pump.fun's graduation share */
+const dbcGrads = await db.all<{ created_at: string; migrated_created_at: string }>("SELECT p.created_at, g.migrated_created_at FROM graduations g JOIN pools p ON p.address = g.address WHERE p.launchpad = 'meteora-dbc' AND p.capture_kind != 'backfill' AND g.migrated_created_at IS NOT NULL");
+const statusRows = await db.all<{ address: string; snap: number | null }>("SELECT address, MAX(age_hours) AS snap FROM snapshots GROUP BY address");
 await db.close();
 /* daily capture and catch-ups only; the rebuild stays stored, so every count below is checked against both */
 const HEADLINE = new Set(["daily", "catchup"]);
@@ -179,6 +184,11 @@ const leaks: string[] = [];
 /* wording the strict pages must show (checked with --page) */
 const expect: Array<{ path: string; must: string[]; mustNot: string[]; what: string; def?: Def }> = [];
 const add = (label: string, page: number | null | undefined, mine: number | null, unit = "") => rows.push([label, page ?? null, mine, unit]);
+/* Insight of the day candidates, written again (8 December 2026): `${def}|${id}` → the sentence the card must show */
+const ins = new Map<string, { highlight: string; text: string }>();
+const insBig = (v: number) => Math.round(v).toLocaleString("en-US");
+const insPc = (v: number) => (v === 0 ? "0%" : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
+const bothDefs = (id: string, v: { highlight: string; text: string }) => { for (const d of ["strict", "default"]) ins.set(`${d}|${id}`, v); };
 
 for (const def of ["strict", "default"] as Def[]) {
   const launches = measured.filter((p) => p.launchpad !== "pumpswap");
@@ -222,6 +232,11 @@ for (const def of ["strict", "default"] as Def[]) {
   const pf = measured.filter((p) => p.launchpad === "pump-fun" && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 86_400_000);
   const never = pf.filter((p) => !life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).ever).length;
   add(`${def}: pump.fun never alive (%)`, s?.neverAlive.find((r: { launchpad: string }) => r.launchpad === "pump-fun")?.pct, (never / pf.length) * 100, "%");
+  /* insight candidates from these numbers: n >= 30 for a plain share, 5 alive behind a share of the alive */
+  if (pf.length >= 30) ins.set(`${def}|never-alive`, { highlight: `${Math.round((never / pf.length) * 100)}%`, text: "of new pump.fun tokens never get a real market" });
+  if (a24 >= MIN_ALIVE) ins.set(`${def}|first-hour`, { highlight: `${((km(items, 24) / s1) * 100).toFixed(1)}%`, text: "of new tokens still alive at 1 h are alive at 24 h" });
+  if (med !== null) ins.set(`${def}|median-life`, { highlight: med < 1 ? `${Math.round(med * 60)} min` : `${med.toFixed(1)} h`, text: "is the median lifetime of a new token that ever had a real market" });
+  if (ever.length >= MIN_ALIVE) ins.set(`${def}|ever-alive`, { highlight: `${((ever.reduce((a, x) => a + x.w, 0) / sw) * 100).toFixed(1)}%`, text: "of new Solana tokens ever had a real market" });
   /* today's sample (Overview): the windows of the last ~24 h, launches, observed >= 1 h */
   const recent = recentKeys(launches).keys;
   const today = items.filter((x) => recent.has(windowOf(x.p)) && Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 3_600_000);
@@ -372,6 +387,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
     const r = page?.reached.find((y: { multiple: number }) => y.multiple === x);
     add(`lottery ${x}×: tokens that got there`, r?.k, s.k, "");
+    if (x === 2 && s.k >= MIN_POINT) bothDefs("lottery-2x", { highlight: `1 in ${insBig(100 / s.pct)}`, text: "new tokens doubled from their price at minutes 5–15 (before graduation)" });
     add(`lottery ${x}×: 1 in N (weighted)`, r?.oneIn ?? null, s.k ? 100 / s.pct : null, "1in");
     add(`lottery ${x}×: best case 1 in N (CI end)`, r?.oneInLow ?? null, s.high ? 100 / s.high : null, "1in");
   }
@@ -441,6 +457,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     add(`new-pool liquidity ${lp}: median, Odds`, odds[lp]?.median ?? null, mid(known), "n");
     add(`new-pool liquidity ${lp}: median, Launchpads`, mid(leagueDots.filter((d) => d.launchpad === lp).map((d) => d.reserve)), mid(known), "n");
     add(`new-pool liquidity ${lp}: known / unknown`, odds[lp] ? odds[lp].known * 1000 + odds[lp].unknown : null, known.length * 1000 + (vals.length - known.length), "");
+    if (lp === "bags-fm" && known.length >= 30) bothDefs("bags-liquidity", { highlight: fmtL(mid(known)!), text: "is the median liquidity of a Bags graduate's new pool" });
     if (!["meteora-dbc", "bags-fm"].includes(lp) && known.length) expect.push({ path: "/odds", what: `ladder: no "nearly empty" on ${lp}`, must: [], mustNot: [`New pools are nearly empty (median liquidity ${fmtL(mid(known)!)}`] });
     if (lp === "meteora-dbc" && known.length) expect.push({ path: "/odds", what: "Q&A: DBC median liquidity", must: [`(median liquidity ${fmtL(mid(known)!)}, n=${big(known.length)} with a known liquidity)`], mustNot: ["median liquidity 1)", "median liquidity 0)"] });
   }
@@ -546,6 +563,8 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const hi = up.pct >= down.pct ? up : down, lo = hi === up ? down : up;
     const ok = up.n >= 30 && down.n >= 30;
     const gap = ok && hi.k >= 5 && lo.k >= 5 && lo.pct > 0 && hi.pct > lo.pct ? hi.pct / lo.pct : null;
+    /* insight: 2–5× against under 1× on pump.fun, both bands 30 tokens and 5 doubles */
+    if (label === "pump.fun" && ok && up.k >= 5 && down.k >= 5) bothDefs("chasing", { highlight: insPc(up.pct), text: `of pump.fun tokens already up 2–5× when you could buy doubled again on the curve, against ${insPc(down.pct)} below their first price` });
     const gapOf = (x: number) => `${x >= 9.95 ? x.toFixed(0) : x.toFixed(1)}×`;
     expect.push({ path: "/odds", what: `chasing ${label}: ${gap !== null ? "× gap" : "no ratio"}`, must: [gap !== null ? `${gapOf(gap)} gap` : ok && hi.k >= 5 ? `${lo.k ? "few" : "none"} doubles in the lower band · ${lo.k} of ${big(lo.n)}` : "no clear difference yet"], mustNot: [] });
   }
@@ -649,6 +668,16 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
           expect.push({ path: "/odds", what: `traits: "Alive 24 h" ${ok24 ? "enabled" : "disabled"}`, must: [`data-alive24="${ok24 ? "on" : "off"}"`], mustNot: [] });
         }
       }
+      /* insight candidates on pump.fun (TRAIT_RULE written again): bands of 30, sorted by share; GT Score needs 5 alive in
+       * both bands; early trading 5 in the better one (the worse one as a count when under 5) */
+      if (label === "pump.fun") {
+        const two = <T extends { n: number; pct: number }>(all: T[]) => { const shown = all.filter((c) => c.n >= 30).sort((x, y) => y.pct - x.pct); return shown.length >= 2 ? { best: shown[0], worst: shown[shown.length - 1] } : null; };
+        const gt = two(bands.filter(([t]) => t === "gt").map(([, b, test]) => { const g = base.filter(test); const sh = shareOf(g); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; }));
+        const say = (b: string) => (b === "Under 40" ? "under 40" : `of ${b}`);
+        if (gt && gt.best.k >= 5 && gt.worst.k >= 5 && gt.worst.pct > 0 && gt.best.pct > gt.worst.pct) ins.set(`${def}|gt-score`, { highlight: insPc(gt.best.pct), text: `of pump.fun tokens with a GT Score ${say(gt.best.b)} were ever alive, against ${insPc(gt.worst.pct)} ${say(gt.worst.b)}` });
+        const ea = two(earlyBands), mins = (b: string) => b.replace(" min", "");
+        if (ea && ea.best.k >= 5 && ea.best.pct > ea.worst.pct) ins.set(`${def}|early-trading`, { highlight: insPc(ea.best.pct), text: `of pump.fun tokens trading in ${mins(ea.best.b)} of their first 15 minutes were alive a day later, against ${ea.worst.k >= 5 && ea.worst.pct > 0 ? `${insPc(ea.worst.pct)} with ${mins(ea.worst.b)}` : `${insBig(ea.worst.k)} of ${insBig(ea.worst.n)} with ${mins(ea.worst.b)}`}` });
+      }
       for (const [trait, band, test] of bands) {
         const g = base.filter(test);
         const b = page?.traits?.find((t: { id: string }) => t.id === trait)?.bands?.find((x: { label: string }) => x.label === band);
@@ -722,6 +751,14 @@ for (const def of ["strict", "default"] as Def[]) {
     add(`${def}: ${lp} 3 d, largest window's weight (%)`, pt(72)?.backing ? pt(72).backing.topWindowShare * 100 : null, gate(b72.alive, b72.top! * 100), "%");
     d3.push({ lp, s72: km(items, 72), b: b72 });
     ever.push({ lp, pct: everPct, n: items.length, b: backed(items.map((x) => ({ alive: x.l.ever, known: true, w: x.w, window: windowOf(x.p) }))) });
+  }
+  /* insight: launchpad of the day (Highlights), both definitions: today's windows, observed >= 1 h, alive past 1 h */
+  {
+    const rk = recentKeys(measured).keys;
+    const coh = measured.filter((p) => p.launchpad !== "pumpswap" && rk.has(windowOf(p)) && Date.parse(p.observed_at!) - Date.parse(p.created_at) >= 3_600_000);
+    const list = [...new Set(coh.map((p) => p.launchpad))].map((lp) => { const g = coh.filter((p) => p.launchpad === lp); const k = g.filter((p) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def).hours > 1).length; return { lp, k, n: g.length, b: { alive: k, known: g.length, top: null } }; });
+    const named = top(list, (x) => x.k / x.n).named;
+    if (named) ins.set(`${def}|launchpad-of-day`, { highlight: `${((named.k / named.n) * 100).toFixed(1)}%`, text: `of ${launchpadName(named.lp)} tokens in today's sample were still alive at 1 h, the best of any launchpad` });
   }
   if (def !== "strict") continue;
   /* the sentences the strict pages must say */
@@ -1060,6 +1097,69 @@ const { outlook } = await import("../../lib/core/outlook.ts");
 }
 console.log(above.length ? `\n1 h above ever alive: ${above.join("; ")}\n` : "\n1 h ≤ ever alive for every launchpad and both definitions (page and independent)\n");
 if (above.length) process.exitCode = 1;
+
+/* ---------- Insight of the day, written again (8 December 2026) ----------
+ * Every candidate's sentence from the numbers above (and two more here), the list of valid candidates and its order, the
+ * day's pick by the rule (first valid after yesterday's in the fixed order, none of the last 7 days; else the one shown
+ * longest ago), and the Market page showing that sentence with the same text in "Share on X". */
+{
+  const insWrong: string[] = [];
+  /* Meteora DBC: graduations within 60 min of launch, n >= 30 */
+  const mins = dbcGrads.map((g) => (Date.parse(g.migrated_created_at) - Date.parse(g.created_at)) / 60_000);
+  if (mins.length >= 30) bothDefs("instant-graduation", { highlight: `${Math.round((mins.filter((m) => m <= 60).length / mins.length) * 100)}%`, text: "of Meteora DBC graduations happen within an hour of launch" });
+  /* pump.fun graduation: status read at 24 h or older, weighted by launches, 5 graduates */
+  const snap = new Map(statusRows.map((r) => [r.address, r.snap === null ? null : Number(r.snap)]));
+  const statusAge = (p: (typeof pools)[number]) => { const s = snap.get(p.address) ?? null, c = p.age_hours_at_capture === null ? null : Number(p.age_hours_at_capture); return s !== null && c !== null && s > c ? s : c; };
+  const eligible = measured.filter((p) => p.launchpad === "pump-fun" && Number(statusAge(p) ?? 0) >= 24);
+  const isGrad = (p: (typeof pools)[number]) => Number(p.curve_completed) === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address);
+  const g = share(eligible.map((p) => ({ hit: isGrad(p), w: weight(p) })));
+  if (eligible.filter(isGrad).length >= MIN_ALIVE) bothDefs("pump-graduation", { highlight: `${g.pct.toFixed(1)}%`, text: "of pump.fun launches graduate" });
+  const ORDER = ["never-alive", "first-hour", "median-life", "instant-graduation", "ever-alive", "pump-graduation", "lottery-2x", "launchpad-of-day", "gt-score", "early-trading", "bags-liquidity", "chasing"];
+  const dayIso = (t: number) => new Date(t).toISOString().slice(0, 10);
+  const today = dayIso(Date.now());
+  const back = (day: string, n: number) => dayIso(Date.parse(day) - n * 86_400_000);
+  for (const def of ["strict", "default"] as Def[]) {
+    const list: Array<{ id: string; highlight: string; text: string; n?: string; note: string; link: string }> = cache.get(`overview:${def}`)?.insights ?? [];
+    const mine = ORDER.filter((id) => ins.has(`${def}|${id}`));
+    const theirs = list.map((i) => i.id);
+    if (mine.join() !== theirs.join()) insWrong.push(`${def} insights: valid candidates differ (page ${theirs.join(", ") || "none"}; independent ${mine.join(", ") || "none"})`);
+    let same = 0;
+    for (const i of list) {
+      const m = ins.get(`${def}|${i.id}`);
+      if (m && (m.highlight !== i.highlight || m.text !== i.text)) insWrong.push(`${def} insight ${i.id}: page "${i.highlight} ${i.text}", independent "${m.highlight} ${m.text}"`);
+      else if (m) same += 1;
+      if (!/n=\d/.test(`${i.n ?? ""} ${i.note}`)) insWrong.push(`${def} insight ${i.id}: no n`);
+      if (["gt-score", "early-trading", "chasing"].includes(i.id) && !i.note.includes("A correlation, not a cause.")) insWrong.push(`${def} insight ${i.id}: a comparison without "A correlation, not a cause."`);
+      if (/\d×? as often|\d× gap/.test(i.text)) insWrong.push(`${def} insight ${i.id}: a ratio in the sentence`);
+    }
+    console.log(`insights ${def}: ${list.length} valid of ${ORDER.length} candidates, ${same} sentences equal to the independent ones`);
+    /* the pick, written again */
+    const picks: Record<string, string> = cache.get(`insight-picks:${def}`)?.picks ?? {};
+    const pickFor = (day: string) => {
+      const valid = ORDER.filter((id) => mine.includes(id));
+      if (!valid.length) return null;
+      const recent = new Set([1, 2, 3, 4, 5, 6, 7].map((n) => picks[back(day, n)]).filter(Boolean));
+      const prev = picks[back(day, 1)], at = prev ? ORDER.indexOf(prev) : -1;
+      const next = [...ORDER.slice(at + 1), ...ORDER.slice(0, at + 1)].filter((id) => valid.includes(id)).find((id) => !recent.has(id));
+      if (next) return next;
+      const lastShown = (id: string) => Math.max(-1, ...Object.entries(picks).filter(([d, x]) => x === id && d < day).map(([d]) => Date.parse(d)));
+      return valid.reduce((a, b) => (lastShown(b) < lastShown(a) ? b : a));
+    };
+    const shown = mine.includes(picks[today]) ? picks[today] : pickFor(today);
+    if (!picks[today]) insWrong.push(`${def} insight picks: none stored for ${today}`);
+    else if (mine.includes(picks[today]) && picks[today] !== pickFor(today)) console.log(`  note: ${def} pick for ${today} (${picks[today]}) was stored with the candidates valid then; by today's it would be ${pickFor(today)}`);
+    const days = Object.keys(picks).sort();
+    for (const d of days) for (let n = 1; n <= 7; n++) if (picks[back(d, n)] === picks[d] && mine.length > 7) insWrong.push(`${def} insight picks: ${picks[d]} on ${back(d, n)} and again on ${d} with ${mine.length} valid`);
+    console.log(`  ${def}: today's insight ${shown ?? "none"} (stored: ${days.map((d) => `${d} ${picks[d]}`).join(", ") || "none"})`);
+    const it = list.find((i) => i.id === shown);
+    if (it) {
+      const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
+      expect.push({ path: "/market", def, what: `insight of the day (${def}): ${it.id}`, must: [esc(it.highlight), esc(it.text), esc(`text=${encodeURIComponent(`${it.highlight} ${it.text}${it.n ? ` (${it.n})` : ""}. Data by CoinGecko API, via Solana Pulse `)}`)], mustNot: [] });
+    }
+  }
+  console.log(insWrong.length ? `INSIGHTS WRONG: ${insWrong.join("; ")}` : "insights: every candidate equals its independent sentence, every pick follows the rule");
+  if (insWrong.length) process.exitCode = 1;
+}
 
 const fmt = (v: number | null, unit: string) => (v === null || !Number.isFinite(v) ? "–" : unit === "%" ? `${v.toFixed(2)}%` : unit === "×" ? `${v.toFixed(2)}×` : unit === "h" ? `${v.toFixed(2)} h` : unit === "1in" ? `1 in ${v.toFixed(1)}` : unit === "n" ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 console.log("| Number | Page | Independent | Difference |\n|---|---:|---:|---:|");
