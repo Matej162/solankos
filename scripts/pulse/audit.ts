@@ -800,7 +800,7 @@ for (const def of ["strict", "default"] as Def[]) {
   else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in today's sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
   /* Weekly (8 December 2026): no launchpad is named the best of the week */
-  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Solana ETF funds", "Kill zone"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data", "Wall St vs Degens", "Memecoin launches, same week", "Purple: weekend. Memecoin", "memecoin launches indexed on the"] });
+  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Solana ETF funds", "Kill zone", "Share on X", "Post on X", "Full thread (", "weekend"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data", "Wall St vs Degens", "Copy for X", ">X thread<", "Purple: weekend", "Memecoin launches, same week", "Purple: weekend. Memecoin", "memecoin launches indexed on the"] });
 }
 /* Weekly cards: alive at 1 h (pools observed >= 1 h) and median lifetime, under the minimum-alive rule */
 for (const def of ["strict", "default"] as Def[]) {
@@ -824,7 +824,15 @@ for (const def of ["strict", "default"] as Def[]) {
   if (def === "strict" && wk.lifespans?.longest && longest?.p.address === wk.lifespans.longest.pool) expect.push({ path: "/weekly", what: "weekly longest-lived token", must: [`$${wk.lifespans.longest.symbol}`], mustNot: [] });
   /* 24h survivors → day 7 per launchpad: of all sampled tokens alive at 24 h and read at least 7 days after launch, k
    * alive at day 7 (plain counts); shown only with MIN_ALIVE alive at day 7 */
+  /* the day-7 column is shown only once a launchpad fills it (8 December 2026) */
+  const anyDay7 = (wk.survivors ?? []).some((sv: { day7?: { shown?: boolean; pct?: number | null } | null }) => sv.day7?.shown && sv.day7.pct != null);
+  if (def === "strict") expect.push({ path: "/weekly", what: `weekly: day-7 column ${anyDay7 ? "shown" : "hidden"}`, must: anyDay7 ? ["24h survivors → day 7"] : [], mustNot: anyDay7 ? [] : ["24h survivors → day 7"] });
   for (const sv of wk.survivors ?? []) {
+    /* alive at 24 h among this week's tokens of the launchpad: a share only with MIN_ALIVE, else the count ("2 alive") */
+    const mine = items.filter((x) => x.p.launchpad === sv.launchpad);
+    const k24 = aliveCount(mine, 24);
+    add(`${def}: weekly ${sv.launchpad} alive at 24 h (k)`, sv.alive24SoFar ?? null, k24, "");
+    if (def === "strict" && k24 < MIN_ALIVE) expect.push({ path: "/weekly", what: `weekly ${sv.launchpad}: ${k24} alive at 24 h, no share`, must: [`${k24} alive`], mustNot: [] });
     const all = measured.filter((p) => p.launchpad === sv.launchpad).map((p) => ({ p, l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
     const at24 = all.filter((x) => aliveAt(x.l, 24) && Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at) >= 168 * 3_600_000);
     const k7 = at24.filter((x) => aliveAt(x.l, 168)).length;

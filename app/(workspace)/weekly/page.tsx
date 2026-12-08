@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { CopyForX, ThreadCopy } from "@/components/ThreadCopy";
+import { ShareOnX } from "@/components/ThreadCopy";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { TokenLogo } from "@/components/TokenLogo";
@@ -8,7 +8,7 @@ import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { solChart } from "@/lib/server/coingecko";
 import { defFrom, overview, siteUrl } from "@/lib/server/overview";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
-import { MIN_ALIVE, tooFew } from "@/lib/core/best";
+import { MIN_ALIVE } from "@/lib/core/best";
 import { d, hrs, num, oddsPost, pctChange, share, signed, usd, weekFacts, type Week } from "@/lib/server/weekly";
 
 export const metadata: Metadata = {
@@ -93,8 +93,10 @@ export default async function WeeklyPage() {
 
   /* launches per day: weekend purple, weekdays grey; the tallest day sets the scale */
   const maxL = Math.max(1, ...covered.map((x) => x.launches!));
-  /* launchpads: launched = indexed launches on the captured days; the survival columns from the cache */
+  /* launchpads: launched = indexed launches on the captured days; the survival columns from the cache. "24h survivors →
+   * day 7" is shown once at least one launchpad has MIN_ALIVE alive at day 7 (8 December 2026) */
   const rows = (c.survivors ?? []).map((s) => ({ ...s, launched: covered.reduce((t, x) => t + (x.byLaunchpad[s.launchpad] ?? 0), 0) })).sort((a, b) => b.launched - a.launched || b.sampled - a.sampled);
+  const day7Shown = rows.some((r) => r.day7?.shown && r.day7.pct !== null);
   /* kill zone: red up to the bin that holds the median */
   const medIdx = median !== null ? BIN_FROM.findLastIndex((x) => x <= median) : -1;
   const bins = kz?.histogram ?? [];
@@ -113,7 +115,6 @@ export default async function WeeklyPage() {
           </span>
           <h1 className="wk-title">Memecoin survival, {title}</h1>
         </div>
-        <CopyForX text={xPost} />
       </header>
 
       <section className="wk-duo">
@@ -125,8 +126,8 @@ export default async function WeeklyPage() {
         </div>
         <div className="wk-days">
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 6 }}><b className="wk-h3">Launches per day</b><Info text="Launches CoinGecko indexed per UTC day (pages × 20), launchpads only (PumpSwap left out); a capture window is dated by its middle and normalised to 24 h, as on Highlights. A day no capture window covers stays empty. Purple: weekend." /></span>
-            <span className="mono wk-fine">{covered.length ? `${num(launchTotal)} on ${covered.length} day${covered.length > 1 ? "s" : ""}` : "no capture"}</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 6 }}><b className="wk-h3">Launches per day</b><Info text="Launches CoinGecko indexed per UTC day (pages × 20), launchpads only (PumpSwap left out); a capture window is dated by its middle and normalised to 24 h, as on Highlights. A day no capture window covers stays empty." /></span>
+            <span className="mono wk-fine" style={{ display: "flex", alignItems: "center", gap: 12 }}><span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><i style={{ width: 8, height: 8, borderRadius: 2, background: "var(--acc)" }} />weekend</span>{covered.length ? `${num(launchTotal)} on ${covered.length} day${covered.length > 1 ? "s" : ""}` : "no capture"}</span>
           </div>
           <div className="wk-bars">
             {days.map((x) => {
@@ -148,16 +149,16 @@ export default async function WeeklyPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <h2 className="section-title">Launchpads</h2>
-          <Info text={`PumpSwap is left out: it is where pump.fun tokens trade after graduation, not a launchpad. Launched: launches indexed on the captured days. Alive 24 h: this week's sampled tokens alive 24 h after launch (weighted Kaplan–Meier), shown with at least ${MIN_ALIVE} alive at 24 h. 24h survivors → day 7: of all sampled tokens alive at 24 h and observed for 7 days (this week's are not 7 days old yet), the share alive at day 7, shown only with at least ${MIN_ALIVE} alive at day 7.`} />
+          <Info text={`PumpSwap is left out: it is where pump.fun tokens trade after graduation, not a launchpad. Launched: launches indexed on the captured days. Alive 24 h: this week's sampled tokens alive 24 h after launch (weighted Kaplan–Meier), shown with at least ${MIN_ALIVE} alive at 24 h; with fewer, how many are alive. ${day7Shown ? "24h survivors → day 7: of all sampled tokens alive at 24 h and observed for 7 days (this week's are not 7 days old yet), the share alive at day 7, shown only with at least " + MIN_ALIVE + " alive at day 7." : "A column for how many of the tokens alive at 24 h are still alive at day 7 appears once a launchpad has " + MIN_ALIVE + " such tokens."}`} />
         </div>
         <div className="wk-table">
-          <div className="wk-tr wk-th"><span>Launchpad</span><span style={{ textAlign: "right" }}>Launched</span><span style={{ textAlign: "right" }}>Alive 24h</span><span>24h survivors → day 7</span></div>
+          <div className={`wk-tr wk-th${day7Shown ? "" : " wk-tr3"}`}><span>Launchpad</span><span style={{ textAlign: "right" }}>Launched</span><span style={{ textAlign: "right" }}>Alive 24h</span>{day7Shown && <span>24h survivors → day 7</span>}</div>
           {rows.map((r) => (
-            <div key={r.launchpad} className="wk-tr">
+            <div key={r.launchpad} className={`wk-tr${day7Shown ? "" : " wk-tr3"}`}>
               <span style={{ fontWeight: 500, minWidth: 0 }}><LaunchpadLabel id={r.launchpad} size={18} /></span>
               <span className="mono" style={{ textAlign: "right" }}>{r.launched ? num(r.launched) : "–"}</span>
-              <span className="mono" style={{ textAlign: "right" }} title={r.alive24 ? `${r.alive24.alive} tokens alive at 24 h` : tooFew(r.alive24SoFar)}>{r.alive24 ? share(r.alive24.pct) : <span style={{ color: "var(--dim)" }}>too few yet</span>}</span>
-              {r.day7?.shown && r.day7.pct !== null
+              <span className="mono" style={{ textAlign: "right" }} title={r.alive24 ? `${r.alive24.alive} tokens alive at 24 h` : `a share needs at least ${MIN_ALIVE} alive at 24 h`}>{r.alive24 ? share(r.alive24.pct) : <span style={{ color: "var(--dim)" }}>{`${r.alive24SoFar} alive`}</span>}</span>
+              {!day7Shown ? null : r.day7?.shown && r.day7.pct !== null
                 ? <span style={{ display: "flex", alignItems: "center", gap: 10 }} title={`${r.day7.k} of ${r.day7.n} tokens alive at 24 h were alive at day 7`}><span className="wk-track"><span style={{ width: `${r.day7.pct}%`, background: launchpadColor(r.launchpad) }} /></span><span className="mono" style={{ minWidth: 92, textAlign: "right" }}>{share(r.day7.pct)} <span style={{ color: "var(--dim)" }}>{`(${r.day7.k} of ${r.day7.n})`}</span></span></span>
                 : <span className="mono" style={{ color: "var(--dim)" }} title={r.day7 ? `${r.day7.k} alive at day 7 so far` : "no token alive at 24 h observed for 7 days yet"}>too few yet</span>}
             </div>
@@ -235,8 +236,8 @@ export default async function WeeklyPage() {
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">X thread</h2><span className="src">{posts.length} posts · every number from the data above</span></div>
-        <ThreadCopy posts={posts} />
+        <div className="section-head"><h2 className="section-title">Share on X</h2><span className="src">every number from the data above</span></div>
+        <ShareOnX post={xPost} posts={posts} />
       </section>
       <Faq title="About Weekly report" items={[
         { q: "Which week is this?", a: <p>{`The last 7 closed UTC days before the day the newest capture window ends: tokens launched ${range}. The report is composed again every day, and the market is read at the end of that week, never live.`}</p> },
