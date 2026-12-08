@@ -77,7 +77,7 @@ for (const def of Object.values(DEFINITIONS)) {
       if (id !== "socials") table(t.label, "alive at 24 h", t.bands.map((b: any) => ({ label: b.label, k: b.k24 ?? 0, n: b.n, pct: b.pct24 ?? null, low: b.low24, high: b.high24 })));
     }
     /* early trading: read at 25 h or later; outcome a real trade at 25 h or later (window 1–25 h, without minutes 0–15) */
-    const base = pools.filter((p) => view.pads.includes(p.launchpad) && p.capture_kind === "daily" && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
+    const base = pools.filter((p) => view.pads.includes(p.launchpad) && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
     const weighted = view.pads.length > 1;
     const item = (p: Pool) => ({ x: realMarketFrom(p.minutes, p.createdAt, DAY_LATER_HOURS, def), w: weighted ? p.w : 1 });
     const tm = new Map(base.map((p) => [p.address, tradedMinutes(p.minutes, p.createdAt)]));
@@ -271,7 +271,7 @@ say();
 say("Base: graduation time known (graduations.migrated_created_at), read at least 24 h after graduation. Ever alive and alive at 24 h by the definition, the clock starting at graduation.");
 const B_BANDS: Array<[string, number, number]> = [["under 10 min", 0, 10], ["10–60 min", 10, 60], ["1–6 h", 60, 360], ["over 6 h", 360, Infinity]];
 const gItems = pools.flatMap((p) => {
-  if (p.launchpad !== "pump-fun" || p.capture_kind !== "daily") return [];
+  if (p.launchpad !== "pump-fun") return []; // daily capture and catch-ups (load() leaves the rebuild out)
   const at = grads.get(p.address);
   if (!at) return [];
   const g = Date.parse(at) / 1000;

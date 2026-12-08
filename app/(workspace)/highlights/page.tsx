@@ -92,7 +92,7 @@ export default async function HighlightsPage() {
 
   const faq = [
     { q: "What is the longest-living sampled token?", a: <p>{`The token from our daily random sample that has kept a real market the longest so far, counted from launch.${h ? ` ${h.stillAlive} of ${h.sampled.toLocaleString("en-US")} sampled new tokens are alive now under the ${def} definition.` : ""}`}</p> },
-    { q: "How is the launchpad of the day chosen?", a: <p>{`The launchpad with the best share alive 1 h after launch in the latest daily sample, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
+    { q: "How is the launchpad of the day chosen?", a: <p>{`The launchpad with the best share alive 1 h after launch in the latest sample, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
     { q: "Why can the fastest death not be faster?", a: <p>{h ? `Trades are counted as traded minutes, so under the ${def} rule a token needs ${h.floorMinutes} traded minutes before it counts as alive, and no death before about ${h.floorMinutes} min can be seen; faster ones count as never alive. In the latest sample ${h.deathsAtFloor} of ${h.deathsInCohort} deaths came within ${(h.floorMinutes ?? 0) + 5} min.` : "Trades are counted as traded minutes, so a token needs a few traded minutes before it counts as alive."}</p> },
     { q: "Where does the data come from?", a: <p>Sampled tokens come from our daily random sample of new launches (CoinGecko on-chain pools and minute OHLCV; PumpSwap left out). Movers are the 150 most-traded coins in CoinGecko&apos;s “Solana Meme” category; pools are CoinGecko&apos;s trending and highest-volume Solana pools, live. A pool is marked xStock only when CoinGecko names its base token an xStock.</p> },
   ];
@@ -105,7 +105,7 @@ export default async function HighlightsPage() {
 
       {h && (
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><Info text={`From our daily random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in the latest sample, and the fastest death in it. n=${h.cohortSize.toLocaleString("en-US")} in the latest daily sample, ${h.sampled.toLocaleString("en-US")} sampled in all, ${def} definition.`} /></div>
+          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><Info text={`From our daily random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in the latest sample, and the fastest death in it. n=${h.cohortSize.toLocaleString("en-US")} in the latest sample, ${h.sampled.toLocaleString("en-US")} sampled in all, ${def} definition.`} /></div>
           <div className="panel split">
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
@@ -118,8 +118,8 @@ export default async function HighlightsPage() {
               <span className="kicker">Launchpad of the day</span>
               {h.launchpadOfDay ? (<>
                 <span style={{ fontSize: 22, fontWeight: 700 }}><LaunchpadLabel id={h.launchpadOfDay.launchpad} size={20} /> <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
-                <span className="section-note">{`Best 1 h survival in the latest daily sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
-              </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? "Too few launchpads with enough tokens to compare yet." : "Too few tokens in the latest daily sample to name a launchpad."}</span>}
+                <span className="section-note">{`Best 1 h survival in the latest sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
+              </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? "Too few launchpads with enough tokens to compare yet." : "Too few tokens in the latest sample to name a launchpad."}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day<Info text={`Measurement floor: a token needs ${h.floorMinutes} traded minutes to count as alive, so no death before about ${h.floorMinutes} min can be seen.`} /></span>

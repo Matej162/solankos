@@ -11,7 +11,7 @@ import { lotteryText } from "@/lib/core/odds";
 import { CURVE_HOURS, countsText, gridLabel, pairShare } from "@/lib/core/outlook";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { cached } from "@/lib/server/db";
-import { asOf, defFrom, memeMovers, overview } from "@/lib/server/overview";
+import { asOf, defFrom, memeMovers, overview, windowText } from "@/lib/server/overview";
 import { fmtHours, type SurvivalData } from "@/lib/server/survival";
 
 export const revalidate = 300;
@@ -203,7 +203,7 @@ export default async function OverviewPage() {
                 <span className="ov-today-big"><b style={{ color: "var(--muted)" }}>{pct(today.never.pct)}</b> never had a real market</span>
                 <span className="ov-today-big"><b style={{ color: "var(--down)" }}>{pct(today.died.pct)}</b> had one and died</span>
                 <span className="ov-today-big"><b style={{ color: "#14F195" }}>{today.alive.pct !== null ? pct(today.alive.pct) : today.alive.k}</b> still alive</span>
-                <Info text={`${defName} definition · weighted by launches · PumpSwap left out · ${n(cohort.eligible1h)} new tokens 1 h+ old at their last read, of ~${n(cohort.launchesPerDay)} launches indexed in the 24 h before the capture of ${cohort.window.split("|")[1]}${today.alive.pct === null ? ` · still alive: ${today.alive.k} tokens, too few for a share` : ""}`} />
+                <Info text={`${defName} definition · weighted by launches · PumpSwap left out · ${n(cohort.eligible1h)} new tokens 1 h+ old at their last read, of ~${n(cohort.launchesPerDay)} launches indexed in the ${windowText(cohort.windowHours)} before the capture of ${cohort.window.split("|")[1]}${today.alive.pct === null ? ` · still alive: ${today.alive.k} tokens, too few for a share` : ""}`} />
               </>
             ) : <span className="section-note">No daily sample yet.</span>}
           </div>
@@ -274,7 +274,7 @@ export default async function OverviewPage() {
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--down)" }}>Fastest death<Info text={hl ? `Measurement floor: a token needs ${hl.floorMinutes} traded minutes to count as alive, so no death before about ${hl.floorMinutes} min can be seen.` : "Measurement floor"} /></span>
             {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
-            {!fastest.length && <span className="ex-note">No death in the latest daily sample.</span>}
+            {!fastest.length && <span className="ex-note">No death in the latest sample.</span>}
           </div>
         </Card>
 
@@ -309,7 +309,7 @@ export default async function OverviewPage() {
       </div>
 
       <Faq title="About Overview" items={[
-        { q: "What is “Today's sample”?", a: <p>{cohort ? `Every day we take a random sample of the new tokens launched in the previous 24 hours on every launchpad except PumpSwap. In the latest one, ${n(cohort.eligible1h)} tokens were at least an hour old at their last read, out of about ${n(cohort.launchesPerDay)} launches indexed; the three parts are weighted by how many tokens each launchpad launches.` : "Our daily random sample of new launches; none yet."}</p> },
+        { q: "What is “Today's sample”?", a: <p>{cohort ? `Every day we take a random sample of the new tokens launched since the previous capture (usually 24 hours; a shorter catch-up window when a run was missed) on every launchpad except PumpSwap. In the latest one, ${n(cohort.eligible1h)} tokens were at least an hour old at their last read, out of about ${n(cohort.launchesPerDay)} launches indexed; the three parts are weighted by how many tokens each launchpad launches.` : "Our daily random sample of new launches; none yet."}</p> },
         { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has real volume and trades over the past 24 hours (the ${defName.toLowerCase()} definition; switch it in the sidebar). Its lifetime runs from launch to its last real trade.`}</p> },
         { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n): on the pump.fun card, the tokens alive at the later age out of those alive at the first that had time to get there. The 95% interval is the range the true share most likely sits in, given only n tokens.</p> },
         { q: "Why do the kill zone and the curves stop early?", a: <p>{`A number needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.${hiddenBins > 0 ? ` The kill zone shows ages up to ${shownBins.at(-1)?.label} so far.` : ""}`}</p> },

@@ -30,7 +30,7 @@ const later = (h: number) => (h < 48 ? `${h} h` : `${+(h / 24).toFixed(1)} days`
 async function Search({ message }: { message?: string }) {
   /* Real tokens from today's sample, as starting points: new launches only (no PumpSwap), each token and each name once */
   const rows = await query<{ token_address: string; name: string; launchpad: string; token_image: string | null }>(
-    "SELECT token_address, name, launchpad, token_image FROM pools WHERE capture_kind = 'daily' AND launchpad != 'pumpswap' ORDER BY created_at DESC LIMIT 60"
+    "SELECT token_address, name, launchpad, token_image FROM pools WHERE capture_kind IN ('daily', 'catchup') AND launchpad != 'pumpswap' ORDER BY created_at DESC LIMIT 60"
   ).catch(() => []);
   const seen = new Set<string>();
   const recent = rows.filter((r) => {

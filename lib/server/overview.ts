@@ -4,7 +4,7 @@ import { cg, solChart, SOLANA_STABLE_MINTS, WSOL_MINT, type Category, type Marke
 export type Def = "strict" | "default";
 /* today: the latest daily sample in three parts (never alive, died, still alive), weighted; pct null under MIN_ALIVE */
 type Part = { k: number; n: number; pct: number | null };
-type Cohort = { window: string; windowEnd: string | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
+type Cohort = { window: string; windowEnd: string | null; windowHours?: number | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
 type Insight = { id: string; highlight: string; text: string; note: string; link: string };
 type EtfDay = { date: string; total: { flow: { value: number | null; reason?: string }; assets: { value: number | null } } };
 type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null };
@@ -104,6 +104,9 @@ export function memeSentence(series: Array<{ t: number; v: number; reconstructed
 /** One snapshot of the movers for every page: Overview and Highlights call this with the same URL and cache time, so
  * they read the same cached response; each shows its time ("as of", newest last_updated). */
 export const MOVERS_REVALIDATE = 300;
+
+/** The latest sample's window as text: "24 h" for a daily one (23–25 h), else its length (a catch-up, 8 December 2026). */
+export const windowText = (hours: number | null | undefined) => (hours == null || Math.abs(hours - 24) < 1 ? "24 h" : `${hours.toFixed(1)} h`);
 
 /** Top memecoin movers (live): the app filters by volume on the client. */
 export async function memeMovers() {

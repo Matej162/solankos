@@ -31,10 +31,24 @@ async function write(db: Store, key: string, payload: unknown) {
   );
 }
 
-/** The newest daily capture window (weights.ts), launches only: the one "today's sample" every page shows. */
+/**
+ * The newest capture window (weights.ts), launches only: the one "today's sample" every page shows. A daily window or a
+ * catch-up window, whichever was captured last (8 December 2026: a catch-up is sampled the same way, random pages of
+ * its window, so it counts wherever a daily one does); only the rebuild of 23–30 November stays out (HEADLINE_KINDS).
+ * hours: the window's length (24 for an old daily window; a catch-up's from its span), null when not known.
+ */
 function latestWindow(pools: Pool[]) {
-  const w = launchWindows(pools).filter((x) => x.kind === "daily").at(-1);
-  return w ? { window: w, cohort: pools.filter((p) => p.window_key === w.key && isLaunch(p.launchpad)) } : null;
+  const first = new Map<string, string>(), span = new Map<string, string>();
+  for (const p of pools) {
+    if (!isLaunch(p.launchpad)) continue;
+    const c = first.get(p.window_key); if (!c || p.captured_at < c) first.set(p.window_key, p.captured_at);
+    if (p.capture_window) span.set(p.window_key, p.capture_window);
+  }
+  const w = launchWindows(pools).filter((x) => x.kind === "daily" || x.kind === "catchup").sort((a, b) => (first.get(a.key) ?? "").localeCompare(first.get(b.key) ?? "")).at(-1);
+  if (!w) return null;
+  const x = parseSpan(span.get(w.key));
+  const hours = x ? (x.to - x.from) / 3_600_000 : w.kind === "daily" ? 24 : null;
+  return { window: { ...w, capturedFrom: w.capturedFrom ?? first.get(w.key) ?? null }, cohort: pools.filter((p) => p.window_key === w.key && isLaunch(p.launchpad)), hours };
 }
 
 function latestCohort(pools: Pool[], definition: Definition) {
@@ -49,7 +63,7 @@ function latestCohort(pools: Pool[], definition: Definition) {
   const part = (test: (l: (typeof lives)[number]["l"]) => boolean) => { const s = weightedShare(lives.map(({ l, w }) => ({ x: test(l), w }))); return { k: s.k, n: s.n, pct: s.n ? s.pct : null }; };
   const stillAlive = part((l) => l.censored);
   return {
-    window: latest.window.key, windowEnd: latest.window.capturedFrom, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
+    window: latest.window.key, windowEnd: latest.window.capturedFrom, windowHours: latest.hours, sampled: latest.cohort.length, eligible1h: eligible.length, alive1h: alive.k,
     /* weighted by launches per launchpad; null under MIN_ALIVE tokens alive at 1 h (lib/core/best.ts) */
     alive1hPct: enoughAlive(alive.k) ? alive.pct : null, launchesPerDay: latest.window.launches,
     today: { never: part((l) => !l.everAlive), died: part((l) => l.everAlive && !l.censored), alive: { ...stillAlive, pct: enoughAlive(stillAlive.k) ? stillAlive.pct : null } },
@@ -78,13 +92,14 @@ function insights(pools: Pool[], definition: Definition, grad: Awaited<ReturnTyp
 const SOCIALS_SINCE = "7 Dec";
 
 /**
- * Launch traits against survival, from Token Info read near birth (daily capture only: a backfill read days later
- * would see survivors' later state). Outcome: ever alive by the definition, and (6 December 2026) alive at 24 h (every
+ * Launch traits against survival, from Token Info read at capture (daily capture and catch-ups, 8 December 2026; the
+ * rebuild of 23–30 November read days later would see survivors' later state, so it stays out). Outcome: ever alive by the definition, and (6 December 2026) alive at 24 h (every
  * token here was read at least 24 h after launch, so its state at 24 h is known). Bands are fixed in advance; the page
  * compares the best and worst band by the rule in lib/core/odds.ts (TRAIT_RULE) and says that traits correlate, not cause.
  */
 function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
-  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.capture_kind === "daily" && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
+  /* daily capture and catch-ups (8 December 2026: both sampled the same way, near birth; load() leaves the rebuild out) */
+  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.info_status === 200 && p.observedAt - p.createdAt >= 86_400);
   const lives = new Map(base.map((p) => [p.address, lifetime(p.minutes, p.createdAt, p.observedAt, definition)]));
   const ever = (p: Pool) => !!lives.get(p.address)?.everAlive;
   /* alive at 24 h: had a real market past 24 h, or still alive when read at 24 h or later */
@@ -119,12 +134,12 @@ function traits(pools: Pool[], definition: Definition, launchpads: string[]) {
 /**
  * Early trading (Matej, 7 December 2026): minutes with a trade among the first 15 after launch, against "alive a day
  * later" (a real trade at 25 h or later: its 24 h window starts after the first hour, so the first 15 minutes are not in
- * it and the link is not mechanical). Its own base: daily capture, read at least 25 h after launch (no Token Info
+ * it and the link is not mechanical). Its own base: daily capture and catch-ups, read at least 25 h after launch (no Token Info
  * needed). The outcome is fixed (the Ever alive / Alive 24 h switch does not apply); k/pct and k24/pct24 carry the same
  * numbers so the shared bar code reads them either way.
  */
 function early(pools: Pool[], definition: Definition, launchpads: string[]) {
-  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.capture_kind === "daily" && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
+  const base = pools.filter((p) => launchpads.includes(p.launchpad) && p.observedAt - p.createdAt >= DAY_LATER_HOURS * 3_600);
   const weighted = launchpads.length > 1;
   const hit = new Map(base.map((p) => [p.address, realMarketFrom(p.minutes, p.createdAt, DAY_LATER_HOURS, definition)]));
   const traded = new Map(base.map((p) => [p.address, tradedMinutes(p.minutes, p.createdAt)]));
@@ -175,7 +190,7 @@ async function highlights(db: Store, all: Pool[], definition: Definition) {
   const deathsAtFloor = deaths.filter((p) => life.get(p.address)!.hours * 60 < floorMinutes + 5).length;
   return {
     floorMinutes, deathsAtFloor,
-    cohortSize: cohort.length, windowEnd: latest?.window.capturedFrom ?? null,
+    cohortSize: cohort.length, windowEnd: latest?.window.capturedFrom ?? null, windowHours: latest?.hours ?? null,
     longest: alive[0] ? describe(alive[0]) : null, stillAlive: alive.length, sampled: pools.length,
     launchpadOfDay: best, launchpadOfDayWhy: bestWhy, launchpadRanking: byLp,
     fastestDeath: deaths[0] ? describe(deaths[0]) : null, deathsInCohort: deaths.length,

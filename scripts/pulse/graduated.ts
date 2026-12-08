@@ -13,7 +13,8 @@ import { openDb } from "./db.ts";
 const db = await openDb();
 const left = await meter(db, 0);
 const due = await db.all<{ address: string; created_at: string; migrated_pool: string }>(`SELECT address, created_at, migrated_pool FROM pools
-  WHERE capture_kind != 'daily' AND migrated_pool IS NOT NULL AND migrated_pool != address AND graduated_activity_at IS NULL`);
+  WHERE capture_kind != 'daily' AND capture_window IS NULL AND migrated_pool IS NOT NULL AND migrated_pool != address AND graduated_activity_at IS NULL`);
+/* capture_window IS NULL: a window in absolute time (8 December 2026) reads no daily activity (capture.ts), so nothing to add to */
 
 const ADD_CONFLICT = `ON CONFLICT (address, day_index) DO UPDATE SET volume_usd = activity.volume_usd + excluded.volume_usd,
   active_hours = CASE WHEN activity.active_hours + excluded.active_hours > 24 THEN 24 ELSE activity.active_hours + excluded.active_hours END, fetched_at = excluded.fetched_at`;
