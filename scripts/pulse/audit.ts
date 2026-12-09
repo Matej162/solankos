@@ -1282,12 +1282,34 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       TRUMP: "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN", Pistacio: "FZqdw6oSDCbHtKYxmhnfbi97SnyVy8jaYpdCoMrrjKa2", BONK: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
       WIF: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm", POPCAT: "7GCihgDB8fe6KNjn2MYtkzZcRjQy3t9GHdC8uHYmW2hr", neet: "Ce2gx9KGXJ6C9Mp5b5x1sn9Mg87JwEbrQby4Zqo3pump",
       ...(fresh ? { "newest sampled pump.fun": fresh.token_address } : {}),
+      /* graduated pump.fun, with CoinGecko's graduation time (2 Dec 2026) */
+      "graduated TIT": "3kBoWjnbVrfHiPtj1D6GQk5ARKkPYkjAYCPnMXvipump",
     };
+    /* Token report v2 (9 December 2026), checked independently on the same live page:
+     * - volume half-life: the base-token top pools by 24 h volume (the first, plus any with >= 5% of the total, at most
+     *   2), their hourly candles added up by hour, the last 72 complete hours with trades; a least-squares slope of
+     *   ln(volume) coded here again; "halving" only when it slopes down with >= 24 points;
+     * - buys and sells per window: the top pools' counts added up (6 h and 24 h within 3% + 5, the page is read first);
+     * - holder distribution: the four shares add up to about 100%;
+     * - CoinGecko calls per report (footer), target <= 8. */
+    const fitHalfLife = (lists: number[][][]) => {
+      const by = new Map<number, number>();
+      for (const l of lists) for (const c of l) by.set(c[0], (by.get(c[0]) ?? 0) + c[5]);
+      const to = Math.floor(Date.now() / 3_600_000) * 3600, from = to - 72 * 3600;
+      const pts = [...by].filter(([t, v]) => t >= from && t < to && v > 0);
+      if (pts.length < 24) return "Too little trading";
+      const n = pts.length, sx = pts.reduce((a, [t]) => a + (t - from) / 3600, 0), sy = pts.reduce((a, [, v]) => a + Math.log(v), 0);
+      const sxy = pts.reduce((a, [t, v]) => a + ((t - from) / 3600) * Math.log(v), 0), sxx = pts.reduce((a, [t]) => a + ((t - from) / 3600) ** 2, 0);
+      const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+      return slope >= 0 ? "Volume growing" : Math.log(2) / -slope;
+    };
+    const shown = (text: string) => (/^[\d.]+h$/.test(text) ? Number(text.slice(0, -1)) : /^[\d.]+d$/.test(text) ? Number(text.slice(0, -1)) * 24 : text);
     /* the start page (no calls): Try one (newest sampled pump.fun token, BONK), today's sample, What you get */
     expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From today", "What you get", `/token?address=${tokens.BONK}`, ...(fresh ? [`/token?address=${fresh.token_address}`] : []), "status at our last read"], mustNot: ["cached for 5 minutes"] });
     const wrong: string[] = [];
     console.log("\nToken report: active tokens are never dead (strict, live):");
     for (const [name, address] of Object.entries(tokens)) {
+      const html = await (await fetch(`${base}/token?address=${address}`, { headers: { cookie: "pulse_def=strict", "x-forwarded-for": `10.9.9.${Math.floor(Math.random() * 250)}` } })).text();
       const body = (await cg(`/onchain/networks/solana/tokens/${address}`, { include: "top_pools" })).body as { included?: Array<{ type: string; attributes: Record<string, any>; relationships?: Record<string, any> }> } | null;
       const own = (body?.included ?? []).filter((x) => x.type === "pool" && x.relationships?.base_token?.data?.id === `solana_${address}`);
       const active = own.find((p) => {
@@ -1301,14 +1323,37 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const oldestDex = String(oldest?.relationships?.dex?.data?.id ?? "");
       const isGrad = own.some((p) => p.relationships?.dex?.data?.id === "pumpswap") && (oldestDex === "pump-fun" || address.endsWith("pump"));
       const ageKnown = isGrad ? !!(lpd?.completed && lpd?.completed_at) : ["pump-fun", "letsbonk-fun", "raydium-launchlab", "meteora-dbc", "bags-fm", "moonit"].includes(oldestDex);
-      const html = await (await fetch(`${base}/token?address=${address}`, { headers: { cookie: "pulse_def=strict", "x-forwarded-for": `10.9.9.${Math.floor(Math.random() * 250)}` } })).text();
       const status = html.match(/kpi-value (?:up|down)">([^<]+)</)?.[1] ?? "no status";
       const bad = active && status === "Dead";
       if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
-      const ageCard = html.match(/kicker">(Age|Age since graduation|Oldest pool)</)?.[1] ?? "none";
-      const badAge = ageKnown ? ageCard === "Oldest pool" || ageCard === "none" : ageCard !== "Oldest pool" || /last real trade at d/.test(html);
+      /* v2: launch not known → the cohort line "Oldest pool: … · launch pool not among top pools", no age in hours */
+      const ageCard = /Oldest pool: [^<]* · launch pool not among top pools/.test(html) ? "Oldest pool" : /old · launched |graduated \d|Launched \d/.test(html) ? "Age" : "none";
+      const badAge = ageKnown ? ageCard !== "Age" : ageCard !== "Oldest pool" || /last real trade at \d/.test(html);
       if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
-      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), card "${ageCard}"${bad || badAge ? " → WRONG" : ""}`);
+      /* buys and sells: the page's four windows against the pools' own counts, read after the page */
+      const sums = Object.fromEntries(["m5", "h1", "h6", "h24"].map((w) => [w, own.reduce((a, p) => ({ buys: a.buys + Number(p.attributes.transactions?.[w]?.buys ?? 0), sells: a.sells + Number(p.attributes.transactions?.[w]?.sells ?? 0) }), { buys: 0, sells: 0 })]));
+      const pageBuys = [...html.matchAll(/>([\d,]+) buys</g)].map((m) => Number(m[1].replace(/,/g, "")));
+      const pageSells = [...html.matchAll(/>([\d,]+) sells</g)].map((m) => Number(m[1].replace(/,/g, "")));
+      const near = (a: number, b: number) => Math.abs(a - b) <= 5 + 0.03 * Math.max(a, b);
+      const flowOk = pageBuys.length === 4 && pageSells.length === 4 && [2, 3].every((k) => near(pageBuys[k], sums[["m5", "h1", "h6", "h24"][k]].buys) && near(pageSells[k], sums[["m5", "h1", "h6", "h24"][k]].sells));
+      if (!flowOk) wrong.push(`${name}: buy/sell on the page ${pageBuys.join("/")} buys, ${pageSells.join("/")} sells; pools now 6 h ${sums.h6.buys}/${sums.h6.sells}, 24 h ${sums.h24.buys}/${sums.h24.sells}`);
+      /* half-life, fitted here again on the same pools' hourly candles */
+      const vol = own.map((p) => ({ p, v: Number(p.attributes.volume_usd?.h24 ?? 0) })).sort((a, b) => b.v - a.v);
+      const total = vol.reduce((a, x) => a + x.v, 0);
+      const hp = vol.filter((x, k) => k === 0 || x.v >= 0.05 * total).slice(0, 2);
+      const lists = await Promise.all(hp.map(async (x) => ((await cg(`/onchain/networks/solana/pools/${x.p.attributes.address}/ohlcv/hour`, { aggregate: 1, limit: 168, currency: "usd" })).body as { data?: { attributes?: { ohlcv_list?: number[][] } } } | null)?.data?.attributes?.ohlcv_list ?? []));
+      const mine = fitHalfLife(lists);
+      const onPage = shown((html.match(/Volume half-life[\s\S]*?kpi-value">([^<]+)</)?.[1] ?? "none").trim());
+      const hlOk = typeof mine === "number" ? typeof onPage === "number" && Math.abs(onPage - mine) <= Math.max(1, 0.1 * mine) : onPage === mine;
+      if (!hlOk) wrong.push(`${name}: half-life on the page "${onPage}", fitted here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}`);
+      /* holder distribution adds up to ~100% */
+      const dist = [...html.matchAll(/>(Top 10|11–20|21–40|Rest) ([\d.]+)%</g)].map((m) => Number(m[2]));
+      const distSum = dist.reduce((a, b) => a + b, 0);
+      /* CoinGecko gives fewer buckets for a small token (e.g. top 10 and rest only): the parts shown still add up */
+      const distOk = dist.length === 0 || Math.abs(distSum - 100) <= 0.5;
+      if (!distOk) wrong.push(`${name}: holder distribution adds up to ${distSum.toFixed(2)}% (${dist.length} parts)`);
+      const calls = Number(html.match(/read live, (\d+) CoinGecko calls/)?.[1] ?? NaN);
+      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), shows "${ageCard}"; half-life page "${onPage}", here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}; 24 h buys/sells page ${pageBuys[3]}/${pageSells[3]}, pools ${sums.h24.buys}/${sums.h24.sells}; holders ${dist.length ? `${distSum.toFixed(2)}%` : "no distribution"}; ${calls} calls${bad || badAge || !flowOk || !hlOk || !distOk ? " → WRONG" : ""}`);
     }
     if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }
   }

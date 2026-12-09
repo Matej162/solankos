@@ -13,6 +13,7 @@ import { insightFor, INSIGHT_ORDER, pickInsight, planPicks } from "../../lib/cor
 import { gatedQuantile } from "../pulse/workspace.ts";
 import { dexName, isStablePair, launchOf, poolsShowMarket } from "../../lib/core/pools.ts";
 import { windowSpans } from "../pulse/cache.ts";
+import { sumFlow, sumHourly, tradersSummary, volumeHalfLife } from "../../lib/core/token-metrics.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
 let passed = 0;
@@ -351,5 +352,33 @@ test("token report: an age only when the launch is known (BONK, neet have no age
   /* a fresh pump.fun token: its pump.fun pool is the launch */
   const fresh = launchOf([{ address: "p", dex: "pump-fun", createdAt: 100 }], "LEOpump", null);
   assert.deepEqual([fresh.known, fresh.graduated, fresh.at], [true, false, 100]);
+});
+test("token report v2: volume half-life, flow sums, top traders", () => {
+  const now = 1_800_000_000, hour = Math.floor(now / 3600) * 3600;
+  /* volume halving every 30 h exactly, over the last 72 complete hours: the fit gives 30 h back */
+  const decay = Array.from({ length: 72 }, (_, k) => ({ t: hour - (72 - k) * 3600, v: 1000 * 2 ** (-k / 30) }));
+  const hl = volumeHalfLife(decay, now);
+  assert.equal(hl.kind, "halving");
+  assert.ok(hl.kind === "halving" && Math.abs(hl.hours - 30) < 1e-6);
+  /* the running hour is left out: a tiny partial last hour does not change the fit */
+  assert.deepEqual(volumeHalfLife([...decay, { t: hour, v: 0.001 }], now), hl);
+  /* rising volume: no half-life */
+  assert.equal(volumeHalfLife(decay.map((p, k) => ({ t: p.t, v: 10 + k })), now).kind, "growing");
+  /* fewer than 24 traded hours: none either way */
+  assert.deepEqual(volumeHalfLife(decay.slice(-23), now).kind, "few");
+  assert.equal(volumeHalfLife(decay.map((p, k) => ({ t: p.t, v: k < 50 ? 0 : p.v })), now).kind, "few");
+  /* two pools summed by hour */
+  assert.deepEqual(sumHourly([[[3600, 1, 1, 1, 1, 5]], [[3600, 2, 2, 2, 2, 7], [7200, 2, 2, 2, 2, 1]]]), [{ t: 3600, v: 12 }, { t: 7200, v: 1 }]);
+  const flow = sumFlow([{ transactions: { h24: { buys: 676, sells: 1119, buyers: 53, sellers: 40 } } }, { transactions: { h24: { buys: 4, sells: 1, buyers: 2, sellers: 1 } } }]);
+  assert.deepEqual(flow.h24, { buys: 680, sells: 1120, buyers: 55, sellers: 41 });
+  assert.deepEqual(flow.m5, { buys: 0, sells: 0, buyers: 0, sellers: 0 });
+  /* traders: one holding at a profit, one exited at a profit, one holding at a loss */
+  const tr = tradersSummary([
+    { address: "a", realized_pnl_usd: "100", unrealized_pnl_usd: "-20", token_balance: "50", total_buy_token_amount: "200" },
+    { address: "b", realized_pnl_usd: "30", unrealized_pnl_usd: null, token_balance: null, total_buy_token_amount: "10" },
+    { address: "c", realized_pnl_usd: "0", unrealized_pnl_usd: "-5", token_balance: "10", total_buy_token_amount: "10" },
+  ]);
+  assert.deepEqual([tr.n, tr.inProfit, tr.exited], [3, 2, 1]);
+  assert.deepEqual(tr.rows.map((r) => r.holds), [0.25, 0, 1]);
 });
 console.log(`compute tests: ${passed} passed`);

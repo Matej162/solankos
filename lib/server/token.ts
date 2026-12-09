@@ -2,6 +2,7 @@ import { lotteryMultiple } from "../core/odds";
 import { gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
 import { DEFINITIONS, lifetime, type Minute } from "../core/survival-rules";
 import { launchOf, poolsShowMarket } from "../core/pools";
+import { fromPeak, sumFlow, sumHourly, tradersSummary, volumeHalfLife, type Trader } from "../core/token-metrics";
 import { cached } from "./db";
 import { cg, cgFresh } from "./coingecko";
 import type { Def } from "./overview";
@@ -28,14 +29,14 @@ export async function mintFromCoin(id: string): Promise<string | null> {
   return mint && B58.test(mint) ? mint : null;
 }
 
-async function minutesOf(pool: string, createdAt: number, maxPages = 3) {
+async function minutesOf(pool: string, createdAt: number, maxPages: number, get: typeof cgFresh) {
   const minutes: Minute[] = [];
   let before: number | undefined;
   let complete = false;
   for (let page = 0; page < maxPages; page++) {
     const params: Record<string, string | number> = { aggregate: 1, limit: 1000, currency: "usd" };
     if (before) params.before_timestamp = before;
-    const r = await cgFresh<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${pool}/ohlcv/minute`, params);
+    const r = await get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${pool}/ohlcv/minute`, params);
     const list = r?.data?.attributes?.ohlcv_list ?? [];
     for (const [t, open, high, , close, volume] of list) minutes.push({ t, volume: volume ?? 0, open, high, close });
     if (list.length < 1000) { complete = true; break; }
@@ -50,9 +51,14 @@ export type TokenReport = Awaited<ReturnType<typeof tokenReport>>;
 /** Everything about one token, live: identity, launch, status by the chosen definition, place on its launchpad's curve. */
 export async function tokenReport(address: string, def: Def) {
   if (!B58.test(address)) return { error: "Not a Solana address (32–44 base58 characters)." } as const;
-  const [token, info] = await Promise.all([
-    cgFresh<{ data?: { attributes: Attr }; included?: Array<{ id: string; type: string; attributes: Attr; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/${address}`, { include: "top_pools" }),
-    cgFresh<{ data?: { attributes: Attr } }>(`/onchain/networks/solana/tokens/${address}/info`, {}),
+  /* every CoinGecko request of this report, counted (a reuse from the 60 s cache counts too: the worst case) */
+  let calls = 0;
+  const get: typeof cgFresh = (path, params) => { calls += 1; return cgFresh(path, params); };
+  const [token, info, holdersChart, topTraders] = await Promise.all([
+    get<{ data?: { attributes: Attr }; included?: Array<{ id: string; type: string; attributes: Attr; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/${address}`, { include: "top_pools" }),
+    get<{ data?: { attributes: Attr } }>(`/onchain/networks/solana/tokens/${address}/info`, {}),
+    get<{ data?: { attributes?: { token_holders_list?: Array<[string, number]> } } }>(`/onchain/networks/solana/tokens/${address}/holders_chart`, { days: 30 }),
+    get<{ data?: { attributes?: { traders?: Trader[] } } }>(`/onchain/networks/solana/tokens/${address}/top_traders`, { traders: 50, sort: "realized_pnl_usd_desc" }),
   ]);
   if (!token?.data) return { error: "CoinGecko has no on-chain data for this address on Solana." } as const;
   const t = token.data.attributes, i = info?.data?.attributes ?? {};
@@ -61,7 +67,8 @@ export async function tokenReport(address: string, def: Def) {
     address: String(p.attributes.address), name: String(p.attributes.name), dex: String(p.relationships?.dex?.data?.id ?? "?"),
     createdAt: Date.parse(p.attributes.pool_created_at) / 1000, reserve: Number(p.attributes.reserve_in_usd ?? 0),
     volume24: Number(p.attributes.volume_usd?.h24 ?? 0), tx24: Number(p.attributes.transactions?.h24?.buys ?? 0) + Number(p.attributes.transactions?.h24?.sells ?? 0),
-    volume6: Number(p.attributes.volume_usd?.h6 ?? 0),
+    volume6: Number(p.attributes.volume_usd?.h6 ?? 0), change24: p.attributes.price_change_percentage?.h24 !== undefined && p.attributes.price_change_percentage?.h24 !== null ? Number(p.attributes.price_change_percentage.h24) : null,
+    transactions: p.attributes.transactions as Record<string, { buys?: number; sells?: number; buyers?: number; sellers?: number }> | undefined,
   }));
   if (!pools.length) return { error: "This token has no pool on Solana (as base token) that CoinGecko tracks." } as const;
   /* The launch (lib/core/pools.ts): known only when the oldest top pool is a launchpad's, or, for a graduated pump.fun
@@ -76,7 +83,18 @@ export async function tokenReport(address: string, def: Def) {
   const graduated = found.graduated && found.known;
   const oldestAt = Math.min(...pools.map((p) => p.createdAt));
   const main = pools.reduce((a, b) => (b.reserve > a.reserve ? b : a));
-  const reads = await Promise.all([...new Set([launch.address, main.address])].map((p) => minutesOf(p, launch.createdAt)));
+  /* Minute candles (status, peak since minutes 5–15): at most 3 pages. Launch not known: the main pool's last page only
+   * (the status needs the last 24 h). Hourly candles (chart, half-life): the pools with at least 5% of the 24 h volume,
+   * at most 2; the top one back 1,000 hours (its peak), the other 7 days. Listed on CoinGecko: its all-time high. */
+  const minuteReads = !found.known ? [[main.address, 1]] as const : launch.address === main.address ? [[launch.address, 3]] as const : [[launch.address, 2], [main.address, 1]] as const;
+  const volumeAll = pools.reduce((a, p) => a + p.volume24, 0);
+  const hourPools = [...pools].sort((a, b) => b.volume24 - a.volume24).filter((p, k) => k === 0 || p.volume24 >= 0.05 * volumeAll).slice(0, 2);
+  const coinId = (i.coingecko_coin_id as string) || (t.coingecko_coin_id as string) || null;
+  const [reads, hourly, market] = await Promise.all([
+    Promise.all(minuteReads.map(([p, pages]) => minutesOf(p, launch.createdAt, pages, get))),
+    Promise.all(hourPools.map((p, k) => get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${p.address}/ohlcv/hour`, { aggregate: 1, limit: k === 0 ? 1000 : 168, currency: "usd" }))),
+    coinId ? get<Array<{ ath?: number | null; ath_date?: string | null }>>("/coins/markets", { vs_currency: "usd", ids: coinId }) : Promise.resolve(null),
+  ]);
   const merged = new Map<number, Minute>();
   for (const r of reads) for (const m of r.minutes) {
     const e = merged.get(m.t);
@@ -136,5 +154,41 @@ export async function tokenReport(address: string, def: Def) {
     /* one launchpad only: plain counts (lib/core/outlook.ts); a token of an unsampled launchpad gets no outlook */
     outlook: curve && launchpadId && life.censored ? outlook(ageHours, curve.pairs, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
+    v2: (() => {
+      const lists = hourly.map((h) => h?.data?.attributes?.ohlcv_list ?? []);
+      const top = [...(lists[0] ?? [])].sort((a, b) => a[0] - b[0]);
+      const summed = sumHourly(lists);
+      const weekFrom = Math.floor(now / 3600) * 3600 - 168 * 3600;
+      const volByHour = new Map(summed.map((h) => [h.t, h.v]));
+      const halfLife = volumeHalfLife(summed, now);
+      const price = t.price_usd ? Number(t.price_usd) : null;
+      /* peak: CoinGecko's all-time high when listed; otherwise the highest hourly close of the top pool we can read */
+      const ath = market?.[0]?.ath ?? null;
+      const closes = top.filter((c) => c[4] > 0);
+      const best = closes.reduce<number[] | null>((a, c) => (!a || c[4] > a[4] ? c : a), null);
+      const sinceLaunch = found.known && closes.length > 0 && closes[0][0] <= launch.createdAt + 3600;
+      const peak = ath && market?.[0]?.ath_date ? { price: ath, at: Date.parse(market[0].ath_date) / 1000, source: "ath" as const }
+        : best ? { price: best[4], at: best[0], source: (sinceLaunch ? "launch" : "hourly") as "launch" | "hourly", fromAt: closes[0][0] } : null;
+      const holders = i.holders as { count?: number; distribution_percentage?: Record<string, string> } | undefined;
+      const chart = holdersChart?.data?.attributes?.token_holders_list ?? [];
+      const dist = holders?.distribution_percentage;
+      return {
+        calls,
+        change24: main.change24,
+        flow: sumFlow(pools),
+        halfLife,
+        week: top.filter((c) => c[0] >= weekFrom).map((c) => ({ t: c[0], close: c[4], volume: volByHour.get(c[0]) ?? c[5] })),
+        hourPools: hourPools.map((p) => p.name),
+        peak: peak && price ? { ...peak, fromPeak: fromPeak(price, peak.price) } : null,
+        holders: holders?.count ? {
+          count: Number(holders.count),
+          chart: chart.map(([d, n]) => ({ t: Date.parse(d) / 1000, n: Number(n) })),
+          dist: dist ? [["Top 10", dist.top_10], ["11–20", dist["11_20"]], ["21–40", dist["21_40"]], ["Rest", dist.rest]].filter(([, v]) => v !== undefined && v !== null).map(([l, v]) => ({ label: l as string, pct: Number(v) })) : [],
+        } : null,
+        mint: i.mint_authority ?? null, freeze: i.freeze_authority ?? null,
+        liquidity: t.total_reserve_in_usd ? Number(t.total_reserve_in_usd) : pools.reduce((a, p) => a + p.reserve, 0),
+        traders: topTraders?.data?.attributes?.traders?.length ? tradersSummary(topTraders.data.attributes.traders) : null,
+      };
+    })(),
   };
 }
