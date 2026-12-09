@@ -158,7 +158,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const mint = authority(v.mint), freeze = authority(v.freeze);
   const DIST = ["var(--acc)", "color-mix(in oklch, var(--acc) 70%, transparent)", "color-mix(in oklch, var(--acc) 45%, transparent)", "color-mix(in oklch, var(--acc) 22%, transparent)"];
   const WINDOW = { m5: "5 min", h1: "1 hour", h6: "6 hours", h24: "24 hours" } as const;
-  const signedUsd = (n: number) => `${n < 0 ? "−" : "+"}${usd(Math.abs(n))}`;
+  /* whole dollars from $100 up (the traders table is narrow at 1280 px) */
+  const signedUsd = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n) >= 100 && Math.abs(n) < 1000 ? `$${Math.round(Math.abs(n))}` : usd(Math.abs(n))}`;
 
   const faq = [
     { q: "What is the volume half-life?", a: <p>{`We add up the hourly volume of its top pools (${v.hourPools.join(", ")}) and fit a straight line through the logarithm of each of the last 72 complete hours that had trades (the hour still running is left out). If the line slopes down and at least 24 hours had trades, the half-life is how long hourly volume takes to halve at that pace. If it slopes up, the card says “Volume growing”. It describes the last three days, not the future.`}</p> },
