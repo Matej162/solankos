@@ -5,6 +5,14 @@ import { Tooltip } from "./Tooltip";
 const money = (v: number, sign = true) => `${sign ? (v < 0 ? "−" : "+") : v < 0 ? "−" : ""}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `${(Math.abs(v) / 1e6).toFixed(1)}M` : `${(Math.abs(v) / 1e3).toFixed(0)}k`}`;
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const price = (v: number) => `$${v >= 100 ? v.toFixed(0) : v.toFixed(2)}`;
+/* date labels (9 December 2026): as many as fit (about 56 px each), and the last one never on top of the one before */
+const LABEL_W = 56;
+const labelEvery = (n: number, plotW: number, most: number) => Math.max(1, Math.ceil(n / Math.max(2, Math.min(most, Math.floor(plotW / LABEL_W)))));
+const showLabel = (i: number, n: number, every: number) => i === n - 1 || (i % every === 0 && n - 1 - i >= Math.max(1, every * 0.7));
+/* the tooltip beside the pointer on a wide chart; on a narrow one above it, kept inside the card */
+const tipStyle = (mx: number, my: number, w: number, h: number, tipW: number, tipH: number): React.CSSProperties => w < 560
+  ? { left: Math.max(0, Math.min(mx - tipW / 2, w - tipW)), top: Math.max(0, my - tipH - 14) }
+  : { left: mx > w - tipW - 50 ? mx - 16 : mx + 16, top: Math.max(0, Math.min(my - 20, h - tipH)), transform: mx > w - tipW - 50 ? "translateX(-100%)" : undefined };
 
 export type FlowDay = { date: string; value: number | null; reason?: string };
 const RANGE_DAYS = { "30D": 30 } as const;
@@ -43,7 +51,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
   const [hover, setHover] = useState<{ i: number; mx: number; my: number } | null>(null);
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(300, e.contentRect.width)));
+    const ro = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)));
     ro.observe(el); return () => ro.disconnect();
   }, []);
 
@@ -62,7 +70,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
   const py = (v: number) => T + ((pTop - v) / (pTop - pa.base || 1)) * plotH;
   const line = ps.map((v, i) => (v === null ? null : `${x(i).toFixed(1)},${py(v).toFixed(1)}`)).filter(Boolean).join(" ");
   const ticks = Array.from({ length: nSteps + 1 }, (_, k) => k);
-  const xEvery = Math.max(1, Math.ceil(shown.length / 8));
+  const xEvery = labelEvery(shown.length, plotW, 8);
   const gap = (reason?: string) => `not published${reason === "duplicate" ? " (copy of the day before)" : ""}`;
   const pLabel = (v: number) => `$${pa.step % 1 ? v.toFixed(1) : v.toFixed(0)}`;
 
@@ -101,10 +109,10 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
             <line x1={x(hover.i)} x2={x(hover.i)} y1={T} y2={T + plotH} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
             <line x1={L} x2={L + plotW} y1={hover.my} y2={hover.my} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
           </>}
-          {shown.map((d, i) => (i % xEvery === 0 || i === shown.length - 1 ? <text key={d.date} x={x(i)} y={H - 6} textAnchor="middle" className="etf-ax">{day(d.date)}</text> : null))}
+          {shown.map((d, i) => (showLabel(i, shown.length, xEvery) ? <text key={d.date} x={x(i)} y={H - 6} textAnchor="middle" className="etf-ax">{day(d.date)}</text> : null))}
         </svg>
         {hover && h && (
-          <div className="etf-tip" style={{ left: hover.mx > w - 220 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, H - 90)), transform: hover.mx > w - 220 ? "translateX(-100%)" : undefined }}>
+          <div className="etf-tip" style={tipStyle(hover.mx, hover.my, w, H, 170, 90)}>
             <b>{day(h.date)}</b>
             {h.value === null
               ? <span style={{ color: "var(--text2)" }}>{gap(h.reason)}</span>
@@ -149,7 +157,7 @@ export function EtfFundTable({ rows, flowDate, head }: { rows: FundRow[]; funds:
           <button data-on={tab === "flows"} onClick={() => setTab("flows")}>Inflows / Outflows</button>
         </div>
       </div>
-      <div style={{ overflowX: "auto" }}>
+      <div className="tbl-scroll">
         {tab === "overview" ? (
           <table className="table" style={{ fontSize: 13 }}>
             <thead><tr><th>Ticker</th><th>Fund</th><th>{flowDate ? `Flow · ${day(flowDate)}` : "Flow"}</th><th>Net assets</th><th>Share</th><th>Value traded</th><th>Volume (shares)</th><th>Premium / discount</th></tr></thead>
@@ -194,7 +202,7 @@ export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.Reac
   const [hover, setHover] = useState<{ i: number; mx: number; my: number } | null>(null);
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(300, e.contentRect.width)));
+    const ro = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)));
     ro.observe(el); return () => ro.disconnect();
   }, []);
 
@@ -206,7 +214,7 @@ export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.Reac
   const y = (v: number) => T + ((top - v) / top) * plotH;
   const slot = plotW / Math.max(1, shown.length), bw = Math.max(3, Math.min(34, slot * 0.62));
   const x = (i: number) => L + slot * i + slot / 2;
-  const xEvery = Math.max(1, Math.ceil(shown.length / 10));
+  const xEvery = labelEvery(shown.length, plotW, 10);
   const count = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : String(v));
   const onMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -235,10 +243,10 @@ export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.Reac
             <line x1={x(hover.i)} x2={x(hover.i)} y1={T} y2={T + plotH} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
             <line x1={L} x2={L + plotW} y1={hover.my} y2={hover.my} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
           </>}
-          {shown.map((d, i) => (i % xEvery === 0 || i === shown.length - 1 ? <text key={d.date} x={x(i)} y={H - 6} textAnchor="middle" className="etf-ax">{day(d.date)}</text> : null))}
+          {shown.map((d, i) => (showLabel(i, shown.length, xEvery) ? <text key={d.date} x={x(i)} y={H - 6} textAnchor="middle" className="etf-ax">{day(d.date)}</text> : null))}
         </svg>
         {hover && h && (
-          <div className="etf-tip" style={{ left: hover.mx > w - 240 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, H - 80)), transform: hover.mx > w - 240 ? "translateX(-100%)" : undefined }}>
+          <div className="etf-tip" style={tipStyle(hover.mx, hover.my, w, H, 190, 80)}>
             <b>{day(h.date)}</b>
             <span className="etf-tip-row"><span><i style={{ background: "var(--acc)" }} />Launches per 24 h</span><b>{`~${h.launches!.toLocaleString("en-US")}`}</b></span>
             {h.windows.map((v) => <span key={v.from} style={{ color: "var(--text2)" }}>{`window ${utcTime(v.from)} – ${utcTime(v.to)} UTC`}</span>)}

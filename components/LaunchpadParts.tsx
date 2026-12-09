@@ -51,7 +51,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
   const curve = curves.find((c) => c.launchpad === sel);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div style={{ overflowX: "auto" }}>
+      <div className="tbl-scroll">
         <table className="table lp-league" style={{ fontSize: 13 }}>
           <thead><tr><th>Launchpad</th>{HEADS.map(([h, i]) => <th key={h}><span className="lp-th">{h}<Info text={i} /></span></th>)}</tr></thead>
           <tbody>
@@ -108,7 +108,7 @@ export function GraduationTheater({ dots }: { dots: Dot[] }) {
       })}
       <div className="lp-theater-row lp-axis">
         <span />
-        <span className="lp-axis-ticks">{TICKS.map(([v, t]) => <span key={t} className="mono" style={{ left: `${ax(v)}%` }}>{t}</span>)}</span>
+        <span className="lp-axis-ticks">{TICKS.map(([v, t], i) => <span key={t} className="mono" data-minor={i % 2 === 1 || undefined} style={{ left: `${ax(v)}%` }}>{t}</span>)}</span>
         <span />
       </div>
     </div>
@@ -179,7 +179,7 @@ export function GraduationSecondCard({ d, m }: { d: GraduationSecond; m: Measure
       <Measured m={m} />
       <p className="section-note" style={{ margin: 0 }}>{lead}{empty.length ? ` On ${empty.map((x) => launchpadName(x.launchpad)).join(" and ")} the new pool is nearly empty (median ${empty.map((x) => fmtLiquidity(x.liquidity!.median!)).join(" and ")}), so a price there rests on a few dollars.` : ""}</p>
       <div className="lp-second">
-        <table className="table" style={{ fontSize: 12.5 }}>
+        <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
           <thead><tr><th>Other launchpads</th><th>Graduates</th><th><span className="lp-th">Median change<Info text="Across the graduation minute: the last close before it against the first close after it." /></span></th><th>Doubled</th><th>New pool liquidity</th></tr></thead>
           <tbody>
             {others.map((x) => (
@@ -192,7 +192,7 @@ export function GraduationSecondCard({ d, m }: { d: GraduationSecond; m: Measure
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         {d.example && d.example.minutes.length >= 3 && <ExampleChart e={d.example} />}
       </div>
     </section>

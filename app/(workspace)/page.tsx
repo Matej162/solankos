@@ -304,7 +304,7 @@ export default async function OverviewPage() {
           <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
           {w && w.capturedDays !== undefined && w.capturedDays < 7 && <span className="ex-note" style={{ position: "relative", zIndex: 2 }}><span className="badge badge-warn">Partial week</span><Info text={`Captured on ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h of capture windows); the numbers describe only those hours.`} /></span>}
           {w && (
-            <div className="ex-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))" }}>
+            <div className="ex-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))" }}>
               <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
               <div><b>{w.alive1h.shown !== false && w.alive1h.pct !== null ? pct(w.alive1h.pct) : "–"}</b><span>{w.alive1h.shown !== false && w.alive1h.pct !== null ? "alive at 1 h" : `alive at 1 h: ${tooFew(w.alive1h.k)}`}</span></div>
               <div><b>{w.medianLifeHours !== null ? fmtHours(w.medianLifeHours) : "–"}</b><span>median lifetime, ever alive</span></div>

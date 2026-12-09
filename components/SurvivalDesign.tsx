@@ -5,6 +5,7 @@ import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE, tooFew } from "@/lib/core/best";
 import { tipAt } from "@/lib/chart-tip";
 import { Tooltip } from "@/components/Tooltip";
+import { binShort } from "@/lib/bin-label";
 
 /*
  * Survival page parts after Design's "SP Survival" (5 December 2026): the look is Design's, every number ours.
@@ -160,7 +161,7 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
               </div>
             )}
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${vals.length}, minmax(0, 1fr))`, gap: 5, marginTop: 6 }}>{vals.map((v) => <span key={v.label} className="dz-axis mono" style={{ textAlign: "center" }}>{v.label.replace(" min", "m").replace(" h", "h").replace(" d", "d").replace("–", "-")}</span>)}</div>
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${vals.length}, minmax(0, 1fr))`, gap: 5, marginTop: 6 }}>{vals.map((v) => <span key={v.label} className="dz-axis mono kz-lab" data-odd={v.i % 2 === 1 || undefined} style={{ textAlign: "center" }}>{binShort(v.label)}</span>)}</div>
           {hover !== null && (() => { const v = vals[hover]; return (
             <div className="chart-tip" style={{ ...tipAt((hover + 0.5) / vals.length, 0), whiteSpace: "normal", width: 220 }}>
               {v.tooFew ? `${v.label}: ${tooFew(v.aliveAtStart ?? 0)}` : v.belowFloor ? `${v.label}: below the measurement floor (about ${floorMinutes} min), a death this early cannot be seen` : `${v.label}: ${(v.v * 100).toFixed(1)}% ${cumulative ? "dead by then" : "of observed deaths"} (${v.k} tokens)${v.partlyBelowFloor ? `; partly below the measurement floor (about ${floorMinutes} min)` : ""}`}
@@ -188,7 +189,12 @@ export function FunnelBars({ launched, stages }: { launched: number; stages: Arr
         return (
           <div key={r.id} className="dz-funnel-row">
             <span className="dz-funnel-label">{r.label}</span>
-            <div className="dz-funnel-track">{r.pct !== null ? <div style={{ width: `${w(r.pct)}%`, background: grads[Math.min(i, grads.length - 1)] }}><b>{r.k.toLocaleString("en-US")}</b></div> : <span className="dz-funnel-few">{tooFew(r.k)}</span>}</div>
+            {/* the count inside a wide bar, right after a short one (never out of the track); "11.6k" on a phone */}
+            <div className="dz-funnel-track">{r.pct !== null ? (() => {
+              const n = <b className="dz-funnel-n"><span className="n-full">{r.k.toLocaleString("en-US")}</span><span className="n-short">{r.k >= 1000 ? `${(r.k / 1000).toFixed(1)}k` : r.k}</span></b>;
+              return w(r.pct) >= 45 ? <div style={{ width: `${w(r.pct)}%`, background: grads[Math.min(i, grads.length - 1)] }}>{n}</div>
+                : <><div style={{ width: `${w(r.pct)}%`, flex: "none", background: grads[Math.min(i, grads.length - 1)] }} />{n}</>;
+            })() : <span className="dz-funnel-few">{tooFew(r.k)}</span>}</div>
             <span className="dz-funnel-pct">{share(r.pct)}</span>
             <span className="dz-funnel-prev mono">{i === 0 ? "" : share(ofPrev)}</span>
           </div>

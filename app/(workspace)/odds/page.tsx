@@ -82,7 +82,7 @@ export default async function OddsPage() {
       </div>
 
       <div className="dz-panel">
-        <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
+        <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
           {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
         </div>
         <Ladder rows={[all, ...rows]} lead={ladderLead} liquidity={d.newPoolLiquidity}

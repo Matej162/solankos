@@ -59,6 +59,25 @@ export function GainersLosers({ movers, asOf }: { movers: Mover[]; asOf?: string
           })}
         </div>
       ) : <p className="section-note" style={{ margin: 0 }}>None with {label} volume.</p>}
+      {/* a phone (9 December 2026): two lists one after the other instead of the mirrored columns */}
+      {rows.length > 0 && (
+        <div className="mv-stack">
+          {([["up", `Top ${TOP} gainers`, gainers], ["down", `Top ${TOP} losers`, losers]] as const).map(([tone, title, list]) => (
+            <div key={tone} className="mv-stack-list">
+              <b className={tone}>{title}</b>
+              {list.map((m, i) => (
+                <Link key={m.id} href={href(m)} className="mv-stack-row">
+                  <span className="mv-rank">{i + 1}</span>
+                  <TokenLogo src={m.image} symbol={m.symbol} size={20} />
+                  <span className="mv-stack-sym">{m.symbol}</span>
+                  <b className={`${tone} mv-stack-pct`}>{pct(m.h24!)}</b>
+                  <span className="mv-stack-price">{coinPrice(m.price)}</span>
+                </Link>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

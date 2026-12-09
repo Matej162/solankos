@@ -31,7 +31,7 @@ export function MoversTable({ movers, asOf }: { movers: Mover[]; asOf?: string |
           <a href="/highlights" className="section-note" style={{ fontWeight: 600, color: "var(--text)" }}>View highlights →</a>
         </div>
       </div>
-      <div className="panel" style={{ overflowX: "auto" }}>
+      <div className="panel tbl-scroll">
         <table className="table">
           <thead><tr><th>#</th><th>Token</th><th>Price</th><th>1h</th><th>24h</th><th>7d</th><th>24h volume</th><th>Market cap</th><th>Last 7 days</th></tr></thead>
           <tbody>

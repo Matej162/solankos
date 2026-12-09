@@ -19,3 +19,4 @@ export const IconBank = ({ size }: P) => (<svg {...base(size)}><path d="M2 6 8 2
 export const IconCalendar = ({ size }: P) => (<svg {...base(size)}><rect x="2.5" y="3.5" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3" /></svg>);
 export const IconEmbed =({ size }: P) => (<svg {...base(size)}><path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" /></svg>);
 export const IconChart = ({ size }: P) => (<svg {...base(size)}><path d="M2 13.5h12" /><path d="M2.5 10.5 6 7l2.5 2.5L13.5 4" /></svg>);
+export const IconClose = ({ size }: P) => (<svg {...base(size)}><path d="M4 4l8 8M12 4l-8 8" /></svg>);

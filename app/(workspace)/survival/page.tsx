@@ -127,10 +127,10 @@ export default async function SurvivalPage() {
           <span className="src">{c1.atRiskAtX} alive at 1 h · {defLabel(def)}</span>
         </div>
         {rows.length > 0 && (
-          <table className="table" style={{ width: "auto", fontSize: 12.5 }}>
+          <div className="tbl-scroll"><table className="table" style={{ width: "auto", fontSize: 12.5 }}>
             <thead><tr><th>If alive at</th><th>Alive at 24 h</th><th>n</th><th style={{ color: "var(--dim)", fontWeight: 400 }}>vs launch<Info text="Alive at 24 h if alive at that hour, divided by alive at 24 h from launch. Every token alive at 24 h was alive at that hour, so this is 1 ÷ the share alive then: it follows from the curve and is not a separate finding." /></th></tr></thead>
             <tbody>{rows.map((c) => (<tr key={c.x} style={{ cursor: "default" }}><td>{c.x} h</td><td style={{ textAlign: "left" }}><b>{pct(c.p24GivenX!)}</b></td><td>{c.atRiskAtX}</td><td style={{ color: "var(--dim)" }}>{c.times !== null ? `${c.times.toFixed(1)}×` : "–"}</td></tr>))}</tbody>
-          </table>
+          </table></div>
         )}
       </section>
 

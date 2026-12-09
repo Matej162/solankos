@@ -73,6 +73,8 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info }: { 
   const first = points[0]?.t;
   const axisNote = range === "7D" ? "volume per hour · brighter = last 72 h used for the half-life" : range === "30D" ? "price and volume per 4 h, top pool" : "price and volume per day, top pool";
   const day = (t: number) => new Date(t * 1000).toUTCString().slice(5, 16);
+  /* a phone: the caption goes under the chart (it would run into "7d ago" and "now"), the tooltip stays in the card */
+  const narrow = width < 560;
   /* ALL says where it really starts: the top pool's first daily candle (9 December 2026) */
   const month1 = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const label = range === "ALL" && all && all.length ? `since ${month1(all[0].t)} (top pool)` : RANGE_LABEL[range];
@@ -100,7 +102,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info }: { 
                 return <rect key={p.t} x={x(p.t) - bw / 2} y={H + gap + VH - h} width={bw} height={h} rx={1} fill="var(--acc)" opacity={bright ? 0.85 : 0.3} />;
               })}
               <text className="chart-axis" x={pad.l} y={total - 3}>{range === "7D" ? "7d ago" : range === "30D" ? "30d ago" : day(first)}</text>
-              <text className="chart-axis" x={pad.l + plotW / 2} y={total - 3} textAnchor="middle">{axisNote}</text>
+              {!narrow && <text className="chart-axis" x={pad.l + plotW / 2} y={total - 3} textAnchor="middle">{axisNote}</text>}
               <text className="chart-axis" x={width - pad.r} y={total - 3} textAnchor="end">now</text>
               {hover && hp && <>
                 <line x1={x(hp.t)} x2={x(hp.t)} y1={pad.t} y2={H + gap + VH} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
@@ -109,12 +111,13 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info }: { 
               </>}
             </svg>
             {hover && hp && (
-              <div className="etf-tip" style={{ left: hover.mx > width - 220 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, total - 90)), transform: hover.mx > width - 220 ? "translateX(-100%)" : undefined }}>
+              <div className="etf-tip" style={narrow ? { left: Math.max(0, Math.min(hover.mx - 95, width - 190)), top: Math.max(0, hover.my - 100) } : { left: hover.mx > width - 220 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, total - 90)), transform: hover.mx > width - 220 ? "translateX(-100%)" : undefined }}>
                 <b>{range === "ALL" ? day(hp.t) : when(hp.t)}</b>
                 <span className="etf-tip-row"><span>Close</span><b>{priceText(hp.close)}</b></span>
                 <span className="etf-tip-row"><span>{range === "7D" ? "Volume (1 h)" : range === "30D" ? "Volume (4 h)" : "Volume (1 d)"}</span><b>{money(hp.volume)}</b></span>
               </div>
             )}
+            {narrow && <span className="src" style={{ display: "block", textAlign: "center", marginTop: 4 }}>{axisNote}</span>}
           </div>
         )}
     </div>

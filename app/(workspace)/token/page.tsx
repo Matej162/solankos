@@ -184,9 +184,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     <div className="content dz tk2">
       {/* a) header */}
       <header className="page-head">
-        <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+        <div className="tk2-id" style={{ display: "flex", gap: 14, alignItems: "center", minWidth: 0 }}>
           <TokenLogo src={r.image} symbol={sym} size={48} />
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
             <div className="tk2-title">
               <h1 className="page-title">${sym}</h1>
               {r.name && r.name.replace(/^\$+/, "") !== sym && <span className="tk2-name">{r.name}</span>}
@@ -194,7 +194,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
               {/* no trade in 24 h: no 24 h change (CoinGecko's 0.0% only means no new price) */}
               {v.change24 !== null && dayTrades > 0 ? <span className={`tk2-ch ${v.change24 >= 0 ? "up" : "down"}`}>{`${v.change24 >= 0 ? "+" : "−"}${Math.abs(v.change24).toFixed(1)}% 24h`}</span> : <span className="tk2-ch">– 24h</span>}
             </div>
-            <p className="page-sub mono" style={{ fontSize: 12, margin: 0 }}>{r.address}</p>
+            <p className="page-sub mono tk2-addr" style={{ fontSize: 12, margin: 0 }}>{r.address}</p>
             {origin && <p className="tk2-origin">{origin.text}<Info text={origin.why} /></p>}
           </div>
         </div>
@@ -341,10 +341,10 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       {/* f) pools */}
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title" style={{ display: "inline-flex", alignItems: "center" }}>Pools<Info text="The token's top pools on Solana where it is the base token, read live from CoinGecko. Each row opens the pool on GeckoTerminal." /></h2></div>
-          <table className="table tk2-pools" style={{ fontSize: 12.5 }}>
+          <div className="tbl-scroll"><table className="table tk2-pools" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
             <tbody>{r.pools.map((p) => (<tr key={p.address}><td><a className="tk2-pool-link" href={`https://www.geckoterminal.com/solana/pools/${p.address}`} target="_blank" rel="noopener" aria-label={`${p.name} on GeckoTerminal (opens in a new tab)`}><TokenLogo src={r.image} symbol={sym} size={18} />{p.name}<span className="tk2-ext" aria-hidden="true">↗</span></a></td><td style={{ textAlign: "left" }}>{dexName(p.dex)}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
-          </table>
+          </table></div>
       </section>
       <Faq title="About Token report" items={faq} />
       <footer className="src">{`Data: CoinGecko on-chain API (token, pools, Token Info, holders chart, top traders, minute and hourly OHLCV)${v.peak?.source === "ath" ? " and the coin's all-time high" : ""} · status and cohort by Solana Pulse · read live, ${v.calls} CoinGecko calls · not financial advice.`}</footer>

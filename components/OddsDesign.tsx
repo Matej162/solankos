@@ -24,19 +24,40 @@ const pc = (v: number) => (v === 0 ? `${v.toFixed(0)}%` : v < 0.995 ? `${v.toFix
 /* the level's colour (Design): 2× green, 10× teal, 100× and 1,000× grey-blue */
 const LEVEL: Record<number, string> = { 2: "var(--odds-2)", 10: "var(--odds-10)", 100: "var(--odds-100)", 1000: "var(--odds-100)" };
 
-function Cell({ r, mode }: { r: Reach; mode: "oneIn" | "pct" }) {
+/** What a ladder cell shows (the table on a wide screen, the cards on a phone share it). */
+function cellOf(r: Reach, mode: "oneIn" | "pct") {
   const c = lotteryText(r, true);
-  if (c.kind === "empty") return <td className="od-cell" data-kind="empty"><b>–</b><span className="mono">no data</span></td>;
+  if (c.kind === "empty") return { kind: "empty", main: "–", sub: "no data", style: undefined };
   /* "%" shows the same rule: a share only from 5 tokens; fewer keep "k of n measured", the best case as a share */
   let main = c.main, sub = c.sub;
   if (mode === "pct") {
     if (c.kind === "point") { main = pc(100 / r.oneIn!); sub = `${pc(r.oneInHigh ? 100 / r.oneInHigh : 0)}–${pc(100 / r.oneInLow!)}`; }
     else if (r.oneInLow) sub = `${c.kind === "few" ? "at best about" : "at best"} ${pc(100 / r.oneInLow)}`;
   }
+  return { kind: c.kind, main, sub, style: c.kind === "none" ? undefined : { background: `color-mix(in oklch, ${LEVEL[r.multiple]} ${c.kind === "point" ? 100 : 45}%, transparent)` } };
+}
+
+function Cell({ r, mode }: { r: Reach; mode: "oneIn" | "pct" }) {
+  const c = cellOf(r, mode);
+  return <td className="od-cell" data-kind={c.kind} style={c.style}><b>{c.main}</b><span className="mono">{c.sub}</span></td>;
+}
+
+/** A phone's ladder (9 December 2026): one card per launchpad, a row per level, "after graduation" as a card inside. */
+function LadderCard({ title, mark, n, reached, mode, sub }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; mode: "oneIn" | "pct"; sub?: React.ReactNode }) {
   return (
-    <td className="od-cell" data-kind={c.kind} style={c.kind === "none" ? undefined : { background: `color-mix(in oklch, ${LEVEL[r.multiple]} ${c.kind === "point" ? 100 : 45}%, transparent)` }}>
-      <b>{main}</b><span className="mono">{sub}</span>
-    </td>
+    <div className="od-card">
+      <div className="od-card-head">{mark}<b>{title}</b><Info text={n} /></div>
+      {reached.map((r) => {
+        const c = cellOf(r, mode);
+        return (
+          <div key={r.multiple} className="od-card-row">
+            <span className="od-card-level">{`${r.multiple.toLocaleString("en-US")}×`}</span>
+            <span className="od-cell od-card-cell" data-kind={c.kind} style={c.style}><b>{c.main}</b><span className="mono">{c.sub}</span></span>
+          </div>
+        );
+      })}
+      {sub}
+    </div>
   );
 }
 
@@ -58,7 +79,7 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
         </span>
       </div>
       <p className="dz-lead">{lead}</p>
-      <div style={{ overflowX: "auto" }}>
+      <div className="od-table" style={{ overflowX: "auto" }}>
         <table className="od-ladder">
           <thead><tr><th>Launchpad</th>{levels.map((m) => <th key={m}>{`${m.toLocaleString("en-US")}×`}</th>)}</tr></thead>
           <tbody>
@@ -95,6 +116,20 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
             })}
           </tbody>
         </table>
+      </div>
+      <div className="od-cards">
+        {rows.map((l) => {
+          const all = l.launchpads.length > 1;
+          const liq = all || !EMPTY_POOLS.includes(l.launchpads[0]) ? undefined : liquidity[l.launchpads[0]];
+          const after = l.after && l.after.measured > 0 ? l.after : null;
+          const n = `n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out: they graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool` : ""}`;
+          return (
+            <LadderCard key={l.launchpads.join()} mode={mode} reached={l.reached} n={n}
+              mark={<LaunchpadMark id={all ? "all" : l.launchpads[0]} />} title={all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}
+              sub={after ? <LadderCard mode={mode} reached={after.reached} title="after graduation"
+                n={`n=${big(after.measured)} graduates · base: first price on the new pool${liq && liq.median !== null ? ` · new pools are nearly empty (median liquidity ${fmtLiquidity(liq.median)}, n=${big(liq.known)} graduates with a known liquidity), so these peaks can rarely be sold` : ""}`} /> : undefined} />
+          );
+        })}
       </div>
     </div>
   );

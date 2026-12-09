@@ -34,7 +34,7 @@ function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
   return (
     <div className="panel">
       <div style={{ padding: "12px 14px 0" }}><b>{title}</b></div>
-      <table className="table pool-table" style={{ fontSize: 13 }}>
+      <div className="tbl-scroll"><table className="table pool-table" style={{ fontSize: 13 }}>
         <colgroup><col style={{ width: 36 }} /><col /><col style={{ width: 112 }} /><col style={{ width: 76 }} /><col style={{ width: 64 }} /><col className="pool-age" style={{ width: 58 }} /></colgroup>
         <thead><tr><th>#</th><th>Pool</th><th>DEX</th><th>Vol 24h</th><th>24h</th><th className="pool-age">Age</th></tr></thead>
         <tbody>
@@ -49,7 +49,7 @@ function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -90,21 +90,21 @@ export default async function HighlightsPage() {
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
               {h.longest ? (<>
-                <span style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.longest.image} symbol={h.longest.symbol} size={28} />{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
+                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.longest.image} symbol={h.longest.symbol} size={28} />{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
                 <span className="section-note">{launchpadName(h.longest.launchpad)} launch, still meeting the {defLabel(def)} rule.</span>
               </>) : <span className="section-note">No sampled token is alive now.</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Launchpad of the day</span>
               {h.launchpadOfDay ? (<>
-                <span style={{ fontSize: 22, fontWeight: 700 }}><LaunchpadLabel id={h.launchpadOfDay.launchpad} size={20} /> <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
+                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700 }}><LaunchpadLabel id={h.launchpadOfDay.launchpad} size={20} /> <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
                 <span className="section-note">{`Best 1 h survival in today's sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
               </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? "Too few launchpads with enough tokens to compare yet." : "Too few tokens in today's sample to name a launchpad."}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day<Info text={`Measurement floor: a token needs ${h.floorMinutes} traded minutes to count as alive, so no death before about ${h.floorMinutes} min can be seen.`} /></span>
               {h.fastestDeath ? (<>
-                <span style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
+                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
                 <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: its last real trade came {hrs(h.fastestDeath.hours)} after launch.</span>
               </>) : <span className="section-note">No death among tokens that had a market in today&apos;s sample.</span>}
             </div>
@@ -113,7 +113,7 @@ export default async function HighlightsPage() {
       )}
 
       <GainersLosers movers={movers} asOf={asOf(movers)} />
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(460px, 1fr))", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: 16 }}>
         <HighestVolume movers={movers} />
         <AthDistance movers={movers} />
       </div>
@@ -124,7 +124,7 @@ export default async function HighlightsPage() {
           {top10.length ? `The ${top10.length} highest-volume Solana pools traded ${usd(top10Volume)} in 24 h${dexCount ? `; ${dexCount[1]} of them are on ${dexCount[0]}` : ""}${stocks ? `, ${stocks} trade a tokenized stock (xStock)` : ""}. ` : ""}
           {medianAge !== null ? `Half of today's ${trending.length} trending pools are under ${medianAge < 2 ? `${(medianAge * 24).toFixed(0)} hours` : `${medianAge.toFixed(0)} days`} old.` : ""}
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(460px, 1fr))", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: 16 }}>
           <PoolTable title="Trending pools" rows={trending.slice(0, 10)} />
           <PoolTable title="Highest-volume pools" rows={top10} />
         </div>

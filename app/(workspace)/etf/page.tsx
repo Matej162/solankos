@@ -71,7 +71,7 @@ export default async function EtfPage() {
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">SOL ETF overview</h2></div>
         <div className="panel">
-          <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
+          <div className="grid-kpi" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))" }}>
             <div className="kpi"><span className="kicker">Net flow · last day</span><span className={`kpi-value ${last && last.total.flow.value! > 0 ? "up" : last && last.total.flow.value! < 0 ? "down" : ""}`}>{last ? usd(last.total.flow.value!, true) : "–"}</span><span className="kpi-sub">{last ? day(last.date) : ""}</span></div>
             <div className="kpi"><span className="kicker">Net flow · period</span><span className={`kpi-value ${sum > 0 ? "up" : sum < 0 ? "down" : ""}`}>{usd(sum, true)}</span><span className="kpi-sub">{`${published.length} published days${zeroDays ? `, ${zeroDays} without flows` : ""}${gaps ? `, ${gaps} not published` : ""}`}</span></div>
             <div className="kpi"><span className="kicker">Net assets</span><span className="kpi-value">{assetsLast ? usd(assetsLast.total.assets.value!) : "–"}</span><span className="kpi-sub">{assetsLast ? day(assetsLast.date) : ""}</span></div>
@@ -85,17 +85,17 @@ export default async function EtfPage() {
           head={<><h2 className="section-title">SOL ETF net flows</h2><Info text={`Bars: net flow of all ${etf.tickers.length} US spot SOL ETFs per trading day, in USD (SoSoValue). Line: SOL price at each day's close (CoinGecko). Data from ${first ? day(first) : "–"}, the first day we stored: SoSoValue's free plan returns the last 30 days, and we keep every day from our first fetch on 2 Dec 2026. SOL ETFs have traded for longer than that. A thin line on zero: every fund reported no flows that day. Hatched: the day was not published (missing, or a copy of the day before); never drawn as zero.`} /></>} />
       </section>
 
-      <div style={{ display: "grid", gridTemplateColumns: hist.length >= 2 ? "repeat(auto-fit, minmax(440px, 1fr))" : "1fr", gap: 22 }}>
+      <div style={{ display: "grid", gridTemplateColumns: hist.length >= 2 ? "repeat(auto-fit, minmax(min(100%, 440px), 1fr))" : "1fr", gap: 22 }}>
         {hist.length >= 2 && (
           <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <div className="section-head"><h2 className="section-title">Historical values</h2><Info text="Net assets of all funds on the latest stored day and on the last stored day at or before 1, 7 and 30 days earlier. A row is shown only when such a day is stored." /><span className="mono">{`since ${first ? day(first) : "–"}`}</span></div>
-            <table className="table etf-hist" style={{ fontSize: 13 }}>
+            <div className="tbl-scroll"><table className="table etf-hist" style={{ fontSize: 13 }}>
               <thead><tr><th>Date</th><th>Net assets</th><th><span className="lp-th">Change since<Info text="From that day to the latest day, net assets of all funds in USD." /></span></th></tr></thead>
               <tbody>{hist.map(([label, d]) => {
                 const v = d.total.assets.value!, ch = assetsLast!.total.assets.value! - v;
                 return (<tr key={label} style={{ cursor: "default" }}><td><b>{label}</b><span className="etf-sub">{day(d.date)}</span></td><td>{usd(v)}</td><td className={label === "Today" ? "" : ch >= 0 ? "up" : "down"}>{label === "Today" ? "–" : usd(ch, true)}</td></tr>);
               })}</tbody>
-            </table>
+            </table></div>
           </section>
         )}
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>

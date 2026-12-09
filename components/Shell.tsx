@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { applyTheme, setCookie, storage } from "@/lib/client-prefs";
-import { IconBank, IconCalendar, IconChart, IconCurve, IconDice, IconGrid, IconMenu, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
+import { IconBank, IconCalendar, IconChart, IconClose, IconCurve, IconDice, IconGrid, IconMenu, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
 
 type Item = { href: string; label: string; icon: React.ReactNode };
 /* Every page has its own icon (3 December 2026): the dashboards, a divider, then the tools. */
@@ -84,6 +84,14 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
+  /* the phone drawer (9 December 2026): the page under it does not scroll while it is open */
+  useEffect(() => {
+    if (!open) return;
+    const html = document.documentElement, prev = html.style.overflow;
+    html.style.overflow = "hidden";
+    document.body.style.overflow = "hidden";
+    return () => { html.style.overflow = prev; document.body.style.overflow = ""; };
+  }, [open]);
 
   const intro = !introSeen || introAgain;
   const toggle = () => storage.set("pulse_sidebar", collapsed ? "open" : "collapsed");
@@ -99,12 +107,15 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
         <div className="sidebar-head">
           <Link href="/" className="brand head-open"><span className="brand-mark" /><span className="brand-text">solana pulse</span></Link>
           <button className="side-btn head-open hide-btn" onClick={toggle} aria-label="Hide sidebar"><IconPanel /><span className="side-tip" aria-hidden>Hide sidebar</span></button>
+          {/* phone drawer only (CSS): close */}
+          <button className="side-btn close-btn" onClick={() => setOpen(false)} aria-label="Close menu"><IconClose size={18} /></button>
           <button className="logo-toggle head-collapsed" onClick={toggle} aria-label="Show sidebar">
             <span className="brand-mark" /><span className="logo-panel"><IconPanel /></span>
             <span className="side-tip" aria-hidden>Show sidebar</span>
           </button>
         </div>
-        <nav className="nav">
+        {/* a tap on a link closes the drawer, also on the page already open */}
+        <nav className="nav" onClick={(e) => { if ((e.target as HTMLElement).closest("a")) setOpen(false); }}>
           <span className="nav-section">Dashboards</span>
           {DASHBOARDS.map((item) => <NavLink key={item.href} item={item} path={path} />)}
           <div className="nav-divider" role="separator" />
@@ -114,7 +125,7 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
           {/* open sidebar: the settings stand at the foot; collapsed: behind the gear (CSS decides, so the server render matches) */}
           <div className="settings-block">
             <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined}>Method</Link><button onClick={() => setIntroAgain(true)}>What is Solana Pulse?</button></div>
+            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined} onClick={() => setOpen(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setOpen(false); }}>What is Solana Pulse?</button></div>
           </div>
           <button className="nav-item settings-gear" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
           {menu && (

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { ShareOnX } from "@/components/ThreadCopy";
 import { Faq } from "@/components/Faq";
-import { Info } from "@/components/Tooltip";
+import { Info, Tooltip } from "@/components/Tooltip";
+import { binShort } from "@/lib/bin-label";
 import { TokenLogo } from "@/components/TokenLogo";
 import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { solChart } from "@/lib/server/coingecko";
@@ -134,13 +135,14 @@ export default async function WeeklyPage() {
             {days.map((x) => {
               const dow = new Date(`${x.date}T00:00:00Z`).getUTCDay(), weekend = dow === 0 || dow === 6;
               return (
-                <div key={x.date} className="wk-bar-col">
-                  <span className="mono" style={{ fontSize: 11, color: "var(--text2)" }}>{x.launches !== null ? num(x.launches) : ""}</span>
+                /* a tap or hover shows the day's count (on a phone the number above the bar is hidden) */
+                <Tooltip key={x.date} className="wk-bar-col" text={x.launches !== null ? `${d(x.date)}: ${num(x.launches)} launches` : `${d(x.date)}: no capture`}>
+                  <span className="mono wk-bar-val" style={{ fontSize: 11, color: "var(--text2)" }}>{x.launches !== null ? num(x.launches) : ""}</span>
                   {x.launches !== null
                     ? <div className="wk-bar" style={{ height: `${(x.launches / maxL) * 100}%`, background: weekend ? "var(--acc)" : "var(--wk-grey)" }} title={`${d(x.date)}: ${num(x.launches)} launches`} />
                     : <div className="wk-bar-none" title={`${d(x.date)}: no capture`} />}
                   <span className="mono wk-fine" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 3 }}><span>{DOW[dow]}</span><span style={{ color: "var(--text2)" }}>{x.date.slice(8).replace(/^0/, "")}</span></span>
-                </div>
+                </Tooltip>
               );
             })}
           </div>
@@ -178,14 +180,14 @@ export default async function WeeklyPage() {
           {bins.length > 0 && (
             <div className="wk-hist">
               {bins.map((b, i) => (
-                <div key={b.label} className="wk-hist-col" title={b.belowFloor ? `${b.label}: below the measurement floor (${kz!.floorMinutes} min)` : b.tooFew ? `${b.label}: too few tokens alive this long yet` : `${b.label}: ${b.k} deaths (${share(b.share * 100)} of deaths, weighted)`}>
+                <Tooltip key={b.label} className="wk-hist-col" text={b.belowFloor ? `${b.label}: below the measurement floor (${kz!.floorMinutes} min)` : b.tooFew ? `${b.label}: too few tokens alive this long yet` : `${b.label}: ${b.k} deaths (${share(b.share * 100)} of deaths, weighted)`}>
                   <div style={{ flex: 1, display: "flex", alignItems: "flex-end" }}>
                     {b.belowFloor || b.tooFew
                       ? <div className="wk-hist-none" />
                       : <div style={{ width: "100%", borderRadius: "3px 3px 0 0", minHeight: b.share > 0 ? 2 : 0, height: `${(b.share / maxB) * 100}%`, background: i <= medIdx ? "var(--down)" : "var(--wk-grey)" }} />}
                   </div>
-                  <span className="mono" style={{ fontSize: 9, color: "var(--dim)", textAlign: "center", whiteSpace: "nowrap", overflow: "hidden" }}>{b.label}</span>
-                </div>
+                  <span className="mono kz-lab" data-odd={i % 2 === 1 || undefined} style={{ fontSize: 9, color: "var(--dim)", textAlign: "center", whiteSpace: "nowrap" }}>{binShort(b.label)}</span>
+                </Tooltip>
               ))}
             </div>
           )}

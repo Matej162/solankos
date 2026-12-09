@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 const M = 8; // margin to the viewport's edge and to the trigger
@@ -10,7 +10,7 @@ const M = 8; // margin to the viewport's edge and to the trigger
  * opens downward, lower down upward; when that side has no room it flips to the other. Across, it is centred on the
  * trigger and pushed back inside the viewport.
  */
-export function Tooltip({ text, children }: { text: React.ReactNode; children: React.ReactNode }) {
+export function Tooltip({ text, children, className }: { text: React.ReactNode; children: React.ReactNode; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const tip = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
@@ -29,8 +29,15 @@ export function Tooltip({ text, children }: { text: React.ReactNode; children: R
   }, [open, text]);
   const show = () => setOpen(true);
   const hide = () => { setOpen(false); setStyle({ left: 0, top: 0, visibility: "hidden" }); };
+  /* touch (9 December 2026): a tap opens it, a tap anywhere else closes it */
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) { setOpen(false); setStyle({ left: 0, top: 0, visibility: "hidden" }); } };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
   return (
-    <span ref={ref} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} style={{ display: "inline-flex" }}>
+    <span ref={ref} className={className} onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide} onClick={show} style={className ? undefined : { display: "inline-flex" }}>
       {children}
       {open && typeof document !== "undefined" &&
         createPortal(

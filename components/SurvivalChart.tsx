@@ -61,7 +61,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
         <button className="btn" style={{ height: 26, fontSize: 11.5, padding: "0 9px", marginLeft: "auto" }} onClick={() => setTable(!table)}>{table ? "Chart" : "Table"}</button>
       </div>
       {table ? (
-        <div style={{ overflowX: "auto" }}>
+        <div className="tbl-scroll">
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Launchpad</th><th>n</th>{[1, 3, 6, 12, 24, 72, 168].map((h) => <th key={h}>{label(h)}</th>)}</tr></thead>
             <tbody>{curves.map((c) => (<tr key={c.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={c.launchpad} /></td><td style={{ textAlign: "left" }}>{c.pools}</td>

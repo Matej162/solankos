@@ -1387,6 +1387,13 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), shows "${ageCard}"; half-life page "${onPage}", here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}; 24 h buys/sells page ${pageBuys[3]}/${pageSells[3]}, pools ${sums.h24.buys}/${sums.h24.sells}; holders ${dist.length ? `${distSum.toFixed(2)}%` : "no distribution"}; ${calls} calls${bad || badAge || !flowOk || !hlOk || !distOk ? " → WRONG" : ""}`);
     }
     if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }
+    /* phone layout (9 December 2026): at 360 and 390 px no page scrolls sideways, in any state (switches, "i" open,
+     * drawer open); the drawer locks the page and closes by X, backdrop and Esc. Every page, plus the Token report for
+     * BONK and the newest sampled pump.fun token (scripts/pulse/mobile.ts, Playwright with the installed Chrome). */
+    console.log("\nPhone layout (360 and 390 px): no sideways scrolling:");
+    const { mobileCheck } = await import("./mobile.ts");
+    const phone = await mobileCheck(base, [tokens.BONK, ...(fresh ? [fresh.token_address] : [])]);
+    if (phone.length) { console.log(`PHONE LAYOUT WRONG: ${phone.length}`); process.exitCode = 1; }
   }
 }
 

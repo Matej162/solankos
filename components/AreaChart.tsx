@@ -58,7 +58,9 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label, tipLab
     const recon = split === -1 ? points : points.slice(0, Math.max(split + 1, 0));
     const measured = split === -1 ? [] : points.slice(split);
     const area = `${path(points)}L${x(t1).toFixed(1)},${y(lo).toFixed(1)}L${x(t0).toFixed(1)},${y(lo).toFixed(1)}Z`;
-    const xTicks = Array.from({ length: 6 }, (_, i) => t0 + ((t1 - t0) * i) / 5);
+    /* as many dates as fit, about 80 px each (3–4 on a phone, 6 on a wide screen) */
+    const nx = Math.max(2, Math.min(6, Math.floor((width - pad.l - pad.r) / 80)));
+    const xTicks = Array.from({ length: nx }, (_, i) => t0 + ((t1 - t0) * i) / (nx - 1));
     return { x, y, ticks, xTicks, area, reconPath: split === 0 ? "" : path(recon), measuredPath: measured.length > 1 ? path(measured) : "", span: t1 - t0, lo };
   }, [points, width, height]);
 
@@ -81,7 +83,7 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label, tipLab
             {Math.abs(geo.y(v) - geo.y(last.v)) >= 16 && <text className="chart-axis" x={width - pad.r + 10} y={geo.y(v) + 3.5} textAnchor="start">{format(v)}</text>}
           </g>
         ))}
-        {geo.xTicks.map((t, i) => (<text key={i} className="chart-axis" x={geo.x(t)} y={height - 6} textAnchor={i === 0 ? "start" : i === 5 ? "end" : "middle"}>{fmtDate(t, geo.span)}</text>))}
+        {geo.xTicks.map((t, i) => (<text key={i} className="chart-axis" x={geo.x(t)} y={height - 6} textAnchor={i === 0 ? "start" : i === geo.xTicks.length - 1 ? "end" : "middle"}>{fmtDate(t, geo.span)}</text>))}
         <text className="chart-watermark" x={(width - pad.r + pad.l) / 2} y={height / 2} textAnchor="middle">solana pulse</text>
         <path d={geo.area} fill="var(--spark-fill)" />
         {geo.reconPath && <path d={geo.reconPath} fill="none" stroke="var(--spark)" strokeWidth={2} strokeDasharray="5 4" opacity={0.85} />}
