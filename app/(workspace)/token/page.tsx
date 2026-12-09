@@ -255,7 +255,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           </div>
           {ol?.kind === "ok" && (
             <MiniCurve label="Share of the cohort still alive after the token's current age" height={190} xMax={ol.to - ol.from}
-              points={[{ x: 0, y: 1, tip: `At ${gridLabel(ol.from)}: ${ol.aliveAtA} tokens alive` }, ...ol.forward.map((p) => ({ x: p.after, y: p.share, tip: `${later(p.after)} later (at ${gridLabel(p.hours)}): ${pct(p.share)} still alive · ${countsText(p)}` }))]}
+              points={[{ x: 0, y: 1, tip: `At ${gridLabel(ol.from)}: ${ol.aliveAtA.toLocaleString("en-US")} tokens alive` }, ...ol.forward.map((p) => ({ x: p.after, y: p.share, tip: `${later(p.after)} later (at ${gridLabel(p.hours)}): ${pct(p.share)} still alive · ${countsText(p)}` }))]}
               dots={[{ x: 0, label: `you are here · ${gridLabel(ol.from)}` }]}
               xTicks={[{ x: 0, label: "now" }, ...ol.horizons.map((h) => ({ x: h.after, label: `+${h.after < 48 ? `${h.after}h` : `${+(h.after / 24).toFixed(1)}d`}` }))]} />
           )}

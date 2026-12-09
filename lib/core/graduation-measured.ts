@@ -50,9 +50,9 @@ export const MODEST_PCT = 50;
 export function measuredLead(s: MeasuredSummary) {
   if (!s.enough) return `Too few completed pump.fun graduates measured yet (${s.completed}, a claim needs ${MIN_MEASURED}).`;
   const near = s.transitionN && s.closeK / s.transitionN >= 0.5;
-  return `On pump.fun the price ${howOften(s.doubled, s.completed)} doubles in the last minute of the curve as buyers complete it (${s.doubled} of ${s.completed})${s.lastMinutePct! < MODEST_PCT ? `, but the typical rise in that minute is modest (median ${signedPct(s.lastMinutePct!)})` : `; median ${signedPct(s.lastMinutePct!)}`}. `
+  return `On pump.fun the price ${howOften(s.doubled, s.completed)} doubles in the last minute of the curve as buyers complete it (${s.doubled.toLocaleString("en-US")} of ${s.completed.toLocaleString("en-US")})${s.lastMinutePct! < MODEST_PCT ? `, but the typical rise in that minute is modest (median ${signedPct(s.lastMinutePct!)})` : `; median ${signedPct(s.lastMinutePct!)}`}. `
     + (near
-      ? `The move to PumpSwap is usually close to the curve's last price (${s.closeK} of ${s.transitionN} within ten percent; median ${signedPct(s.transitionPct!)}).`
-      : `The move to PumpSwap is often not close to the curve's last price (${s.closeK} of ${s.transitionN} within ten percent; median ${signedPct(s.transitionPct!)}).`);
+      ? `The move to PumpSwap is usually close to the curve's last price (${s.closeK.toLocaleString("en-US")} of ${s.transitionN.toLocaleString("en-US")} within ten percent; median ${signedPct(s.transitionPct!)}).`
+      : `The move to PumpSwap is often not close to the curve's last price (${s.closeK.toLocaleString("en-US")} of ${s.transitionN.toLocaleString("en-US")} within ten percent; median ${signedPct(s.transitionPct!)}).`);
 }
 export { signedPct };

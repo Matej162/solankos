@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Tooltip } from "./Tooltip";
+import { useChartTable } from "./ChartTable";
 
 const money = (v: number, sign = true) => `${sign ? (v < 0 ? "−" : "+") : v < 0 ? "−" : ""}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `${(Math.abs(v) / 1e6).toFixed(1)}M` : `${(Math.abs(v) / 1e3).toFixed(0)}k`}`;
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -45,6 +46,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
   const span = days.length ? (lastT - Date.parse(days[0].date)) / 86_400_000 : 0;
   const ranges: Range[] = span > RANGE_DAYS["30D"] ? ["30D", "ALL"] : ["ALL"];
   const [range, setRange] = useState<Range>(ranges[0]);
+  const { table, toggle } = useChartTable();
   const shown = range === "ALL" ? days : days.filter((d) => Date.parse(d.date) > lastT - RANGE_DAYS[range] * 86_400_000);
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(1000);
@@ -85,9 +87,17 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="section-head etf-head">{head}
-        <div className="seg" style={{ marginLeft: "auto" }}>{ranges.map((r) => <button key={r} data-on={r === range} onClick={() => setRange(r)}>{r}</button>)}</div>
+        <span className="etf-head-right"><div className="seg">{ranges.map((r) => <button key={r} data-on={r === range} onClick={() => setRange(r)}>{r}</button>)}</div>{toggle}</span>
       </div>
-      <div ref={ref} style={{ position: "relative", height: H }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+      {table && (
+        <div className="tbl-scroll" style={{ maxHeight: 420, overflowY: "auto" }}><table className="table" style={{ fontSize: 12.5 }}>
+          <thead><tr><th>Date</th><th>Net flow</th><th>SOL price</th></tr></thead>
+          <tbody>{[...shown].reverse().map((d) => (
+            <tr key={d.date} style={{ cursor: "default" }}><td>{day(d.date)}</td><td style={{ textAlign: "right" }} className={d.value && d.value > 0 ? "up" : d.value && d.value < 0 ? "down" : ""}>{d.value === null ? gap(d.reason) : d.value === 0 ? "$0 (no flows)" : money(d.value)}</td><td>{prices[d.date] !== undefined ? price(prices[d.date]) : "–"}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <div ref={ref} style={{ position: "relative", height: H, display: table ? "none" : undefined }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         <svg width={w} height={H} role="img" aria-label="Daily net flows of US spot SOL ETFs with the SOL price">
           <defs><pattern id="etf-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="var(--line)" /></pattern></defs>
           {ticks.map((k) => {
@@ -121,7 +131,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
           </div>
         )}
       </div>
-      <div className="etf-legend">
+      <div className="etf-legend" style={{ display: table ? "none" : undefined }}>
         <span><i style={{ background: "var(--up)" }} />Inflow</span>
         <span><i style={{ background: "var(--down)" }} />Outflow</span>
         <span><i style={{ height: 2, background: "var(--muted)" }} />No flows (zero)</span>
@@ -196,6 +206,7 @@ export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.Reac
   const covered = days.length ? Math.round((lastT - Date.parse(days[0].date)) / 86_400_000) + 1 : 0;
   const open = LAUNCH_RANGES.filter((n) => n <= covered);
   const [range, setRange] = useState<number>(open.at(-1) ?? LAUNCH_RANGES[0]);
+  const { table, toggle } = useChartTable();
   const shown = days.filter((d) => Date.parse(d.date) > lastT - range * 86_400_000);
   const ref = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(1000);
@@ -226,11 +237,19 @@ export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.Reac
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="section-head etf-head">{head}
-        <div className="seg" style={{ marginLeft: "auto" }}>{LAUNCH_RANGES.map((n) => n <= covered
+        <span className="etf-head-right"><div className="seg">{LAUNCH_RANGES.map((n) => n <= covered
           ? <button key={n} data-on={n === range} onClick={() => setRange(n)}>{`${n}D`}</button>
-          : <Tooltip key={n} text="not enough days yet"><button disabled aria-disabled style={{ opacity: 0.4, cursor: "not-allowed" }}>{`${n}D`}</button></Tooltip>)}</div>
+          : <Tooltip key={n} text="not enough days yet"><button disabled aria-disabled style={{ opacity: 0.4, cursor: "not-allowed" }}>{`${n}D`}</button></Tooltip>)}</div>{toggle}</span>
       </div>
-      <div ref={ref} style={{ position: "relative", height: H }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+      {table && (
+        <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
+          <thead><tr><th>Date (UTC)</th><th>Launches per 24 h</th><th>Capture windows</th></tr></thead>
+          <tbody>{[...shown].reverse().map((d) => (
+            <tr key={d.date} style={{ cursor: "default" }}><td>{day(d.date)}</td><td style={{ textAlign: "right" }}>{d.launches === null ? "no window" : `~${d.launches.toLocaleString("en-US")}${d.kind === "backfill" ? " (rebuilt)" : ""}`}</td><td>{d.windows.map((v) => `${utcTime(v.from)}–${utcTime(v.to)}`).join(", ") || "–"}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <div ref={ref} style={{ position: "relative", height: H, display: table ? "none" : undefined }} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         <svg width={w} height={H} role="img" aria-label="Memecoin launches indexed per day">
           {Array.from({ length: nSteps + 1 }, (_, k) => k * step).map((v) => (
             <g key={v}>

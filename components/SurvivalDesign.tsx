@@ -6,6 +6,7 @@ import { MIN_ALIVE, tooFew } from "@/lib/core/best";
 import { tipAt } from "@/lib/chart-tip";
 import { Tooltip } from "@/components/Tooltip";
 import { binShort } from "@/lib/bin-label";
+import { useChartTable } from "@/components/ChartTable";
 
 /*
  * Survival page parts after Design's "SP Survival" (5 December 2026): the look is Design's, every number ours.
@@ -127,6 +128,7 @@ const BIN_TO = [5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168, Infinity];
 export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head, lead }: { bins: Bin[]; deaths: number; median: number | null; floorMinutes?: number; medianLabel: string; head: React.ReactNode; lead?: string | null }) {
   const [cumulative, setCumulative] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
+  const { table, toggle } = useChartTable();
   const own = bins.map((b) => b.share ?? (deaths ? b.k / deaths : 0));
   const totals = own.map((_, i) => own.slice(0, i + 1).reduce((s, x) => s + x, 0));
   const vals = bins.map((b, i) => ({ ...b, v: cumulative ? totals[i] : own[i], i }));
@@ -140,9 +142,17 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
     <>
       <div className="dz-block-head">
         {head}
-        <span className="dz-head-right"><span className="dz-seg"><button data-on={!cumulative} onClick={() => setCumulative(false)}>Share</button><button data-on={cumulative} onClick={() => setCumulative(true)}>Cumulative</button></span></span>
+        <span className="dz-head-right"><span className="dz-seg"><button data-on={!cumulative} onClick={() => setCumulative(false)}>Share</button><button data-on={cumulative} onClick={() => setCumulative(true)}>Cumulative</button></span>{toggle}</span>
       </div>
       {lead && <p className="dz-lead">{lead}</p>}
+      {table ? (
+        <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
+          <thead><tr><th>Time of death</th><th>{cumulative ? "Dead by then" : "Share of deaths"}</th><th>Tokens</th></tr></thead>
+          <tbody>{vals.map((v) => (
+            <tr key={v.label} style={{ cursor: "default" }}><td>{v.label}</td><td style={{ textAlign: "right" }}>{v.tooFew ? "too few yet" : v.belowFloor ? "below the floor" : `${(v.v * 100).toFixed(1)}%`}</td><td>{v.k.toLocaleString("en-US")}</td></tr>
+          ))}</tbody>
+        </table></div>
+      ) : (
       <div style={{ display: "grid", gridTemplateColumns: "34px 1fr", gap: 6, marginTop: 26 }}>
         <div style={{ position: "relative", height: H }} className="mono">{[1, 0.5, 0].map((f) => (<span key={f} className="dz-axis" style={{ position: "absolute", right: 0, top: `${(1 - f) * 100}%`, transform: "translateY(-50%)" }}>{(top * f * 100).toFixed(top * f * 100 % 1 ? 1 : 0)}%</span>))}</div>
         <div style={{ position: "relative" }}>
@@ -164,10 +174,11 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${vals.length}, minmax(0, 1fr))`, gap: 5, marginTop: 6 }}>{vals.map((v) => <span key={v.label} className="dz-axis mono kz-lab" data-odd={v.i % 2 === 1 || undefined} style={{ textAlign: "center" }}>{binShort(v.label)}</span>)}</div>
           {hover !== null && (() => { const v = vals[hover]; return (
             <div className="chart-tip" style={{ ...tipAt((hover + 0.5) / vals.length, 0), whiteSpace: "normal", width: 220 }}>
-              {v.tooFew ? `${v.label}: ${tooFew(v.aliveAtStart ?? 0)}` : v.belowFloor ? `${v.label}: below the measurement floor (about ${floorMinutes} min), a death this early cannot be seen` : `${v.label}: ${(v.v * 100).toFixed(1)}% ${cumulative ? "dead by then" : "of observed deaths"} (${v.k} tokens)${v.partlyBelowFloor ? `; partly below the measurement floor (about ${floorMinutes} min)` : ""}`}
+              {v.tooFew ? `${v.label}: ${tooFew(v.aliveAtStart ?? 0)}` : v.belowFloor ? `${v.label}: below the measurement floor (about ${floorMinutes} min), a death this early cannot be seen` : `${v.label}: ${(v.v * 100).toFixed(1)}% ${cumulative ? "dead by then" : "of observed deaths"} (${v.k.toLocaleString("en-US")} tokens)${v.partlyBelowFloor ? `; partly below the measurement floor (about ${floorMinutes} min)` : ""}`}
             </div>); })()}
         </div>
       </div>
+      )}
     </>
   );
 }

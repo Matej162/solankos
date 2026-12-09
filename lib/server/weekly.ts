@@ -34,8 +34,8 @@ export function oddsPost(measured: number, r2: Reach | undefined, r10: Reach | u
   if (!measured || !r2) return null;
   const tail = "weighted by launches, peaks before graduation, PumpSwap not counted";
   const two = r2.k >= LOTTERY_RULE.minHitsForPoint
-    ? `1 in ${num(r2.oneIn!)} new tokens doubled from their price at minutes 5–15, before graduation (${r2.k} of ${num(measured)} measured, ${tail}).`
-    : r2.k ? `${r2.k} of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation: at best about 1 in ${num(r2.oneInLow!)} (${tail}).`
+    ? `1 in ${num(r2.oneIn!)} new tokens doubled from their price at minutes 5–15, before graduation (${num(r2.k)} of ${num(measured)} measured, ${tail}).`
+    : r2.k ? `${num(r2.k)} of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation: at best about 1 in ${num(r2.oneInLow!)} (${tail}).`
     : `None of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation (at best 1 in ${num(r2.oneInLow!)}, ${tail}).`;
   const ten = !r10 ? "" : r10.k >= LOTTERY_RULE.minHitsForPoint ? ` 10×: 1 in ${num(r10.oneIn!)} (${r10.k} tokens).`
     : r10.k ? ` 10×: ${r10.k} token${r10.k > 1 ? "s" : ""}, at best about 1 in ${num(r10.oneInLow!)}.`

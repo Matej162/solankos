@@ -6,6 +6,7 @@ import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { SurvivalChart, type Curve } from "./SurvivalChart";
 import { Info } from "./Tooltip";
+import { MIN_ALIVE } from "@/lib/core/best";
 
 type Row = {
   launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null;
@@ -21,9 +22,9 @@ const HEADS: Array<[string, string]> = [
   ["Sampled", "Tokens in our daily random sample from this launchpad (daily capture and catch-ups)."],
   ["Launches / day", "New pools CoinGecko indexes per day for this launchpad: the mean over our daily captures."],
   ["Ever alive", "Share of sampled tokens that ever had a real market under the chosen definition, weighted by launches per capture day."],
-  ["Alive 24 h", "Share alive at 24 h (Kaplan–Meier); after the slash, the tokens still observed and alive. “–” while fewer than 5 are, with how many so far."],
+  ["Alive 24 h", "Share alive at 24 h (Kaplan–Meier); then the tokens still observed and alive at 24 h. “–” while fewer than 5 are, with how many so far."],
   ["Median life", "Among tokens that ever had a real market, the age by which half were dead."],
-  ["Graduated", "Share whose graduation status was read at 24 h or older, weighted by launches; k/n after it."],
+  ["Graduated", "Share whose graduation status was read at 24 h or older, weighted by launches; graduated of read in brackets."],
 ];
 
 /**
@@ -61,19 +62,21 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
                 <td style={{ textAlign: "right" }}>{r.sampled.toLocaleString("en-US")}</td>
                 <td>{r.launchesPerDay ? `~${Math.round(r.launchesPerDay).toLocaleString("en-US")}` : "–"}</td>
                 <td>{r.everAlivePct.toFixed(1)}%</td>
-                <td>{r.alive24h ? <>{pct(r.alive24h.survival)} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{r.alive24h.atRisk}</span></> : <span title={`too few tokens observed this long yet (${r.aliveSoFar?.[24] ?? 0} so far)`}>– <span style={{ color: "var(--dim)", fontSize: 11 }}>({r.aliveSoFar?.[24] ?? 0} so far)</span></span>}</td>
+                <td>{r.alive24h ? <>{pct(r.alive24h.survival)} <span style={{ color: "var(--dim)", fontSize: 11 }}>· {r.alive24h.atRisk.toLocaleString("en-US")} alive</span></> : <span title={`too few tokens observed this long yet (${r.aliveSoFar?.[24] ?? 0} so far)`}>– <span style={{ color: "var(--dim)", fontSize: 11 }}>({r.aliveSoFar?.[24] ?? 0} so far)</span></span>}</td>
                 <td>{hrs(r.medianAliveHours)}</td>
-                <td>{r.graduated ? `${pct(r.graduated.share ?? r.graduated.k / Math.max(1, r.graduated.n))} (${r.graduated.k}/${r.graduated.n})` : "–"}</td>
+                <td>{r.graduated ? `${pct(r.graduated.share ?? r.graduated.k / Math.max(1, r.graduated.n))} (${r.graduated.k.toLocaleString("en-US")} of ${r.graduated.n.toLocaleString("en-US")})` : "–"}</td>
               </tr>
             ))}
           </tbody>
           <tfoot><tr style={{ cursor: "default" }}><td style={{ color: "var(--dim)" }}>All launches</td><td /><td>~{Math.round(indexed).toLocaleString("en-US")}</td><td colSpan={4} style={{ textAlign: "left", color: "var(--dim)", fontSize: 11.5 }}>launches / day, PumpSwap not counted</td></tr></tfoot>
         </table>
       </div>
-      {curve && (
+      {(
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
           <span className="lp-chart-head"><b>{launchpadName(sel)} vs all launches (weighted)</b><Info text="Opens on the launchpad whose curve differs most from all launches; pump.fun is about nine tenths of the weight, so its line is nearly the all-launches line. Click a row to switch." /></span>
-          <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} />
+          {curve && curve.points.some((q) => q.hours >= 1 && q.atRisk >= MIN_ALIVE)
+            ? <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} />
+            : <p className="section-note" style={{ margin: 0, padding: "28px 0", textAlign: "center" }}>{`No curve for ${launchpadName(sel)} yet: fewer than ${MIN_ALIVE} of its ${(curve?.pools ?? rows.find((r) => r.launchpad === sel)?.sampled ?? 0).toLocaleString("en-US")} sampled tokens were alive at 1 h. Click another row.`}</p>}
         </div>
       )}
     </div>
@@ -140,7 +143,7 @@ function ExampleChart({ e }: { e: NonNullable<GraduationSecond["example"]> }) {
         <path d={line} className="lp-example-line" />
         {e.minutes.map((m) => <circle key={m.t} cx={x(m.t)} cy={y(m.close)} r="0.9" className="lp-example-pt"><title>{`${new Date(m.t * 1000).toISOString().slice(11, 16)} UTC · $${m.close.toPrecision(3)}`}</title></circle>)}
       </svg>
-      <figcaption className="mono">{`${e.name.split(" / ")[0]} · ${launchpadName(e.launchpad)} · minute closes, the line marks graduation (${e.graduatedAt.slice(0, 16).replace("T", " ")} UTC) · ${signed(e.changePct)} across it${e.checked ? " · checked trade by trade" : ""}`}</figcaption>
+      <figcaption className="mono">{`${e.checked ? "" : "a typical graduate, closest to the median · "}${e.name.split(" / ")[0]} · ${launchpadName(e.launchpad)} · minute closes, the line marks graduation (${e.graduatedAt.slice(0, 16).replace("T", " ")} UTC) · ${signed(e.changePct)} across it${e.checked ? " · checked trade by trade" : ""}`}</figcaption>
       <span className="lp-links mono"><a href={gt(e.address)} target="_blank" rel="noreferrer">launch pool ↗</a>{e.migratedPool && <a href={gt(e.migratedPool)} target="_blank" rel="noreferrer">new pool ↗</a>}</span>
     </figure>
   );
@@ -156,14 +159,14 @@ function Measured({ m }: { m: MeasuredSummary }) {
       <span className="lp-measured-head"><LaunchpadLabel id="pump-fun" name={<b>pump.fun, curve and new pool read apart</b>} /><span className="mono">{`measured ${m.measuredOn} · n=${big(m.completed)} completed curves`}</span></span>
       <div className="lp-measured-tiles">
         {tile(m.lastMinutePct !== null ? signed(m.lastMinutePct) : null, "last minute of the curve", "median")}
-        {tile(`${m.doubled} of ${big(m.completed)}`, "doubled in that minute", "k of n")}
-        {tile(m.transitionPct !== null ? signed(m.transitionPct) : null, "curve → first PumpSwap price", `median · ${m.closeK} of ${big(m.transitionN)} within ten percent`)}
+        {tile(`${big(m.doubled)} of ${big(m.completed)}`, "doubled in that minute", "k of n")}
+        {tile(m.transitionPct !== null ? signed(m.transitionPct) : null, "curve → first PumpSwap price", `median · ${big(m.closeK)} of ${big(m.transitionN)} within ten percent`)}
       </div>
     </div>
   );
 }
 
-export function GraduationSecondCard({ d, m }: { d: GraduationSecond; m: MeasuredSummary }) {
+export function GraduationSecondCard({ d, m, graduates }: { d: GraduationSecond; m: MeasuredSummary; graduates?: React.ReactNode }) {
   const ok = (x?: { n: number }) => !!x && x.n >= d.minGraduates;
   const lead = measuredLead(m);
   const others = d.byLaunchpad.filter((x) => x.launchpad !== "pump-fun");
@@ -173,9 +176,10 @@ export function GraduationSecondCard({ d, m }: { d: GraduationSecond; m: Measure
     <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <div className="section-head">
         <h2 className="section-title">The graduation second</h2>
-        <Info text={`pump.fun: measured once on ${m.measuredOn}. For each of the ${m.graduates} pump.fun graduates in our sample we read the bonding curve and the new PumpSwap pool apart (two calls each). The curve's end is the high of its last traded minute: a curve completes at its highest price. The last minute is that end against the minute before; the move to PumpSwap is the first PumpSwap price against it. ${m.notCompleted} graduates are left out: their minute prices do not follow a pump.fun curve (they end below the curve's starting price)${m.graduates - m.read ? `; for ${m.graduates - m.read} the curve had fewer than two traded minutes in the half hour read` : ""}. Other launchpads: the change across the graduation minute in our merged minute series, the last close before it against the first close after it. A claim needs ${d.minGraduates} graduates.`} />
-        <span className="mono">{`n=${big(m.completed + total)} graduates`}</span>
+        <Info text={`pump.fun: measured once on ${m.measuredOn}. For each of the ${m.graduates} pump.fun graduates in our sample we read the bonding curve and the new PumpSwap pool apart (two calls each). The curve's end is the high of its last traded minute: a curve completes at its highest price. The last minute is that end against the minute before; the move to PumpSwap is the first PumpSwap price against it. ${m.notCompleted} graduates are left out: their minute prices do not follow a pump.fun curve (they end below the curve's starting price)${m.graduates - m.read ? `; for ${m.graduates - m.read} the curve had fewer than two traded minutes in the half hour read` : ""}. Other launchpads: the change across the graduation minute in our merged minute series, the last close before it against the first close after it. A claim needs ${d.minGraduates} graduates. The header counts the two parts apart: ${big(m.completed)} pump.fun curves read apart (of ${big(m.graduates)} pump.fun graduates) and ${big(total)} graduates of the other launchpads.`} />
+        <span className="mono">{`n=${big(m.completed)} pump.fun curves + ${big(total)} other graduates`}</span>
       </div>
+      {graduates && <p className="lp-grad-share">{graduates}</p>}
       <Measured m={m} />
       <p className="section-note" style={{ margin: 0 }}>{lead}{empty.length ? ` On ${empty.map((x) => launchpadName(x.launchpad)).join(" and ")} the new pool is nearly empty (median ${empty.map((x) => fmtLiquidity(x.liquidity!.median!)).join(" and ")}), so a price there rests on a few dollars.` : ""}</p>
       <div className="lp-second">
@@ -187,7 +191,7 @@ export function GraduationSecondCard({ d, m }: { d: GraduationSecond; m: Measure
                 <td><LaunchpadLabel id={x.launchpad} /></td>
                 <td>{big(x.n)}</td>
                 <td>{ok(x) && x.medianChangePct !== null ? signed(x.medianChangePct) : <span style={{ color: "var(--dim)" }}>too few yet</span>}</td>
-                <td>{ok(x) ? `${x.doubled} of ${big(x.n)}` : <span style={{ color: "var(--dim)" }}>–</span>}</td>
+                <td>{ok(x) ? `${big(x.doubled)} of ${big(x.n)}` : <span style={{ color: "var(--dim)" }}>–</span>}</td>
                 <td>{x.liquidity && x.liquidity.median !== null ? `median ${fmtLiquidity(x.liquidity.median)}` : "–"}</td>
               </tr>
             ))}

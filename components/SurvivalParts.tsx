@@ -99,7 +99,7 @@ export function Funnel({ rows }: { rows: FunnelRow[] }) {
         ))}
       </div>
       <div className="kpi-sub">
-        Bar length on a square-root scale so small shares stay visible. Shares weighted by launches per capture day. Graduated {r.graduated ? `${r.graduated.k} of ${r.graduated.n} (${fmt(shareOf(r.graduated))})` : "– (PumpSwap pools are graduated tokens)"}: not a stage, a graduated token can be dead and a live one need not graduate.
+        Bar length on a square-root scale so small shares stay visible. Shares weighted by launches per capture day. Graduated {r.graduated ? `${r.graduated.k.toLocaleString("en-US")} of ${r.graduated.n.toLocaleString("en-US")} (${fmt(shareOf(r.graduated))})` : "– (PumpSwap pools are graduated tokens)"}: not a stage, a graduated token can be dead and a live one need not graduate.
       </div>
     </div>
   );

@@ -18,7 +18,7 @@ export function lotteryText(r: { k: number; n: number; oneIn: number | null; one
   const f = (v: number) => Math.round(v).toLocaleString("en-US");
   if (!r.n) return { kind: "empty" as const, main: "–", sub: "no data" };
   if (r.k >= LOTTERY_RULE.minHitsForPoint) return { kind: "point" as const, main: `1 in ${f(r.oneIn!)}`, sub: `${f(r.oneInLow!)}–${r.oneInHigh ? f(r.oneInHigh) : "∞"}` };
-  if (r.k) return { kind: "few" as const, main: short ? `${r.k} of ${f(r.n)} measured` : `${r.k} token${r.k > 1 ? "s" : ""} of ${f(r.n)} measured`, sub: r.oneInLow ? `at best about 1 in ${f(r.oneInLow)}` : "" };
+  if (r.k) return { kind: "few" as const, main: short ? `${f(r.k)} of ${f(r.n)} measured` : `${r.k} token${r.k > 1 ? "s" : ""} of ${f(r.n)} measured`, sub: r.oneInLow ? `at best about 1 in ${f(r.oneInLow)}` : "" };
   return { kind: "none" as const, main: `none of ${f(r.n)}`, sub: r.oneInLow ? `at best 1 in ${f(r.oneInLow)}` : "" };
 }
 
@@ -115,7 +115,7 @@ export function traitCompare(bands: TraitBand[], outcome: TraitOutcome) {
 export function noGapText(c: ReturnType<typeof traitCompare>, n: (v: number) => string, what = "alive") {
   if (c.gap !== null) return null;
   if (c.worst && c.bestAlive >= TRAIT_RULE.minBestAlive && (c.worstAlive ?? 0) < TRAIT_RULE.minBestAlive) {
-    return `${c.worstAlive ? "few" : "none"} ${what} in the lower band · ${c.worstAlive} of ${n(c.worst.n)}`;
+    return `${c.worstAlive ? "few" : "none"} ${what} in the lower band · ${n(c.worstAlive ?? 0)} of ${n(c.worst.n)}`;
   }
   return null;
 }

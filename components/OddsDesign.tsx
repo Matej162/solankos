@@ -43,11 +43,11 @@ function Cell({ r, mode }: { r: Reach; mode: "oneIn" | "pct" }) {
 }
 
 /** A phone's ladder (9 December 2026): one card per launchpad, a row per level, "after graduation" as a card inside. */
-function LadderCard({ title, mark, n, reached, mode, sub }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; mode: "oneIn" | "pct"; sub?: React.ReactNode }) {
+function LadderCard({ title, mark, n, reached, mode, sub, empty }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; mode: "oneIn" | "pct"; sub?: React.ReactNode; empty?: string }) {
   return (
     <div className="od-card">
-      <div className="od-card-head">{mark}<b>{title}</b><Info text={n} /></div>
-      {reached.map((r) => {
+      <div className="od-card-head">{mark}<b>{title}</b><Info text={n} />{empty && <span className="od-card-empty">{empty}</span>}</div>
+      {!empty && reached.map((r) => {
         const c = cellOf(r, mode);
         return (
           <div key={r.multiple} className="od-card-row">
@@ -62,6 +62,8 @@ function LadderCard({ title, mark, n, reached, mode, sub }: { title: React.React
 }
 
 const EMPTY_POOLS = ["meteora-dbc", "bags-fm"];
+/* "after graduation" with fewer graduates is one line, not four cells of "none of 2" (Matej, 9 December 2026) */
+const MIN_AFTER = 10;
 
 /** The ladder: one row per launchpad (unweighted), "All launches" weighted first. */
 export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[]; head: React.ReactNode; lead: string; liquidity?: PoolLiquidity }) {
@@ -95,10 +97,10 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
                       <LaunchpadMark id={all ? "all" : l.launchpads[0]} />
                       <span>
                         <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
-                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out` : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
+                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
                       </span>
                     </td>
-                    {l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}
+                    {l.measured > 0 ? l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />) : <td colSpan={levels.length} className="od-line">no measured tokens yet</td>}
                   </tr>
                   {after && (
                     <tr data-after>
@@ -108,7 +110,7 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
                           <span className="mono">{`n=${big(after.measured)} graduates · base: first price on the new pool`}</span>
                         </span>
                       </td>
-                      {after.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />)}
+                      {after.measured >= MIN_AFTER ? after.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />) : <td colSpan={levels.length} className="od-line">{`too few graduates yet (${big(after.measured)}; a row needs ${MIN_AFTER})`}</td>}
                     </tr>
                   )}
                 </Fragment>
@@ -124,9 +126,9 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
           const after = l.after && l.after.measured > 0 ? l.after : null;
           const n = `n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out: they graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool` : ""}`;
           return (
-            <LadderCard key={l.launchpads.join()} mode={mode} reached={l.reached} n={n}
+            <LadderCard key={l.launchpads.join()} mode={mode} reached={l.reached} n={n} empty={l.measured > 0 ? undefined : "no measured tokens yet"}
               mark={<LaunchpadMark id={all ? "all" : l.launchpads[0]} />} title={all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}
-              sub={after ? <LadderCard mode={mode} reached={after.reached} title="after graduation"
+              sub={after ? <LadderCard mode={mode} reached={after.reached} title="after graduation" empty={after.measured >= MIN_AFTER ? undefined : `too few graduates yet (${big(after.measured)})`}
                 n={`n=${big(after.measured)} graduates · base: first price on the new pool${liq && liq.median !== null ? ` · new pools are nearly empty (median liquidity ${fmtLiquidity(liq.median)}, n=${big(liq.known)} graduates with a known liquidity), so these peaks can rarely be sold` : ""}`} /> : undefined} />
           );
         })}
@@ -169,7 +171,7 @@ export function insightText(t: Traits, outcome: TraitOutcome, who: string) {
   const { best, worst, gap } = s.c;
   const o = s.shown === "alive24" ? "alive24" : "ever";
   const k = (b: Band | TraitBand) => (o === "ever" ? b.k : b.k24 ?? 0), p = (b: Band | TraitBand) => (o === "ever" ? b.pct : b.pct24) ?? 0;
-  return `${who} tokens with ${PHRASE[s.id]?.[best!.label] ?? best!.label} were ${OUT[s.shown]} ${gapText(gap!)} as often as those with ${PHRASE[s.id]?.[worst!.label] ?? worst!.label}: ${k(best!)} of ${big(best!.n)} (${pc(p(best!))}) against ${k(worst!)} of ${big(worst!.n)} (${pc(p(worst!))}).`;
+  return `${who} tokens with ${PHRASE[s.id]?.[best!.label] ?? best!.label} were ${OUT[s.shown]} ${gapText(gap!)} as often as those with ${PHRASE[s.id]?.[worst!.label] ?? worst!.label}: ${big(k(best!))} of ${big(best!.n)} (${pc(p(best!))}) against ${big(k(worst!))} of ${big(worst!.n)} (${pc(p(worst!))}).`;
 }
 
 const NOTE: Record<string, (tr: Trait) => string> = {
@@ -192,11 +194,17 @@ function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who:
         const fewInWorst = noGapText(c, big);
         const hidden = tr.bands.filter((b) => b.n > 0 && b.n < TRAIT_RULE.minBand);
         const avg = avgOf(tr);
+        /* bands not drawn go into the "i" (9 December 2026), not as mono lines under the bars */
+        const more = only ? "" : [
+          hidden.length ? `${hidden.map((b) => `${b.label} (n=${big(b.n)})`).join(", ")}: under ${TRAIT_RULE.minBand} tokens, not shown.` : "",
+          c.shown.length > 2 ? `Middle band: ${c.shown.filter((b) => b !== c.best && b !== c.worst).map((b) => `${b.label} ${pc(pctOf(tr, b))} (n=${big(b.n)})`).join(", ")}.` : "",
+        ].filter(Boolean).join(" ");
+        const note = [NOTE[tr.id]?.(tr) ?? "", more].filter(Boolean).join(" ");
         return (
           <div className="od-trait" key={tr.id} data-trait={tr.id}>
             <div className="od-trait-head">
               <b>{tr.label}</b>
-              {NOTE[tr.id] && <Info text={NOTE[tr.id](tr)} />}
+              {note && <Info text={note} />}
               {!only && <span className="mono od-gap" data-on={c.gap !== null || undefined}>{c.gap !== null ? `${gapText(c.gap)} gap` : fewInWorst ? fewInWorst : `no clear difference yet${tr.since && c.gap === null ? ` · collecting since ${tr.since}` : ""}`}</span>}
             </div>
             <span className="mono od-out" data-fixed={tr.fixed ? true : undefined}>{`${OUT[shownOf(tr, outcome)]}${tr.fixed ? " · own outcome" : ""}${tr.overall ? ` · avg ${pc(avg)}, n=${big(tr.overall.n)}` : ""}`}</span>
@@ -210,11 +218,9 @@ function TraitGrid({ t, outcome, who }: { t: Traits; outcome: TraitOutcome; who:
                   <span className="od-avg" style={{ left: `${(avg / max) * 100}%` }} />
                 </span>
                 <b>{pc(pctOf(tr, b))}</b>
-                <Tooltip text={`${kOf(tr, b)} of ${big(b.n)} ${OUT[shownOf(tr, outcome)]}${t.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
+                <Tooltip text={`${big(kOf(tr, b))} of ${big(b.n)} ${OUT[shownOf(tr, outcome)]}${t.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
               </div>
             )) : <p className="od-one">{tr.since ? `Collecting since ${tr.since}: no band has ${TRAIT_RULE.minBand} tokens yet.` : `No band has ${TRAIT_RULE.minBand} tokens yet.`}</p>}
-            {!only && hidden.length > 0 && <span className="od-few">{`${hidden.map((b) => `${b.label} (n=${b.n})`).join(", ")}: under ${TRAIT_RULE.minBand} tokens, not shown`}</span>}
-            {!only && c.shown.length > 2 && <span className="od-few">{`${c.shown.filter((b) => b !== c.best && b !== c.worst).map((b) => `${b.label} ${pc(pctOf(tr, b))} (n=${big(b.n)})`).join(", ")}: middle band`}</span>}
           </div>
         );
       })}
@@ -268,14 +274,19 @@ function ChasingGrid({ c, who }: { c: Chasing; who: string }) {
   const pair = [up, down].filter((b) => b.n >= TRAIT_RULE.minBand).sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
   const max = Math.max(...pair.map((b) => b.pct ?? 0), 0.1) * 1.08;
   const lead = cmp.gap !== null
-    ? `${who} tokens already up 2–5× from their first trade when we enter doubled again on the curve ${gapText(cmp.gap)} as often as those below their first price: ${up.k} of ${big(up.n)} (${pc(up.pct ?? 0)}) against ${down.k} of ${big(down.n)} (${pc(down.pct ?? 0)}).`
-    : `No clear difference yet between ${who} tokens up 2–5× at entry and those below their first price: a band needs ${TRAIT_RULE.minBand} tokens and ${TRAIT_RULE.minBestAlive} doubles in both for a ratio (${up.k} of ${big(up.n)} against ${down.k} of ${big(down.n)}).`;
+    ? `${who} tokens already up 2–5× from their first trade when we enter doubled again on the curve ${gapText(cmp.gap)} as often as those below their first price: ${big(up.k)} of ${big(up.n)} (${pc(up.pct ?? 0)}) against ${big(down.k)} of ${big(down.n)} (${pc(down.pct ?? 0)}).`
+    : `No clear difference yet between ${who} tokens up 2–5× at entry and those below their first price: a band needs ${TRAIT_RULE.minBand} tokens and ${TRAIT_RULE.minBestAlive} doubles in both for a ratio (${big(up.k)} of ${big(up.n)} against ${big(down.k)} of ${big(down.n)}).`;
+  const chaseMore = [
+    ...[up, down].filter((b) => b.n > 0 && b.n < TRAIT_RULE.minBand).map((b) => `${b.label} (n=${big(b.n)}): under ${TRAIT_RULE.minBand} tokens, not shown.`),
+    mid.n > 0 ? `Middle band: 1–2× ${pc(mid.pct ?? 0)} (n=${big(mid.n)}).` : "",
+  ].filter(Boolean).join(" ");
   return (
     <>
       <p className="dz-lead">{lead}<Info text="A correlation, not advice: a price that already rose is not a reason to buy." /></p>
       <div className="od-traits"><div className="od-trait" data-chasing>
         <div className="od-trait-head">
           <b>Price at entry against the first trade</b>
+          {chaseMore && <Info text={chaseMore} />}
           <span className="mono od-gap" data-on={cmp.gap !== null || undefined}>{label}</span>
         </div>
         <span className="mono od-out" data-fixed>doubled from entry · on the curve · own outcome</span>
@@ -284,12 +295,10 @@ function ChasingGrid({ c, who }: { c: Chasing; who: string }) {
             <span>{b.label}</span>
             <span className="od-track"><span className="od-bar" data-best={i === 0 && pair.length > 1 && cmp.gap !== null ? true : undefined} style={{ width: `${((b.pct ?? 0) / max) * 100}%` }} /></span>
             <b>{pc(b.pct ?? 0)}</b>
-            <Tooltip text={`${b.k} of ${big(b.n)} doubled from the entry price before graduation${c.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
+            <Tooltip text={`${big(b.k)} of ${big(b.n)} doubled from the entry price before graduation${c.weighted ? ", share weighted by launches" : ""}`}><span className="mono">{`n=${big(b.n)}`}</span></Tooltip>
           </div>
         )) : <p className="od-one">{`No band has ${TRAIT_RULE.minBand} tokens yet.`}</p>}
-        {[up, down].filter((b) => b.n > 0 && b.n < TRAIT_RULE.minBand).map((b) => <span className="od-few" key={b.label}>{`${b.label} (n=${b.n}): under ${TRAIT_RULE.minBand} tokens, not shown`}</span>)}
-        {mid.n > 0 && <span className="od-few">{`1–2× ${pc(mid.pct ?? 0)} (n=${big(mid.n)}): middle band`}</span>}
-        {over.n > 0 && <span className="od-few" data-over>{`Over 5× at entry (n=${big(over.n)}): ${over.k} doubled on the curve, ${over.kAfter} at graduation or after it`}<Info text="These tokens are near the end of the curve when we enter. Their doubles come when the curve completes and the token moves to its new pool, not from trading on the curve." /></span>}
+        {over.n > 0 && <span className="od-few" data-over>{`Over 5× at entry (n=${big(over.n)}): ${big(over.k)} doubled on the curve, ${big(over.kAfter)} at graduation or after it`}<Info text="These tokens are near the end of the curve when we enter. Their doubles come when the curve completes and the token moves to its new pool, not from trading on the curve." /></span>}
       </div></div>
     </>
   );
@@ -304,13 +313,11 @@ export function ChasingCard({ data, launches }: { data: Chasing; launches?: Chas
         <Info text="Bands by how far the price rose from the first trade (minute 0–1) to our entry (volume-weighted price of minutes 5–15). Outcome: the price doubled from the entry while the token was still on its launch curve, by the lottery rule (a peak that held two traded minutes). The price often doubles in the curve's last minute as bots complete it, so peaks at graduation and after are counted apart. Tokens that graduated before minute 15 are left out." />
         <span className="mono">{`entry vs first trade · n=${big(data.measured)} pump.fun · prices only`}</span>
       </div>
-      <ChasingGrid c={data} who="pump.fun" />
-      {launches && (
-        <details className="od-details">
-          <summary className="mono">{`All launchpads except PumpSwap · weighted by launches · n=${big(launches.measured)}`}</summary>
-          <ChasingGrid c={launches} who="New" />
-        </details>
-      )}
+      {/* two columns on a wide screen (9 December 2026): pump.fun beside all launchpads, no empty right half */}
+      <div className="od-chase-pair">
+        <div><span className="mono od-chase-label">{`pump.fun · n=${big(data.measured)}`}</span><ChasingGrid c={data} who="pump.fun" /></div>
+        {launches && <div><span className="mono od-chase-label">{`All launchpads except PumpSwap · weighted by launches · n=${big(launches.measured)}`}</span><ChasingGrid c={launches} who="New" /></div>}
+      </div>
     </div>
   );
 }

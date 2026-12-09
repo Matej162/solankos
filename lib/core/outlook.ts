@@ -33,7 +33,7 @@ export function wilsonCI(k: number, n: number) {
 }
 export const shareOf = (k: number, n: number): Share => ({ k, n, share: n ? k / n : 0, ...wilsonCI(k, n) });
 /** "5 of 10 · 95% CI 24–76%" */
-export const countsText = (c: { k: number; n: number; low: number; high: number }) => `${c.k} of ${c.n} · 95% CI ${Math.round(c.low)}–${Math.round(c.high)}%`;
+export const countsText = (c: { k: number; n: number; low: number; high: number }) => `${c.k.toLocaleString("en-US")} of ${c.n.toLocaleString("en-US")} · 95% CI ${Math.round(c.low)}–${Math.round(c.high)}%`;
 
 /** The grid hour a token of this age is compared at: the largest grid hour not after its age. */
 export const gridHourAt = (ageHours: number) => CURVE_HOURS.filter((h) => h <= Math.max(0, ageHours)).at(-1) ?? 0;

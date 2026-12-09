@@ -4,6 +4,7 @@ import { ShareOnX } from "@/components/ThreadCopy";
 import { Faq } from "@/components/Faq";
 import { Info, Tooltip } from "@/components/Tooltip";
 import { binShort } from "@/lib/bin-label";
+import { CountUp } from "@/components/CountUp";
 import { TokenLogo } from "@/components/TokenLogo";
 import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { solChart } from "@/lib/server/coingecko";
@@ -82,7 +83,7 @@ export default async function WeeklyPage() {
   /* the X thread (kept from before; 8 December 2026: no "best launchpad" post, the odds post starts with 2×) */
   const lines = {
     pulse: c.sampled ? `${f1(c.everAlive.pct)}% of new Solana tokens ever had a real market (${defLabel(def)} definition, ${c.sampled.toLocaleString("en-US")} sampled, weighted by launches, PumpSwap not counted)${shown1h(c) ? `; ${f1(c.alive1h.pct)}% were still alive 1 h after launch` : ""}.${wow ? ` A week earlier: ${f1(p.everAlive.pct)}% and ${f1(p.alive1h.pct)}%.` : ""}` : null,
-    death: median !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(median)} (median lifetime, ${c.deaths} deaths observed).` : null,
+    death: median !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(median)} (median lifetime, ${num(c.deaths)} deaths observed).` : null,
     odds: oddsPost(c.lottery.measured, r2, r10),
     market: solNow && solThen ? `SOL ${signed(pctChange(solNow, solThen))} on the week to $${solNow.toFixed(2)} at the close of ${d(new Date(end - 86_400_000).toISOString())}${memeNow && memeThenPoint ? `; Solana memecoins ${signed(pctChange(memeNow, memeThenPoint.v))}${memeThenPoint.reconstructed ? " (top 50, reconstructed)" : ""}` : ""}${domNow !== null ? (domThen !== null ? `; meme dominance ${domThen.toFixed(1)}% → ${domNow.toFixed(1)}% of SOL` : `; meme dominance ${domNow.toFixed(1)}% of SOL`) : ""}.` : null,
     etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} published days` : "no published day"}${etfZero ? `; ${etfZero} day${etfZero > 1 ? "s" : ""} without flows` : ""}${etfOther ? `; ${etfOther} not published` : ""} (SoSoValue).` : null,
@@ -122,7 +123,7 @@ export default async function WeeklyPage() {
       <section className="wk-duo">
         <div className="wk-hero">
           <span className="kicker">The week in one number</span>
-          <span className="wk-big">{never !== null ? share(never) : "–"}</span>
+          <span className="wk-big">{never !== null ? <CountUp text={share(never)} /> : "–"}</span>
           <span style={{ font: "500 16px/1.4 var(--font-geist), sans-serif", color: "var(--text2)" }}>of new tokens never got a real market.</span>
           <span className="mono wk-fine" style={{ display: "flex", alignItems: "center", gap: 6 }}>{c.sampled ? `n=${num(c.sampled)} · ${defLabel(def)}` : "no daily capture this week"}<Info text={`${num(c.sampled)} new tokens sampled this week from the daily capture, weighted by launches, PumpSwap not counted. ${def === "strict" ? "Strict" : "Loose"} definition: ${DEF_TEXT[def]}. Never got a real market: never met that rule.`} /></span>
         </div>
@@ -162,7 +163,7 @@ export default async function WeeklyPage() {
               <span className="mono" style={{ textAlign: "right" }}>{r.launched ? num(r.launched) : "–"}</span>
               <span className="mono" style={{ textAlign: "right" }} title={r.alive24 ? `${r.alive24.alive} tokens alive at 24 h` : `a share needs at least ${MIN_ALIVE} alive at 24 h`}>{r.alive24 ? share(r.alive24.pct) : <span style={{ color: "var(--dim)" }}>{`${r.alive24SoFar} alive`}</span>}</span>
               {!day7Shown ? null : r.day7?.shown && r.day7.pct !== null
-                ? <span style={{ display: "flex", alignItems: "center", gap: 10 }} title={`${r.day7.k} of ${r.day7.n} tokens alive at 24 h were alive at day 7`}><span className="wk-track"><span style={{ width: `${r.day7.pct}%`, background: launchpadColor(r.launchpad) }} /></span><span className="mono" style={{ minWidth: 92, textAlign: "right" }}>{share(r.day7.pct)} <span style={{ color: "var(--dim)" }}>{`(${r.day7.k} of ${r.day7.n})`}</span></span></span>
+                ? <span style={{ display: "flex", alignItems: "center", gap: 10 }} title={`${num(r.day7.k)} of ${num(r.day7.n)} tokens alive at 24 h were alive at day 7`}><span className="wk-track"><span style={{ width: `${r.day7.pct}%`, background: launchpadColor(r.launchpad) }} /></span><span className="mono" style={{ minWidth: 92, textAlign: "right" }}>{share(r.day7.pct)} <span style={{ color: "var(--dim)" }}>{`(${num(r.day7.k)} of ${num(r.day7.n)})`}</span></span></span>
                 : <span className="mono" style={{ color: "var(--dim)" }} title={r.day7 ? `${r.day7.k} alive at day 7 so far` : "no token alive at 24 h observed for 7 days yet"}>too few yet</span>}
             </div>
           ))}
@@ -178,9 +179,12 @@ export default async function WeeklyPage() {
             <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>{median !== null ? "median lifetime of a token that ever had a real market" : `median not reached with ${MIN_ALIVE} tokens still alive yet`}</span>
           </div>
           {bins.length > 0 && (
+            <div className="wk-hist-wrap">
+            {/* value axis (9 December 2026): bars scale to the largest share, so its top is that share */}
+            <div className="wk-hist-axis mono" aria-hidden><span style={{ top: 0 }}>{share(maxB * 100)}</span><span style={{ top: "calc((100% - 15px) / 2)" }}>{share(maxB * 50)}</span><span style={{ top: "calc(100% - 15px)" }}>0%</span></div>
             <div className="wk-hist">
               {bins.map((b, i) => (
-                <Tooltip key={b.label} className="wk-hist-col" text={b.belowFloor ? `${b.label}: below the measurement floor (${kz!.floorMinutes} min)` : b.tooFew ? `${b.label}: too few tokens alive this long yet` : `${b.label}: ${b.k} deaths (${share(b.share * 100)} of deaths, weighted)`}>
+                <Tooltip key={b.label} className="wk-hist-col" text={b.belowFloor ? `${b.label}: below the measurement floor (${kz!.floorMinutes} min)` : b.tooFew ? `${b.label}: too few tokens alive this long yet` : `${b.label}: ${num(b.k)} deaths (${share(b.share * 100)} of deaths, weighted)`}>
                   <div style={{ flex: 1, display: "flex", alignItems: "flex-end" }}>
                     {b.belowFloor || b.tooFew
                       ? <div className="wk-hist-none" />
@@ -190,9 +194,10 @@ export default async function WeeklyPage() {
                 </Tooltip>
               ))}
             </div>
+            </div>
           )}
           <span style={{ font: "400 13px/1.45 var(--font-geist), sans-serif", color: "var(--text2)" }}>
-            {kz && kz.deathsObserved ? `${share(within(1))} of observed deaths came within the first hour (n=${kz.deathsObserved})` : "No death observed this week yet."}
+            {kz && kz.deathsObserved ? `${share(within(1))} of observed deaths came within the first hour (n=${num(kz.deathsObserved)})` : "No death observed this week yet."}
           </span>
         </div>
         <div className="wk-card">

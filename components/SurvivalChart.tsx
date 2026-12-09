@@ -64,10 +64,10 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
         <div className="tbl-scroll">
           <table className="table" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Launchpad</th><th>n</th>{[1, 3, 6, 12, 24, 72, 168].map((h) => <th key={h}>{label(h)}</th>)}</tr></thead>
-            <tbody>{curves.map((c) => (<tr key={c.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={c.launchpad} /></td><td style={{ textAlign: "left" }}>{c.pools}</td>
-              {[1, 3, 6, 12, 24, 72, 168].map((h) => { const p = c.points.find((q) => q.hours === h); return <td key={h}>{ok(p) ? <>{pct(value(c, p))} <span style={{ color: "var(--dim)", fontSize: 11 }}>/{p.atRisk}</span></> : "–"}</td>; })}</tr>))}</tbody>
+            <tbody>{curves.map((c) => (<tr key={c.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={c.launchpad} /></td><td style={{ textAlign: "left" }}>{c.pools.toLocaleString("en-US")}</td>
+              {[1, 3, 6, 12, 24, 72, 168].map((h) => { const p = c.points.find((q) => q.hours === h); return <td key={h}>{ok(p) ? <>{pct(value(c, p))} <span style={{ color: "var(--dim)", fontSize: 11 }}>· {p.atRisk.toLocaleString("en-US")}</span></> : "–"}</td>; })}</tr>))}</tbody>
           </table>
-          <div className="kpi-sub" style={{ marginTop: 6 }}>Share alive · after the slash: pools still observed and alive at that time. “–”: fewer than {MIN_ALIVE} tokens alive and observed this long yet.</div>
+          <div className="kpi-sub" style={{ marginTop: 6 }}>Share alive · then the tokens still observed and alive at that time. “–”: fewer than {MIN_ALIVE} tokens alive and observed this long yet.</div>
         </div>
       ) : (
         <div style={{ position: "relative" }}>
@@ -78,6 +78,8 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
             {[1, 3, 6, 12, 24, 72, 168].filter((h) => h <= (hours.at(-1) ?? 168)).map((h) => (<text key={h} className="chart-axis" x={x(h)} y={height - 6} textAnchor="middle">{label(h)}</text>))}
             {shown.map((c) => {
               const pts = drawn(c);
+              /* one point: a dot with a ring, so a curve with a single age still shows (9 December 2026) */
+              if (pts.length === 1) return <circle key={c.launchpad} cx={x(pts[0].hours)} cy={y(Math.min(1, value(c, pts[0])))} r={5} fill="var(--panel)" stroke={launchpadColor(c.launchpad)} strokeWidth={2.5} />;
               if (pts.length < 2) return null;
               return <path key={c.launchpad} d={pts.map((p, i) => `${i ? "L" : "M"}${x(p.hours).toFixed(1)},${y(Math.min(1, value(c, p))).toFixed(1)}`).join("")} fill="none" stroke={launchpadColor(c.launchpad)} strokeWidth={2} strokeLinejoin="round" />;
             })}

@@ -30,7 +30,7 @@ const age = (h: number | null) => (h === null ? "–" : h < 48 ? `${h.toFixed(0)
 /** 24 h change of a pool: "new" when the pool is younger than 24 h (CoinGecko's 24 h change then starts mid-life). */
 const change = (p: PoolRow) => (p.ageHours !== null && p.ageHours < 24 ? <span style={{ color: "var(--text2)" }}>new</span> : p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24.toFixed(1)}%`);
 
-function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
+function PoolTable({ title, rows, more }: { title: string; rows: PoolRow[]; more?: Map<string, PoolRow[]> }) {
   return (
     <div className="panel">
       <div style={{ padding: "12px 14px 0" }}><b>{title}</b></div>
@@ -41,7 +41,7 @@ function PoolTable({ title, rows }: { title: string; rows: PoolRow[] }) {
           {rows.map((p, i) => (
             <tr key={p.address} style={{ cursor: p.baseAddress ? "pointer" : "default" }}>
               <td style={{ color: "var(--dim)" }}>{i + 1}</td>
-              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}</span></td>
+              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}{more?.get(p.address)?.length ? <span className="mono pool-more" title={more.get(p.address)!.map((x) => `${x.name} · ${x.dex} · ${usd(x.volume24)}`).join(" | ")}>{`+${more.get(p.address)!.length} more pool${more.get(p.address)!.length > 1 ? "s" : ""}`}</span> : null}</span></td>
               <td className="pool-dex">{p.dex}</td>
               <td>{usd(p.volume24)}</td>
               <td className={p.ageHours !== null && p.ageHours < 24 ? "" : p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{change(p)}</td>
@@ -63,7 +63,16 @@ export default async function HighlightsPage() {
   const daily = (launches?.windows ?? []).filter((w) => w.window.startsWith("daily|"));
   const dailyN = daily.length;
   const perDay = dailyN ? Math.round(daily.reduce((t, w) => t + w.launches, 0) / dailyN) : null;
+  /* median of the same daily captures (middle value; the upper of two), shown beside the average (9 December 2026) */
+  const sortedDaily = daily.map((w) => w.launches).sort((a, b) => a - b);
+  const medianDay = dailyN ? Math.round(sortedDaily[Math.floor(dailyN / 2)]) : null;
   const top10 = volume.slice(0, 10);
+  /* the table shows one pool per token (its highest-volume pool); the token's other pools among these ten are "+N more
+   * pools" (9 December 2026); the sentence above still sums all ten pools */
+  const byToken = new Map<string, PoolRow[]>();
+  for (const p of top10) { const k = p.baseAddress ?? p.name; byToken.set(k, [...(byToken.get(k) ?? []), p]); }
+  const top10Tokens = [...byToken.values()].map((g) => g[0]);
+  const morePools = new Map([...byToken.values()].map((g) => [g[0].address, g.slice(1)]));
   const stocks = top10.filter((p) => p.stock).length;
   /* What the top 10 by volume are: their combined volume and the DEX that runs most of them (from the live list) */
   const top10Volume = top10.reduce((s, p) => s + p.volume24, 0);
@@ -72,9 +81,9 @@ export default async function HighlightsPage() {
   const medianAge = trendAges.length ? trendAges[Math.floor(trendAges.length / 2)] : null;
 
   const faq = [
-    { q: "What is the longest-living sampled token?", a: <p>{`The token from our daily random sample that has kept a real market the longest so far, counted from launch.${h ? ` ${h.stillAlive} of ${h.sampled.toLocaleString("en-US")} sampled new tokens are alive now under the ${defLabel(def)} definition.` : ""}`}</p> },
+    { q: "What is the longest-living sampled token?", a: <p>{`The token from our daily random sample that has kept a real market the longest so far, counted from launch.${h ? ` ${h.stillAlive.toLocaleString("en-US")} of ${h.sampled.toLocaleString("en-US")} sampled new tokens are alive now under the ${defLabel(def)} definition.` : ""}`}</p> },
     { q: "How is the launchpad of the day chosen?", a: <p>{`The launchpad with the best share alive 1 h after launch in today's sample, named only under the best-launchpad rule (${BEST_RULE_TEXT}) and only when at least two launchpads pass it.`}</p> },
-    { q: "Why can the fastest death not be faster?", a: <p>{h ? `Trades are counted as traded minutes, so under the ${defLabel(def)} rule a token needs ${h.floorMinutes} traded minutes before it counts as alive, and no death before about ${h.floorMinutes} min can be seen; faster ones count as never alive. In the latest sample ${h.deathsAtFloor} of ${h.deathsInCohort} deaths came within ${(h.floorMinutes ?? 0) + 5} min.` : "Trades are counted as traded minutes, so a token needs a few traded minutes before it counts as alive."}</p> },
+    { q: "Why can the fastest death not be faster?", a: <p>{h ? `Trades are counted as traded minutes, so under the ${defLabel(def)} rule a token needs ${h.floorMinutes} traded minutes before it counts as alive, and no death before about ${h.floorMinutes} min can be seen; faster ones count as never alive. In the latest sample ${(h.deathsAtFloor ?? 0).toLocaleString("en-US")} of ${h.deathsInCohort.toLocaleString("en-US")} deaths came within ${(h.floorMinutes ?? 0) + 5} min.` : "Trades are counted as traded minutes, so a token needs a few traded minutes before it counts as alive."}</p> },
     { q: "Where does the data come from?", a: <p>Sampled tokens come from our daily random sample of new launches (CoinGecko on-chain pools and minute OHLCV; PumpSwap left out). Movers are the 150 most-traded coins in CoinGecko&apos;s “Solana Meme” category; pools are CoinGecko&apos;s trending and highest-volume Solana pools, live. A pool is marked xStock only when CoinGecko names its base token an xStock.</p> },
   ];
   return (
@@ -98,7 +107,7 @@ export default async function HighlightsPage() {
               <span className="kicker">Launchpad of the day</span>
               {h.launchpadOfDay ? (<>
                 <span className="hl-big" style={{ fontSize: 22, fontWeight: 700 }}><LaunchpadLabel id={h.launchpadOfDay.launchpad} size={20} /> <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
-                <span className="section-note">{`Best 1 h survival in today's sample (${h.launchpadOfDay.k} of ${h.launchpadOfDay.n}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
+                <span className="section-note">{`Best 1 h survival in today's sample (${h.launchpadOfDay.k.toLocaleString("en-US")} of ${h.launchpadOfDay.n.toLocaleString("en-US")}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
               </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? "Too few launchpads with enough tokens to compare yet." : "Too few tokens in today's sample to name a launchpad."}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -126,13 +135,13 @@ export default async function HighlightsPage() {
         </p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 460px), 1fr))", gap: 16 }}>
           <PoolTable title="Trending pools" rows={trending.slice(0, 10)} />
-          <PoolTable title="Highest-volume pools" rows={top10} />
+          <PoolTable title="Highest-volume pools" rows={top10Tokens} more={morePools} />
         </div>
       </section>
       {launchDays.length > 0 && (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <LaunchBars days={launchDays} head={<><h2 className="section-title">Daily memecoin launches</h2><Info text="Launches indexed by CoinGecko per day (pages × 20), launchpads only (PumpSwap left out); a bar is dated by the middle of the window it covers (UTC) and normalised to 24 h; two windows on one date are merged. Faded: rebuilt later, undercounts older days. A day no window covers stays empty." /><span className="mono">{`n=${dailyN} daily captures`}</span></>} />
-          <p className="section-note" style={{ margin: 0 }}>{`Launches never take a weekend off: about ${perDay !== null ? perDay.toLocaleString("en-US") : "–"} a day indexed.`}</p>
+          <LaunchBars days={launchDays} head={<><h2 className="section-title">Daily memecoin launches</h2><Info text="Launches indexed by CoinGecko per day (pages × 20), launchpads only (PumpSwap left out); a bar is dated by the middle of the window it covers (UTC) and normalised to 24 h; two windows on one date are merged. Faded: rebuilt later, undercounts older days. A day no window covers stays empty." /><span className="mono">{`n=${dailyN.toLocaleString("en-US")} daily captures`}</span></>} />
+          <p className="hl-stats mono">{perDay !== null ? <>Average <b>~{perDay.toLocaleString("en-US")}</b> / day · median <b>~{medianDay!.toLocaleString("en-US")}</b> · {dailyN.toLocaleString("en-US")} daily capture{dailyN > 1 ? "s" : ""}</> : "No daily capture yet."}</p>
         </section>
       )}
       <Faq title="About Highlights" items={faq} />

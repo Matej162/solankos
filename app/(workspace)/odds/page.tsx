@@ -48,7 +48,7 @@ export default async function OddsPage() {
   const pump = d.lottery.find((l) => l.launchpads[0] === "pump-fun" && l.launchpads.length === 1);
   /* the rarest level that any measured new token reached: its card is violet (Design) */
   const rarest = [...all.reached].reverse().find((r) => r.k > 0)?.multiple;
-  const ladderLead = `${r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${r10.k} of ${n(r10.n)} measured)` : r10.k ? `${r10.k} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: at best about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}${r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (at best about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}`;
+  const ladderLead = `${r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${n(r10.k)} of ${n(r10.n)} measured)` : r10.k ? `${n(r10.k)} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: at best about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}${r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (at best about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}`;
   const dgOf = (lp: string | null) => d.doublesAtGraduation?.find((x) => (lp === null ? x.launchpads.length > 1 : x.launchpads.length === 1 && x.launchpads[0] === lp));
   const dg = dgOf("pump-fun"), dgAll = dgOf(null), dgDbc = dgOf("meteora-dbc");
   const dbcLiq = d.newPoolLiquidity?.["meteora-dbc"];
@@ -78,7 +78,8 @@ export default async function OddsPage() {
 
       <div className="dz-section-head">
         <h2>Lottery odds</h2><Info text={`The chance that a new token reached 2×, 10×, 100× or 1,000× its price in minutes 5–15 after launch, weighted by launches, counting only peaks on the pool of that price (before graduation); from ${LOTTERY_RULE.minHitsForPoint} tokens a level shows “1 in N”, fewer show the count and the best case. The violet card is the rarest level any token reached.`} />
-        <span className="mono">{`n=${n(all.measured)} measured${all.nEff ? ` · effective ${n(all.nEff)}` : ""} · price at minutes 5–15 · 95% CI`}</span>
+        <span className="mono">{`n=${n(all.measured)} measured`}</span>
+        <Info text={`Why ${n(all.measured)} measured: only tokens that still traded in minutes 5–15 after launch get an entry price, and most new tokens no longer trade by then (${n(all.noBaseline)} of ${n(all.priced)} with prices did not and are left out). ${all.mixedEntry ? `${n(all.mixedEntry)} more graduated during minutes 4–15, so their entry price mixes two pools, and are left out too. ` : "Tokens that graduated during minutes 4–15 are left out too: their entry price mixes two pools. "}${all.nEff ? `Weighted by launches, the ${n(all.measured)} act like ${n(all.nEff)} tokens (effective n), which sets the 95% interval.` : ""}`} />
       </div>
 
       <div className="dz-panel">
@@ -86,14 +87,14 @@ export default async function OddsPage() {
           {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
         </div>
         <Ladder rows={[all, ...rows]} lead={ladderLead} liquidity={d.newPoolLiquidity}
-          head={<><h3>Lottery ladder by launchpad</h3><Info text="Each cell: 1 in N tokens reached that multiple of its price at minutes 5–15, with the 95% interval under it; “k of n measured” and “at best about 1 in X” when fewer than 5 tokens got there; hatched: none got there. Single-launchpad rows are unweighted." /><span className="mono">{`n=${n(all.measured)} · single launchpads unweighted`}</span></>} />
+          head={<><h3>Lottery ladder by launchpad</h3><Info text="Each cell: 1 in N tokens reached that multiple of its price at minutes 5–15, with the 95% interval under it; “k of n measured” and “at best about 1 in X” when fewer than 5 tokens got there; hatched: none got there. All launches is weighted by launches; single-launchpad rows are unweighted counts." /><span className="mono">{`n=${n(all.measured)}`}</span></>} />
         {d.chasing && <ChasingCard data={d.chasing} launches={d.chasingLaunches} />}
         <TraitsCard traits={d.traits} launches={d.traitsLaunches} def={def} />
       </div>
 
       <section className="dz-panel dz-block">
-        <div className="dz-block-head"><h3>Launch hour</h3><Info text="Share of pump.fun tokens ever alive by the UTC hour they launched, with a test of whether the hour matters at all." /><span className="mono">{`pump.fun · UTC · ever alive · ${defLabel(def)}`}</span></div>
-        <LaunchHour data={d.launchHour.filter((h) => h.launchpads.length === 1)} def={def} />
+        <LaunchHour data={d.launchHour.filter((h) => h.launchpads.length === 1)} def={def}
+          head={<><h3>Launch hour</h3><Info text="Share of pump.fun tokens ever alive by the UTC hour they launched, with a test of whether the hour matters at all." /><span className="mono">{`pump.fun · UTC · ever alive · ${defLabel(def)}`}</span></>} />
       </section>
       <Faq title="About Odds" items={faq} />
       <footer className="src">Data by CoinGecko API · daily random sample of new launches · see Method.</footer>

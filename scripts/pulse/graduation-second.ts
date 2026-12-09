@@ -41,8 +41,14 @@ export function graduationSecond(pools: Pool[], graduatedAt: Map<string, number>
       liquidity: liq[launchpad] ?? null,
     };
   }).sort((a, b) => b.n - a.n);
-  /* one real example: the token checked by hand if it is in the sample, else the latest pump.fun graduate that doubled */
-  const pick = items.find((i) => i.p.address === CHECKED_EXAMPLE) ?? [...items].filter((i) => i.p.launchpad === "pump-fun" && i.ratio >= 2).sort((a, b) => b.gMin - a.gMin)[0];
+  /* one real, typical example (Matej, 9 December 2026; before: the hand-checked Warren, +227 %, an outlier): the pump.fun
+   * graduate whose change across the graduation minute is closest to the pump.fun median, with at least three minute
+   * closes in the 16 minutes drawn; the hand-checked token only when no other qualifies */
+  const drawnMinutes = (i: (typeof items)[number]) => i.p.minutes.filter((m) => m.close != null && m.t >= i.gMin - 8 * 60 && m.t <= i.gMin + 8 * 60).length;
+  const pumpItems = items.filter((i) => i.p.launchpad === "pump-fun" && drawnMinutes(i) >= 3);
+  const pumpMedian = median(pumpItems.map((i) => i.ratio));
+  const typical = pumpMedian === null ? undefined : [...pumpItems].sort((x, y) => Math.abs(Math.log(x.ratio / pumpMedian)) - Math.abs(Math.log(y.ratio / pumpMedian)) || y.gMin - x.gMin)[0];
+  const pick = typical ?? items.find((i) => i.p.address === CHECKED_EXAMPLE);
   const example = pick ? {
     launchpad: pick.p.launchpad, name: pick.p.name, address: pick.p.address, migratedPool: migrated.get(pick.p.address) ?? null,
     graduatedAt: new Date((graduatedAt.get(pick.p.address) ?? pick.gMin) * 1000).toISOString(), checked: pick.p.address === CHECKED_EXAMPLE,

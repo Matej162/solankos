@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
+import { CountUp } from "@/components/CountUp";
 import { MiniBars, MiniCurve } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
@@ -119,7 +120,7 @@ export default async function OverviewPage() {
       return { id: c.launchpad, pools: c.pools, v: p ? p.survival : null, text: p ? pct(p.survival * 100) : `– (${c.aliveSoFar?.[24] ?? 0} so far)`, backing: p?.backing ?? null };
     }
     const f = funnelOf(c.launchpad);
-    return { id: c.launchpad, pools: c.pools, v: c.everAlivePct / 100, text: `${pct(c.everAlivePct)} · ${f?.everAlive?.k ?? "–"} of ${n(c.pools)}`, backing: f?.everBacking ?? null };
+    return { id: c.launchpad, pools: c.pools, v: c.everAlivePct / 100, text: `${pct(c.everAlivePct)} · ${f?.everAlive ? n(f.everAlive.k) : "–"} of ${n(c.pools)}`, backing: f?.everBacking ?? null };
   }).sort((a, b) => (b.v ?? -1) - (a.v ?? -1) || b.pools - a.pools);
   const withValue = lpRows.filter((r) => r.v !== null);
   const { best, reason: bestWhy } = bestOf(withValue, (r) => r.v!, (r) => r.backing);
@@ -127,7 +128,7 @@ export default async function OverviewPage() {
   const lpMax = Math.max(1e-9, ...withValue.map((r) => r.v!));
   const pumpRow = lpRows.find((r) => r.id === "pump-fun");
   const lpLead = at24
-    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${best.backing!.alive} alive of ${best.backing!.known} observed).` : few ? `${pumpRow?.v != null ? `pump.fun: ${pct(pumpRow.v * 100)} alive at 24 h; ` : ""}${TOO_FEW_LAUNCHPADS}.` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
+    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${n(best.backing!.alive)} alive of ${best.backing!.known} observed).` : few ? `${pumpRow?.v != null ? `pump.fun: ${pct(pumpRow.v * 100)} alive at 24 h; ` : ""}${TOO_FEW_LAUNCHPADS}.` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
     : best
       ? `${launchpadName(best.id)}: ${pct(best.v! * 100)} of tokens ever had a real market, the most of any launchpad${pumpRow && best.id !== "pump-fun" ? `; pump.fun: ${pct(pumpRow.v! * 100)}` : ""}.`
       : `${pumpRow ? `pump.fun: ${pct(pumpRow.v! * 100)} of tokens ever had a real market` : "Ever had a real market, by launchpad"}; ${few ? TOO_FEW_LAUNCHPADS : `too few tokens to name the launchpad with the most (${BEST_RULE_TEXT})`}.`;
@@ -179,7 +180,7 @@ export default async function OverviewPage() {
               {cond ? (
                 <div className="ov-curve-body">
                   <p>Of pump.fun tokens still alive at <b>{gridLabel(cond.A)}</b>, this many were still alive at <b>{gridLabel(cond.B)}</b>:</p>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}><span className="ov-big">{pct(cond.share * 100)}</span><span className="mono ov-kn">{countsText(cond)}</span></div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}><span className="ov-big"><CountUp text={pct(cond.share * 100)} /></span><span className="mono ov-kn">{countsText(cond)}</span></div>
                 </div>
               ) : (
                 <div className="ov-curve-body"><p>Of pump.fun tokens alive at 1 h: {tooFew(pf?.aliveSoFar?.[1] ?? 0)}.</p></div>
@@ -199,17 +200,18 @@ export default async function OverviewPage() {
             <span className="ov-today-label"><span className="ov-pulse" />Today&apos;s sample</span>
             {today && cohort ? (
               <>
-                <span className="ov-today-big"><b>{n(cohort.eligible1h)}</b> new tokens</span>
-                <div className="ov-stack" role="img" aria-label={`Today's sample: ${pct(today.never.pct)} never had a real market, ${pct(today.died.pct)} had one and died, ${today.alive.pct !== null ? pct(today.alive.pct) : `${today.alive.k} tokens`} still alive`}>
-                  {/* weighted widths; the three parts make up the whole sample, so a hidden "still alive" share is the rest */}
-                  <div style={{ width: `${Math.max(0.6, today.never.pct ?? 0)}%`, background: "var(--seg)" }} />
-                  <div style={{ width: `${Math.max(0.6, today.died.pct ?? 0)}%`, background: "var(--down)" }} />
-                  <div style={{ width: `${Math.max(0.6, 100 - (today.never.pct ?? 0) - (today.died.pct ?? 0))}%`, background: "#14F195" }} />
+                <span className="ov-today-big"><b><CountUp text={n(cohort.eligible1h)} /></b> new tokens</span>
+                <div className="ov-stack" role="img" aria-label={`Today's sample: ${pct(today.never.pct)} never had a real market, ${pct(today.died.pct)} had one and died, ${today.alive.pct !== null ? pct(today.alive.pct) : `${n(today.alive.k)} tokens`} still alive`}>
+                  {/* weighted widths; the three parts make up the whole sample, so a hidden "still alive" share is the
+                      rest; a small part keeps a visible minimum width (CSS .ov-seg) */}
+                  <div className="ov-seg ov-seg-never" style={{ flexGrow: today.never.pct ?? 0 }} />
+                  <div className="ov-seg ov-seg-died" style={{ flexGrow: today.died.pct ?? 0 }} />
+                  <div className="ov-seg ov-seg-alive" style={{ flexGrow: Math.max(0, 100 - (today.never.pct ?? 0) - (today.died.pct ?? 0)) }} />
                 </div>
-                <span className="ov-today-big"><b style={{ color: "var(--muted)" }}>{pct(today.never.pct)}</b> never had a real market</span>
-                <span className="ov-today-big"><b style={{ color: "var(--down)" }}>{pct(today.died.pct)}</b> had one and died</span>
-                <span className="ov-today-big"><b style={{ color: "#14F195" }}>{today.alive.pct !== null ? pct(today.alive.pct) : today.alive.k}</b> still alive</span>
-                <Info text={`${defName} definition · weighted by launches · PumpSwap left out · ${sampleText(cohort)}, tokens 1 h+ old at their last read${today.alive.pct === null ? ` · still alive: ${today.alive.k} tokens, too few for a share` : ""}`} />
+                <span className="ov-today-big"><i className="ov-key ov-seg-never" /><b style={{ color: "var(--muted)" }}><CountUp text={pct(today.never.pct)} /></b> never had a real market</span>
+                <span className="ov-today-big"><i className="ov-key ov-seg-died" /><b style={{ color: "var(--down)" }}><CountUp text={pct(today.died.pct)} /></b> had one and died</span>
+                <span className="ov-today-big"><i className="ov-key ov-seg-alive" /><b style={{ color: "#14F195" }}><CountUp text={today.alive.pct !== null ? pct(today.alive.pct) : String(today.alive.k)} /></b> still alive</span>
+                <Info text={`${defName} definition · weighted by launches · PumpSwap left out · ${sampleText(cohort)}, tokens 1 h+ old at their last read${today.alive.pct === null ? ` · still alive: ${n(today.alive.k)} tokens, too few for a share` : ""}`} />
               </>
             ) : <span className="section-note">No daily sample yet.</span>}
           </div>
@@ -226,7 +228,7 @@ export default async function OverviewPage() {
       <div className="ov-explore-head"><h2>Explore</h2><span>Each card is a summary from the same data as its page. Open it for the full analysis.</span></div>
 
       <div className="ex-grid">
-        <Card href="/survival" kicker="Survival" action="Open survival" grow={2} basis={560} foot={kz ? `time of death · ${defName} · ${kz.deathsObserved} deaths of ${kz.everAlive} ever alive · n=${n(kz.pools)} new launches` : "no data"}>
+        <Card href="/survival" kicker="Survival" action="Open survival" grow={2} basis={560} foot={kz ? `time of death · ${defName} · ${n(kz.deathsObserved)} deaths of ${kz.everAlive} ever alive · n=${n(kz.pools)} new launches` : "no data"}>
           <div className="ex-split">
             <div style={{ flex: "1 1 200px", display: "flex", flexDirection: "column", gap: 8 }}>
               <span className="ex-label" style={{ color: "var(--down)" }}>Median lifetime</span>
@@ -271,7 +273,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/highlights" kicker="Today's lifespans" action="Open highlights" foot={hl ? `longest: daily captures (${hl.stillAlive} alive of ${n(hl.sampled)}) · fastest: today's sample (${hl.deathsInCohort} deaths of ${n(hl.cohortSize)}) · floor ${hl.floorMinutes} min` : "no data"}>
+        <Card href="/highlights" kicker="Today's lifespans" action="Open highlights" foot={hl ? `longest: daily captures (${n(hl.stillAlive)} alive of ${n(hl.sampled)}) · fastest: today's sample (${n(hl.deathsInCohort)} deaths of ${n(hl.cohortSize)}) · floor ${hl.floorMinutes} min` : "no data"}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--up)" }}>Longest alive</span>
             {longest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
@@ -301,8 +303,8 @@ export default async function OverviewPage() {
         </Card>
 
         <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily">
-          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}</p>
-          {w && w.capturedDays !== undefined && w.capturedDays < 7 && <span className="ex-note" style={{ position: "relative", zIndex: 2 }}><span className="badge badge-warn">Partial week</span><Info text={`Captured on ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h of capture windows); the numbers describe only those hours.`} /></span>}
+          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}{w && w.capturedDays !== undefined && w.capturedDays < 7 && <span style={{ position: "relative", zIndex: 2, marginLeft: 6, verticalAlign: "middle" }}><Info text={`Partial week. Captured on ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h of capture windows); the numbers describe only those hours.`} /></span>}</p>
+          {/* partial week: an "i" at the end of the lead, no yellow badge (9 December 2026) */}
           {w && (
             <div className="ex-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))" }}>
               <div><b>{pct(w.everAlive.pct)}</b><span>ever had a real market</span></div>
