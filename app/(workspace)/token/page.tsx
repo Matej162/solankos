@@ -61,7 +61,7 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
     <div className="content dz">
       <section className="panel panel-pad tk-start">
         <span className="kicker">Token report</span>
-        <h1 className="tk-hero">Every memecoin has a half-life. Check this one&apos;s.</h1>
+        <h1 className="tk-hero">How long will this one live? Check it.</h1>
         <CheckToken hero button="Open report" />
         {message && <p className="err" role="alert" style={{ margin: 0 }}>{message}</p>}
         <div className="tk-try">

@@ -158,8 +158,8 @@ export default async function OverviewPage() {
         <div className="ov-hero-inner">
           <div className="ov-hero-main">
             <span className="ov-eyebrow">Solana Pulse · memecoin survival, measured</span>
-            <h1 className="ov-title">Every memecoin has a <span className="sol-text">half-life.</span></h1>
-            <p className="ov-sub">See how long tokens like it actually lived. Paste a Solana token and we show how {surv ? n(surv.pools) : "the"} sampled tokens from the same launchpad, at the same age, fared after that point.</p>
+            <h1 className="ov-title">How long does a memecoin <span className="sol-text">really live?</span></h1>
+            <p className="ov-sub">Paste any Solana token. We compare it with {surv ? n(surv.pools) : "the"} tokens from the same launchpad at the same age, and show how many of them were still trading later.</p>
             <CheckToken hero button="Open token report" />
             <div className="ov-steps">
               {[

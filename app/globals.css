@@ -283,16 +283,18 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .sol-text { background: linear-gradient(90deg, #9945ff, #14f195); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
 /* hero: a 1.5 px frame lit by a turning conic gradient (still under reduced motion) */
-.ov-hero { position: relative; padding: 1.5px; border-radius: 16px; overflow: hidden; background: var(--line); isolation: isolate; }
+.ov-hero { position: relative; padding: 2px; border-radius: 16px; overflow: hidden; background: var(--line); isolation: isolate; }
 .ov-ring { position: absolute; left: 50%; top: 50%; width: 2400px; height: 2400px; margin: -1200px 0 0 -1200px; background: conic-gradient(from 0deg, transparent 0deg 230deg, #9945ff 290deg, #14f195 345deg, transparent 360deg); animation: ov-spin 7s linear infinite; }
 @keyframes ov-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ov-ring { animation: none; transform: rotate(20deg); } .ov-pulse { animation: none !important; } }
-.ov-hero-inner { position: relative; z-index: 1; overflow: hidden; border-radius: 14.5px; background: var(--panel); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.ov-hero-inner { position: relative; z-index: 1; overflow: hidden; border-radius: 14px; background: var(--panel); display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .ov-hero-main { padding: clamp(28px, 4vw, 56px) clamp(22px, 3.6vw, 48px) 40px; display: flex; flex-direction: column; gap: 22px; }
 .ov-eyebrow { font: 500 11px/1.3 var(--font-geist-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--acc); }
 .ov-title { margin: 0; font: 650 clamp(40px, 5vw, 60px)/1 var(--font-geist), sans-serif; letter-spacing: -0.04em; text-wrap: balance; }
 .ov-sub { margin: 0; max-width: 46ch; font: 400 16px/1.5 var(--font-geist), sans-serif; color: var(--text2); text-wrap: pretty; }
-.hero-field { display: flex; align-items: center; height: 56px; border-radius: 11px; background: var(--bg); border: 1px solid var(--acc-border); box-shadow: 0 0 0 4px var(--acc-tint); }
+.hero-field { display: flex; align-items: center; height: 56px; border-radius: 11px; background: var(--bg); border: 1px solid var(--line); box-shadow: none; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.hero-field:hover { border-color: color-mix(in oklch, var(--acc-border) 50%, var(--line)); }
+.hero-field:focus-within { border-color: var(--acc-border); box-shadow: 0 0 0 4px var(--acc-tint); }
 .hero-field[data-err="true"] { border-color: var(--down); }
 .hero-ca { padding: 0 4px 0 16px; font-size: 10px; font-weight: 500; letter-spacing: 0.08em; color: var(--dim); }
 .hero-field input { flex: 1; min-width: 0; height: 100%; padding: 0 10px; border: none; background: transparent; color: var(--text); font: 400 14px/1 var(--font-geist-mono), monospace; outline: none; }
@@ -903,3 +905,20 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 /* "+N more pools" on its own line under the pool name, so the name is not cut */
 .pool-name > span:has(.pool-more) { flex-wrap: wrap; row-gap: 3px; }
 .pool-name .pool-more { flex-basis: 100%; width: max-content; max-width: max-content; margin-left: 28px; padding: 0; border: 0; }
+
+/* ---------- video polish (9 December 2026) ---------- */
+/* sidebar: a soft violet wash from the left and a thin violet edge, on hover and (stronger) for the active entry;
+   the same on the collapsed sidebar's icon squares */
+.nav-item:hover { background: linear-gradient(90deg, color-mix(in oklch, var(--acc) 14%, transparent), transparent 85%); box-shadow: inset 2px 0 0 color-mix(in oklch, var(--acc) 55%, transparent); }
+.nav-item[data-active="true"] { background: linear-gradient(90deg, color-mix(in oklch, var(--acc) 26%, transparent), color-mix(in oklch, var(--acc) 4%, transparent) 90%); box-shadow: inset 2px 0 0 var(--acc); }
+.sidebar[data-collapsed="true"] .nav-item:hover, .sidebar[data-collapsed="true"] .nav-item[data-active="true"] { border-radius: 10px; }
+.nav-item.settings-gear:hover { box-shadow: none; }
+/* Strict / Loose: each button carries its tooltip; the switch looks as before */
+.seg-tip { flex: 1; display: flex; }
+.seg-tip > button { flex: 1; }
+/* foot: one line, links to CoinGecko */
+.powered { text-decoration: none; }
+.powered:hover { color: var(--text); }
+/* straight left edge for the violet rail (rounded only on the right) */
+.nav-item:hover, .nav-item[data-active="true"] { border-radius: 3px 10px 10px 3px; }
+.sidebar[data-collapsed="true"] .nav-item:hover, .sidebar[data-collapsed="true"] .nav-item[data-active="true"] { border-radius: 3px 10px 10px 3px; }

@@ -1,4 +1,5 @@
 "use client";
+import { Tooltip } from "./Tooltip";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -38,9 +39,10 @@ function NavLink({ item, path }: { item: Item; path: string }) {
 
 export type Def = "strict" | "default";
 /* The two survival definitions, as on the Method page */
+/* shown in a tooltip over each button (9 December 2026), no longer as a note under the switch */
 const DEF_TEXT: Record<Def, string> = {
-  strict: "Alive: in 24 h ≥ $5,000 volume and ≥ 25 traded minutes.",
-  default: "Alive: in 24 h ≥ $500 volume and ≥ 10 traded minutes.",
+  strict: "Strict: a token counts as alive while it has at least $5,000 of volume and 25 traded minutes in the past 24 h. The higher bar: only a sizeable market counts.",
+  default: "Loose: a token counts as alive while it has at least $500 of volume and 10 traded minutes in the past 24 h. The lower bar: small markets count too.",
 };
 
 /**
@@ -53,9 +55,8 @@ function Settings({ def, theme, onDef, onTheme }: { def: Def; theme: "dark" | "l
     <>
       <span className="menu-label">Survival definition</span>
       <div className="seg seg-full" role="radiogroup" aria-label="Survival definition">
-        {(["strict", "default"] as const).map((d) => (<button key={d} role="radio" aria-checked={def === d} data-on={def === d} onClick={() => onDef(d)}>{d === "strict" ? "Strict" : "Loose"}</button>))}
+        {(["strict", "default"] as const).map((d) => (<Tooltip key={d} className="seg-tip" text={DEF_TEXT[d]}><button role="radio" aria-checked={def === d} data-on={def === d} aria-label={DEF_TEXT[d]} onClick={() => onDef(d)}>{d === "strict" ? "Strict" : "Loose"}</button></Tooltip>))}
       </div>
-      <span className="settings-note">{DEF_TEXT[def]}</span>
       <span className="menu-label">Theme</span>
       <div className="seg seg-full" role="radiogroup" aria-label="Theme">
         {(["dark", "light"] as const).map((t) => (<button key={t} role="radio" aria-checked={theme === t} data-on={theme === t} onClick={() => onTheme(t)}>{t === "dark" ? "Dark" : "Light"}</button>))}
@@ -134,7 +135,7 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
               <div className="foot-links"><Link href="/method" onClick={() => setMenu(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solana Pulse?</button></div>
             </div>
           )}
-          <div className="sidebar-foot-text">Data by CoinGecko API · SoSoValue<br />Visual style after Coinlee</div>
+          <a className="sidebar-foot-text powered" href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">Powered by CoinGecko</a>
         </div>
       </aside>
       <div className="main">
