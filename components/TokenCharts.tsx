@@ -29,13 +29,14 @@ export function PriceVolume({ points, fitFrom, fitTo, label }: { points: Array<{
   const [hover, setHover] = useState<number | null>(null);
   if (points.length < 2) return null;
   const H = 210, VH = 60, gap = 10, pad = { l: 8, r: 64, t: 10 };
-  const t0 = points[0].t, t1 = points.at(-1)!.t;
+  /* a fixed 7-day axis (168 hourly slots ending at the running hour): a token with few traded hours keeps thin bars */
+  const t1 = Math.max(fitTo, points.at(-1)!.t), t0 = t1 - 167 * 3600;
   const lo = Math.min(...points.map((p) => p.close)), hi = Math.max(...points.map((p) => p.close));
   const vmax = Math.max(1e-9, ...points.map((p) => p.volume));
   const x = (t: number) => pad.l + ((t - t0) / Math.max(1, t1 - t0)) * (width - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - lo) / Math.max(1e-12, hi - lo)) * (H - pad.t - 6);
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
-  const bw = Math.max(1, (width - pad.l - pad.r) / points.length - 1);
+  const bw = Math.max(1, (width - pad.l - pad.r) / 168 - 1);
   const hp = hover !== null ? points[hover] : null;
   const nearest = (px: number) => points.reduce((b, p, i) => (Math.abs(x(p.t) - px) < Math.abs(x(points[b].t) - px) ? i : b), 0);
   const total = H + gap + VH + 18;

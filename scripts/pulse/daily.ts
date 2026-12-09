@@ -23,7 +23,7 @@ import { CATCHUP_DAYS, H, planCapture, runSpan, spanText, type Window } from "./
  *                  so missed days fill themselves)
  *  10. market      Solana categories, USDC/USDT supply on Solana, SOL market cap (2 calls; history starts 2 December 2026)
  *  11. cache       workspace_cache for the app
- *  12. logos       Token Info logos of the sampled tokens the pages show and lack one (at most 10 calls)
+ *  12. logos       Token Info logos of the sampled tokens the pages show and lack one (at most 10 calls for Highlights, 15 for the Token report start page)
  *  13. status      a summary into the log
  *
  * Each step's output goes to data/logs/<day>.log. A step that fails or meets the call budget does not stop the next.
@@ -101,8 +101,8 @@ ${quota.note}
   console.log(quota.note);
 }
 
-/* Calls kept after lifetimes for the market step (2) and logos (at most 10). */
-const AFTER_LIFETIMES_RESERVE = 20;
+/* Calls kept after lifetimes for the market step (2) and logos (at most 10 + 15). */
+const AFTER_LIFETIMES_RESERVE = 30;
 /* Calls one catch-up window needs at most: Token Info for each sampled pool (about 3,200 at the daily sample) plus the
  * page search. The 4 h window of 8 December 2026 took 5,145 with hourly candles for each pool too, which a window in
  * absolute time no longer reads (capture.ts). */

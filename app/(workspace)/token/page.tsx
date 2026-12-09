@@ -27,6 +27,9 @@ const hrs = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : v >= 1 ? `$${v.toFixed(2)}` : `$${v.toPrecision(3)}`);
 
+/* a card's empty state (Token report v2: a card never disappears) */
+const Empty = ({ text }: { text: string }) => <p className="tk2-empty">{text}</p>;
+
 /* "6 h later", "2 days later" */
 const later = (h: number) => (h < 48 ? `${h} h` : `${+(h / 24).toFixed(1)} days`);
 
@@ -45,7 +48,7 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
   const tries = [
     start?.fresh?.address ? { href: `/token?address=${start.fresh.address}`, symbol: start.fresh.symbol, image: start.fresh.image, note: "fresh pump.fun launch" } : null,
     start?.graduated?.address ? { href: `/token?address=${start.graduated.address}`, symbol: start.graduated.symbol, image: start.graduated.image, note: "graduated pump.fun token" } : null,
-    { href: `/token?address=${BONK}`, symbol: "BONK", image: null, note: "well-known memecoin" },
+    { href: `/token?address=${BONK}`, symbol: "BONK", image: "/logos/bonk.jpg", note: "well-known memecoin" },
   ].filter((x) => x !== null);
   return (
     <div className="content dz">
@@ -117,14 +120,18 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const ol = r.outlook;
   const atA = (a: number) => (a === 0 ? `Of ${cohortName} that had a real market` : `Of ${cohortName} still alive at ${gridLabel(a)}`);
   const ageNote = ol ? (Math.abs(r.launch.ageHours - ol.from) > 0.05 ? ` (this token: ${hrs(r.launch.ageHours)}; the curve is read on whole hours)` : "") : "";
+  /* The cohort card does not repeat the status (the Status KPI has it, Matej, 9 December 2026): its big number is the
+   * cohort's, or the age at death. */
   const cohortHead = !s.everAlive
-    ? { big: "Never alive", text: `This token never had a real market by the ${defLabel(def)} definition${r.cohort ? `, like ${(100 - r.cohort.everAlivePct).toFixed(0)}% of sampled ${cohortName}` : ""}.` }
+    ? (r.cohort
+      ? { big: `${(100 - r.cohort.everAlivePct).toFixed(0)}%`, text: `of sampled ${cohortName} never had a real market by the ${defLabel(def)} definition either.` }
+      : { big: "–", text: "We don't sample this launchpad yet, so there is no cohort to compare with." })
     : s.alive
       ? (ol?.kind === "ok"
         ? { big: pct(ol.head.share), text: `${atA(ol.from)}${ageNote}, this many were still alive ${later(ol.to - ol.from)} later:` }
         : ol?.kind === "tooFew"
           ? { big: "–", text: `${atA(ol.from)}${ageNote}: too few tokens observed this long yet (${ol.k} alive at ${gridLabel(ol.at)} so far).` }
-          : { big: "Alive", text: lp ? `No ${cohortName} curve to compare with yet.` : "We don't sample this launchpad yet, so there is no cohort to compare with." })
+          : { big: "–", text: lp ? `No ${cohortName} curve to compare with yet.` : "We don't sample this launchpad yet, so there is no cohort to compare with." })
       : { big: `Died at ${hrs(s.lifetimeHours)}`, text: `Its last real trade came ${hrs(s.lifetimeHours)} after launch${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.share)} of ${cohortName} were still alive at that age` : ""}.` };
 
   /* Status, its reason, and one sentence from the live numbers only */
@@ -133,14 +140,16 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     ? (s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade ${utc(s.lastRealAt)}` : "no 24 h window met the definition")
     : s.byPools ? "its pools traded in the last 24 h" : s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition";
   const hourTrades = v.flow.h1.buys + v.flow.h1.sells;
+  const dayTrades = v.flow.h24.buys + v.flow.h24.sells;
   const hl = v.halfLife;
   const hlText = (h: number) => (h < 72 ? `${h.toFixed(h < 10 ? 1 : 0)}h` : `${(h / 24).toFixed(1)}d`);
   const f24 = v.flow.h24;
-  const pk = v.peak;
+  /* no trade in 72 h: no "from peak" (a stale last price against old closes says nothing) */
+  const pk = v.traded72 ? v.peak : null;
   const verdict = [
     `$${sym} ${s.alive ? "is alive" : s.everAlive ? "is dead" : "never had a real market"}${s.alive && hourTrades > 0 ? `, with ${int(hourTrades)} trades in the last hour` : ""}.`,
     hl.kind === "halving" ? `Its hourly volume halves every ${hlText(hl.hours)} at the pace of the last 72 hours.` : hl.kind === "growing" ? "Its hourly volume rose over the last 72 hours." : "",
-    f24.buyers + f24.sellers > 0 ? (f24.buyers >= f24.sellers ? `Buyers outnumber sellers ${int(f24.buyers)} to ${int(f24.sellers)} over 24 h.` : `Sellers outnumber buyers ${int(f24.sellers)} to ${int(f24.buyers)} over 24 h.`) : "",
+    f24.buyers + f24.sellers > 0 ? (f24.buyers >= f24.sellers ? `Buyers outnumber sellers ${int(f24.buyers)} to ${int(f24.sellers)} over 24 h.` : `Sellers outnumber buyers ${int(f24.sellers)} to ${int(f24.buyers)} over 24 h.`) : "No trades in the last 24 h.",
     pk && pk.fromPeak !== null && pk.fromPeak < -0.005 ? `The price is ${Math.round(-pk.fromPeak * 100)}% below its ${pk.source === "ath" ? "all-time high" : pk.source === "launch" ? "peak since launch" : "highest hourly close we can read"} of ${priceText(pk.price)} (${day(pk.at)}).` : "",
   ].filter(Boolean).join(" ");
   const share = `$${sym}: ${statusWord} by the ${defLabel(def)} definition. ${hl.kind === "halving" ? `Hourly volume halves every ${hlText(hl.hours)}. ` : ""}Data by CoinGecko API, via Solana Pulse`;
@@ -153,35 +162,19 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
 
   const faq = [
     { q: "What is the volume half-life?", a: <p>{`We add up the hourly volume of its top pools (${v.hourPools.join(", ")}) and fit a straight line through the logarithm of each of the last 72 complete hours that had trades (the hour still running is left out). If the line slopes down and at least 24 hours had trades, the half-life is how long hourly volume takes to halve at that pace. If it slopes up, the card says “Volume growing”. It describes the last three days, not the future.`}</p> },
-    { q: "Where do buys, sells and holders come from?", a: <p>Buys, sells, buyers and sellers per window are CoinGecko&apos;s counts for each of its top pools, added up (a wallet that trades in two pools counts in both). Holders, their trend and the distribution come from CoinGecko Token Info and its holders chart. Top traders are CoinGecko&apos;s top 50 wallets by realized PnL; &ldquo;fully exited&rdquo; means no balance left.</p> },
-    { q: "What is “from peak”?", a: <p>For a coin listed on CoinGecko, the current price against its all-time high. Otherwise against the highest hourly close of its top pool that we can read (up to about 41 days back; from launch for a young token).</p> },
+    { q: "Where do buys, sells and holders come from?", a: <p>Buys, sells, buyers and sellers per window are CoinGecko&apos;s counts for each of its top pools, added up (a wallet that trades in two pools counts in both). Holders, their trend and the distribution come from CoinGecko Token Info and its holders chart. Top traders are CoinGecko&apos;s top 50 wallets by realized PnL, where CoinGecko has them; &ldquo;fully exited&rdquo; means no balance left.</p> },
+    { q: "What is “from peak”?", a: <p>For a coin listed on CoinGecko, the current price against its all-time high. Otherwise against the highest hourly close of its top pool that we can read (up to about 41 days back; from launch for a young token). With no trade in the last 72 hours there is no current price to compare, so the card says so.</p> },
     { q: "How is “X% were still alive later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours) that were read long enough after creation to reach the later age, the share that was still alive then: k of n, with a 95% Wilson interval on the same counts. One launchpad, so no weights. A later age is shown only with at least ${MIN_ALIVE} tokens alive.`}</p> },
     { q: "Why is there no cohort for a graduated pump.fun token?", a: <p>When a pump.fun token graduates it moves to a PumpSwap pool. Most new PumpSwap pools in our sample are not graduated pump.fun tokens, so they are no cohort of graduates. We don&apos;t have a reliable cohort for graduated tokens yet.</p> },
     { q: "Why is there no age for some tokens?", a: <p>The age counts from the launch pool. For old tokens that pool is often no longer among the top pools CoinGecko lists, and many old pools carry the date CoinGecko re-indexed them. So when the oldest top pool is not a launchpad&apos;s, the report shows that pool&apos;s date instead of an age. A graduated pump.fun token shows its graduation only when CoinGecko gives the graduation time.</p> },
     { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the survival curves. Buyers are not visible in candles, so the buyer condition is not checked here. A token whose own pools show the definition's volume and trades in the last 24 h, still trading at its hourly pace in the last 6 h, is never called dead.`}</p> },
     { q: "Is this a forecast?", a: <p>No. Every number is a record of what happened: this token&apos;s own trades, and what happened to tokens like it in our sample. Not financial advice.</p> },
-    { q: "How fresh is the report?", a: <p>{`Read live: ${v.calls} CoinGecko calls for this report (token and pools, Token Info, holders chart, top traders, minute and hourly candles${pk?.source === "ath" ? ", the coin's all-time high" : ""}). A response is reused for at most 60 seconds and never after that.`}</p> },
+    { q: "How fresh is the report?", a: <p>{`Read live: ${v.calls} CoinGecko calls for this report (token and pools, Token Info, holders chart, top traders, minute and hourly candles${v.peak?.source === "ath" ? ", the coin's all-time high" : ""}). A response is reused for at most 60 seconds and never after that.`}</p> },
   ].filter((f) => (young ? !/no age for some/.test(f.q) : !/still alive later/.test(f.q)) && (r.graduated || !/graduated pump.fun token/.test(f.q)));
 
-  const flowPanel = (
-    <section className="panel panel-pad tk2-panel">
-      <div className="tk2-head"><b>Buy / sell pressure</b><span className="src">top pools added up</span></div>
-      {FLOW_WINDOWS.map((w) => {
-        const x = v.flow[w], all = x.buys + x.sells;
-        return (
-          <div key={w} className="tk2-flow">
-            <div className="tk2-flow-top"><span className="kicker">{WINDOW[w]}</span><span className="kpi-sub">{`${int(x.buyers)} buyers · ${int(x.sellers)} sellers`}</span></div>
-            <div className="tk2-flow-bar" role="img" aria-label={`${WINDOW[w]}: ${int(x.buys)} buys, ${int(x.sells)} sells`}>
-              {all > 0 ? <><span style={{ flex: x.buys, background: "var(--up)" }} /><span style={{ flex: x.sells, background: "var(--down)" }} /></> : <span style={{ flex: 1, background: "var(--chip)" }} />}
-            </div>
-            <div className="tk2-flow-top mono"><span>{`${int(x.buys)} buys`}</span><span>{`${int(x.sells)} sells`}</span></div>
-          </div>
-        );
-      })}
-    </section>
-  );
   return (
     <div className="content dz tk2">
+      {/* a) header */}
       <header className="page-head">
         <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
           <TokenLogo src={r.image} symbol={sym} size={48} />
@@ -190,7 +183,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
               <h1 className="page-title">${sym}</h1>
               {r.name && r.name.replace(/^\$+/, "") !== sym && <span className="tk2-name">{r.name}</span>}
               {r.priceUsd !== null && <span className="tk2-price">{priceText(r.priceUsd)}</span>}
-              {v.change24 !== null && <span className={`tk2-ch ${v.change24 >= 0 ? "up" : "down"}`}>{`${v.change24 >= 0 ? "+" : "−"}${Math.abs(v.change24).toFixed(1)}% 24h`}</span>}
+              {/* no trade in 24 h: no 24 h change (CoinGecko's 0.0% only means no new price) */}
+              {v.change24 !== null && dayTrades > 0 ? <span className={`tk2-ch ${v.change24 >= 0 ? "up" : "down"}`}>{`${v.change24 >= 0 ? "+" : "−"}${Math.abs(v.change24).toFixed(1)}% 24h`}</span> : <span className="tk2-ch">– 24h</span>}
             </div>
             <p className="page-sub mono" style={{ fontSize: 12, margin: 0 }}>{r.address}</p>
           </div>
@@ -201,32 +195,37 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </div>
       </header>
 
+      {/* b) one sentence and three KPIs, one card */}
       <section className="panel tk2-status">
-        <div className="tk2-status-top">
-          <div className="tk2-status-line">
+        <p className="tk2-verdict">{verdict}</p>
+        <div className="tk2-kpis">
+          <div className="kpi">
             <span className="kicker">Status · {defLabel(def)}<Info text={`${defLabel(def)}: ${DEFINITIONS[def].minVolumeUsd.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })} volume and ${DEFINITIONS[def].minTrades} traded minutes in a 24 h window; alive while it still trades at that pace, with a real trade within the last 6 hours.`} /></span>
-            <b className={s.alive ? "up" : "down"}>{statusWord}</b>
+            <span className={`kpi-value ${s.alive ? "up" : "down"}`}>{statusWord}</span>
             <span className="kpi-sub">{why}</span>
           </div>
-          <p className="tk2-verdict">{verdict}</p>
-        </div>
-        <div className="tk2-kpis">
-          <div className="kpi"><span className="kicker">Status</span><span className={`kpi-value ${s.alive ? "up" : "down"}`}>{statusWord}</span><span className="kpi-sub">{`${int(hourTrades)} trades in the last hour · top pools`}</span></div>
           <div className="kpi">
             <span className="kicker">Volume half-life<Info text="A straight line through the logarithm of hourly volume (top pools added up) over the last 72 complete hours that had trades. Shown when the line slopes down and at least 24 hours had trades: the time hourly volume takes to halve at that pace. A record of the last three days, not a forecast." /></span>
             <span className="kpi-value">{hl.kind === "halving" ? hlText(hl.hours) : hl.kind === "growing" ? "Volume growing" : "Too little trading"}</span>
             <span className="kpi-sub">{hl.kind === "halving" ? `hourly volume halves every ${hlText(hl.hours)} at this pace · ${hl.points} of 72 h traded` : hl.kind === "growing" ? `hourly volume rose over the last 72 h, no half-life · ${hl.points} of 72 h traded` : `${hl.points} of the last 72 hours had trades; ${HALF_LIFE_MIN_POINTS} needed`}</span>
           </div>
-          {pk && pk.fromPeak !== null && (
-            <div className="kpi">
-              <span className="kicker">From peak</span>
-              <span className={`kpi-value ${pk.fromPeak < -0.005 ? "down" : ""}`}>{pk.fromPeak < -0.005 ? `−${Math.round(-pk.fromPeak * 100)}%` : pk.source === "ath" ? "At its peak" : "At its high"}</span>
-              <span className="kpi-sub">{pk.fromPeak >= -0.005 && pk.source !== "ath" ? `price now at or above every hourly close since ${day(pk.source === "launch" ? r.launch.createdAt : pk.fromAt)}` : pk.source === "ath" ? `all-time high ${priceText(pk.price)} on ${day(pk.at)} (CoinGecko)` : pk.source === "launch" ? `peak ${priceText(pk.price)} on ${day(pk.at)}, hourly close since launch` : `highest hourly close ${priceText(pk.price)} on ${day(pk.at)}, since ${day(pk.fromAt)}`}</span>
-            </div>
-          )}
+          <div className="kpi">
+            <span className="kicker">From peak</span>
+            {!v.traded72 ? (
+              <><span className="kpi-value">No recent trades</span><span className="kpi-sub">no trade in the last 72 h</span></>
+            ) : pk && pk.fromPeak !== null ? (
+              <>
+                <span className={`kpi-value ${pk.fromPeak < -0.005 ? "down" : ""}`}>{pk.fromPeak < -0.005 ? `−${Math.round(-pk.fromPeak * 100)}%` : pk.source === "ath" ? "At its peak" : "At its high"}</span>
+                <span className="kpi-sub">{pk.fromPeak >= -0.005 && pk.source !== "ath" ? `price now at or above every hourly close since ${day(pk.source === "launch" ? r.launch.createdAt : pk.fromAt)}` : pk.source === "ath" ? `all-time high ${priceText(pk.price)} on ${day(pk.at)} (CoinGecko)` : pk.source === "launch" ? `peak ${priceText(pk.price)} on ${day(pk.at)}, hourly close since launch` : `highest hourly close ${priceText(pk.price)} on ${day(pk.at)}, since ${day(pk.fromAt)}`}</span>
+              </>
+            ) : (
+              <><span className="kpi-value">–</span><span className="kpi-sub">no price history to compare with</span></>
+            )}
+          </div>
         </div>
       </section>
 
+      {/* c) launch cohort */}
       {young ? (
         <section className="panel panel-pad tk2-cohort">
           <div className="tk2-cohort-head">
@@ -235,8 +234,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           </div>
           <div className="tk2-cohort-body">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{cohortHead.text}</p>
               <span className="tk2-big">{cohortHead.big}</span>
+              <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{cohortHead.text}</p>
               {s.alive && ol?.kind === "ok" && <span className="src">{`${countsText(ol.head)} · a record, not a forecast`}</span>}
             </div>
             <div className="tk2-peak">
@@ -264,60 +263,74 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </div>
       )}
 
-      {v.week.length > 1 ? (
-        <div className="tk2-row2">
-        <>
-          <section className="panel panel-pad tk2-panel">
-            <div className="tk2-head"><b>Price and volume, last 7 days</b><span className="src">{`hourly · price: ${v.hourPools[0]} · volume: ${v.hourPools.length > 1 ? "top pools added up" : "top pool"}`}</span></div>
-            <PriceVolume points={v.week} fitFrom={hl.from} fitTo={hl.to} label={`$${sym} hourly price and volume, last 7 days`} />
-          </section>
-        </>
-          {flowPanel}
-        </div>
-      ) : null}
+      {/* d) price and volume, full width */}
+      <section className="panel panel-pad tk2-panel">
+        <div className="tk2-head"><b>Price and volume, last 7 days</b><span className="src">{`hourly · price: ${v.hourPools[0] ?? "top pool"} · volume: ${v.hourPools.length > 1 ? "top pools added up" : "top pool"}`}</span></div>
+        {v.week.length > 1 ? <PriceVolume points={v.week} fitFrom={hl.from} fitTo={hl.to} label={`$${sym} hourly price and volume, last 7 days`} /> : <Empty text="No trades in the last 7 days." />}
+      </section>
 
-      <div className="tk2-row3">
-        {v.week.length > 1 ? null : flowPanel}
-        {v.holders && (
-          <section className="panel panel-pad tk2-panel">
-            <b>Holders</b>
-            <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
-              <span className="tk2-num">{int(v.holders.count)}</span>
-              {holdersChange && <span className={`kpi-sub ${holdersChange.pct >= 0 ? "up" : "down"}`}>{`${holdersChange.pct >= 0 ? "+" : "−"}${Math.abs(holdersChange.pct * 100).toFixed(1)}% in ${holdersChange.days} d`}</span>}
-            </div>
-            {v.holders.chart.length > 1 && <HoldersLine points={v.holders.chart} label={`$${sym} holders per day`} />}
-            {v.holders.dist.length > 0 && (
-              <>
-                <div className="tk2-dist" role="img" aria-label={v.holders.dist.map((d) => `${d.label} ${d.pct.toFixed(1)}%`).join(", ")}>
-                  {v.holders.dist.map((d, k) => <span key={d.label} title={`${d.label}: ${d.pct.toFixed(1)}% of supply`} style={{ flex: Math.max(d.pct, 0.5), background: DIST[k] }} />)}
+      {/* e) four cards of equal height */}
+      <div className="tk2-row4">
+        <section className="panel panel-pad tk2-panel">
+          <div className="tk2-head"><b>Buy / sell pressure</b><span className="src">top pools added up</span></div>
+          {FLOW_WINDOWS.map((w) => {
+            const x = v.flow[w], all = x.buys + x.sells;
+            return (
+              <div key={w} className="tk2-flow">
+                <div className="tk2-flow-top"><span className="kicker">{WINDOW[w]}</span><span className="kpi-sub">{`${int(x.buyers)} buyers · ${int(x.sellers)} sellers`}</span></div>
+                <div className="tk2-flow-bar" role="img" aria-label={`${WINDOW[w]}: ${int(x.buys)} buys, ${int(x.sells)} sells`}>
+                  {all > 0 ? <><span style={{ flex: x.buys, background: "var(--up)" }} /><span style={{ flex: x.sells, background: "var(--down)" }} /></> : <span style={{ flex: 1, background: "var(--chip)" }} />}
                 </div>
-                <div className="tk2-legend">{v.holders.dist.map((d, k) => <span key={d.label}><i style={{ background: DIST[k] }} />{`${d.label} ${d.pct.toFixed(1)}%`}</span>)}</div>
-                <span className="src">share of supply held by the largest wallets (CoinGecko)</span>
-              </>
-            )}
-            {(mint || freeze) && <div className="tk2-chips">{mint && <span className="tk2-chip">{`Mint authority: ${mint}`}</span>}{freeze && <span className="tk2-chip">{`Freeze authority: ${freeze}`}</span>}</div>}
-          </section>
-        )}
+                <div className="tk2-flow-top mono"><span>{`${int(x.buys)} buys`}</span><span>{`${int(x.sells)} sells`}</span></div>
+              </div>
+            );
+          })}
+        </section>
+        <section className="panel panel-pad tk2-panel">
+          <b>Holders</b>
+          {v.holders ? (
+            <>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
+                <span className="tk2-num">{int(v.holders.count)}</span>
+                {holdersChange && <span className={`kpi-sub ${holdersChange.pct >= 0 ? "up" : "down"}`}>{`${holdersChange.pct >= 0 ? "+" : "−"}${Math.abs(holdersChange.pct * 100).toFixed(1)}% in ${holdersChange.days} d`}</span>}
+              </div>
+              {v.holders.chart.length > 1 && <HoldersLine points={v.holders.chart} label={`$${sym} holders per day`} />}
+              {v.holders.dist.length > 0 && (
+                <>
+                  <div className="tk2-dist" role="img" aria-label={v.holders.dist.map((d) => `${d.label} ${d.pct.toFixed(1)}%`).join(", ")}>
+                    {v.holders.dist.map((d, k) => <span key={d.label} title={`${d.label}: ${d.pct.toFixed(1)}% of supply`} style={{ flex: Math.max(d.pct, 0.5), background: DIST[k] }} />)}
+                  </div>
+                  <div className="tk2-legend">{v.holders.dist.map((d, k) => <span key={d.label}><i style={{ background: DIST[k] }} />{`${d.label} ${d.pct.toFixed(1)}%`}</span>)}</div>
+                  <span className="src">share of supply held by the largest wallets</span>
+                </>
+              )}
+            </>
+          ) : <Empty text="No holder data for this token yet." />}
+          {(mint || freeze) && <div className="tk2-chips">{mint && <span className="tk2-chip">{`Mint: ${mint}`}</span>}{freeze && <span className="tk2-chip">{`Freeze: ${freeze}`}</span>}</div>}
+        </section>
         <section className="panel panel-pad tk2-panel">
           <b>Liquidity</b>
           <div className="tk2-stat"><span className="kicker">Total, all pools</span><span className="tk2-num">{usd(v.liquidity)}</span></div>
-          {r.fdvUsd ? <div className="tk2-stat"><span className="kicker">Liquidity / FDV</span><span className="tk2-num">{`${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%`}</span><span className="kpi-sub">{`FDV ${usd(r.fdvUsd)}`}</span></div> : null}
+          {r.fdvUsd ? <div className="tk2-stat"><span className="kicker">Liquidity / FDV</span><span className="tk2-num">{`${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%`}</span><span className="kpi-sub">{`FDV ${usd(r.fdvUsd)}`}</span></div> : <span className="kpi-sub">no FDV from CoinGecko</span>}
         </section>
-        {v.traders && (
-          <section className="panel panel-pad tk2-panel">
-            <b style={{ display: "inline-flex", alignItems: "center" }}>{`Top ${v.traders.n} traders`}<Info text="CoinGecko's top wallets by realized PnL. In profit: realized plus unrealized PnL above zero. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." /></b>
-            <div style={{ display: "flex", gap: 28 }}>
-              <div className="tk2-stat"><span className="kicker">In profit</span><span className="tk2-num">{`${v.traders.inProfit} / ${v.traders.n}`}</span></div>
-              <div className="tk2-stat"><span className="kicker">Fully exited</span><span className="tk2-num">{`${v.traders.exited} / ${v.traders.n}`}</span></div>
-            </div>
-            <table className="table tk2-traders">
-              <thead><tr><th>Wallet</th><th>PnL</th><th>Holds</th></tr></thead>
-              <tbody>{v.traders.rows.map((w) => (<tr key={w.address} style={{ cursor: "default" }}><td className="mono">{`${w.address.slice(0, 4)}…${w.address.slice(-4)}`}</td><td>{signedUsd(w.pnl)}</td><td>{w.holds === null ? "–" : `${Math.round(w.holds * 100)}%`}</td></tr>))}</tbody>
-            </table>
-          </section>
-        )}
+        <section className="panel panel-pad tk2-panel">
+          <b style={{ display: "inline-flex", alignItems: "center" }}>{v.traders ? `Top ${v.traders.n} trader${v.traders.n === 1 ? "" : "s"}` : "Top traders"}<Info text="CoinGecko's top wallets by realized PnL. In profit: realized plus unrealized PnL above zero. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." /></b>
+          {v.traders ? (
+            <>
+              <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
+                <div className="tk2-stat"><span className="kicker">In profit</span><span className="tk2-num">{`${v.traders.inProfit} / ${v.traders.n}`}</span></div>
+                <div className="tk2-stat"><span className="kicker">Fully exited</span><span className="tk2-num">{`${v.traders.exited} / ${v.traders.n}`}</span></div>
+              </div>
+              <table className="table tk2-traders">
+                <thead><tr><th>Wallet</th><th>PnL</th><th>Holds</th></tr></thead>
+                <tbody>{v.traders.rows.map((w) => (<tr key={w.address} style={{ cursor: "default" }}><td className="mono">{`${w.address.slice(0, 4)}…${w.address.slice(-4)}`}</td><td>{signedUsd(w.pnl)}</td><td>{w.holds === null ? "–" : `${Math.round(w.holds * 100)}%`}</td></tr>))}</tbody>
+              </table>
+            </>
+          ) : <Empty text="Not available for this token (CoinGecko returns no top traders for it)." />}
+        </section>
       </div>
 
+      {/* f) pools */}
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">Pools</h2></div>
           <table className="table" style={{ fontSize: 12.5 }}>
@@ -327,7 +340,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           <span className="src">top pools · live</span>
       </section>
       <Faq title="About Token report" items={faq} />
-      <footer className="src">{`Data: CoinGecko on-chain API (token, pools, Token Info, holders chart, top traders, minute and hourly OHLCV)${pk?.source === "ath" ? " and the coin's all-time high" : ""} · status and cohort by Solana Pulse · read live, ${v.calls} CoinGecko calls · not financial advice.`}</footer>
+      <footer className="src">{`Data: CoinGecko on-chain API (token, pools, Token Info, holders chart, top traders, minute and hourly OHLCV)${v.peak?.source === "ath" ? " and the coin's all-time high" : ""} · status and cohort by Solana Pulse · read live, ${v.calls} CoinGecko calls · not financial advice.`}</footer>
     </div>
   );
 }

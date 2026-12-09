@@ -1284,7 +1284,11 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       ...(fresh ? { "newest sampled pump.fun": fresh.token_address } : {}),
       /* graduated pump.fun, with CoinGecko's graduation time (2 Dec 2026) */
       "graduated TIT": "3kBoWjnbVrfHiPtj1D6GQk5ARKkPYkjAYCPnMXvipump",
+      /* a young pump.fun token that died, and one never alive (2 Dec 2026 sample) */
+      "dead young jelq": "2ZxSEvE7uUkfcXtm5Fofx2nDoN1vdv5ZJNMqHtirLaSj", "never alive MAPLE": "CH4jaTQSrYkrAV99V2taD7bqyXbV1RUMAinxmgLPt9gk",
     };
+    /* v2 layout (9 December 2026): every card always there, in this order; the status word once (the Status KPI) */
+    const ORDER = [/Price and volume, last 7 days/, /Buy \/ sell pressure/, />Holders</, />Liquidity</, />Top (?:\d+ )?traders?</, />Pools</];
     /* Token report v2 (9 December 2026), checked independently on the same live page:
      * - volume half-life: the base-token top pools by 24 h volume (the first, plus any with >= 5% of the total, at most
      *   2), their hourly candles added up by hour, the last 72 complete hours with trades; a least-squares slope of
@@ -1353,6 +1357,15 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const distOk = dist.length === 0 || Math.abs(distSum - 100) <= 0.5;
       if (!distOk) wrong.push(`${name}: holder distribution adds up to ${distSum.toFixed(2)}% (${dist.length} parts)`);
       const calls = Number(html.match(/read live, (\d+) CoinGecko calls/)?.[1] ?? NaN);
+      /* layout: all cards, in order; one status word in a KPI; the cohort's big text is never the status */
+      const at = ORDER.map((h) => html.search(h));
+      if (at.some((i) => i < 0) || at.some((i, k) => k > 0 && i < at[k - 1])) wrong.push(`${name}: cards missing or out of order (${ORDER.map((h, k) => `${h.source}@${at[k]}`).join(", ")})`);
+      const statusValues = [...html.matchAll(/kpi-value (?:up|down)">(Alive|Dead|Never alive)</g)].length;
+      if (statusValues !== 1 || html.includes("tk2-status-line") || /tk2-big">(Alive|Dead|Never alive)</.test(html)) wrong.push(`${name}: status shown ${statusValues} times in KPIs or repeated in the cohort card`);
+      /* no trade in 72 h → "No recent trades"; none in 24 h → "– 24h" in the header */
+      const traded72 = lists.some((l) => l.some((c) => c[0] >= Date.now() / 1000 - 72 * 3600 && c[5] > 0));
+      if (!traded72 && !html.includes(">No recent trades<")) wrong.push(`${name}: no trade in 72 h but From peak is not "No recent trades"`);
+      if (sums.h24.buys + sums.h24.sells === 0 && !html.includes(">– 24h<")) wrong.push(`${name}: no trade in 24 h but the header shows a 24 h change`);
       console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), shows "${ageCard}"; half-life page "${onPage}", here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}; 24 h buys/sells page ${pageBuys[3]}/${pageSells[3]}, pools ${sums.h24.buys}/${sums.h24.sells}; holders ${dist.length ? `${distSum.toFixed(2)}%` : "no distribution"}; ${calls} calls${bad || badAge || !flowOk || !hlOk || !distOk ? " → WRONG" : ""}`);
     }
     if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }

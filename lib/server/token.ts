@@ -177,6 +177,8 @@ export async function tokenReport(address: string, def: Def) {
         change24: main.change24,
         flow: sumFlow(pools),
         halfLife,
+        /* any trade in the last 72 h (hourly candles of the top pools, the running hour included) */
+        traded72: summed.some((h) => h.t >= now - 72 * 3600 && h.v > 0),
         week: top.filter((c) => c[0] >= weekFrom).map((c) => ({ t: c[0], close: c[4], volume: volByHour.get(c[0]) ?? c[5] })),
         hourPools: hourPools.map((p) => p.name),
         peak: peak && price ? { ...peak, fromPeak: fromPeak(price, peak.price) } : null,
