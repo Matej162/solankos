@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { tipAt } from "@/lib/chart-tip";
+import { Info } from "@/components/Tooltip";
 
 /* Token report v2 charts (9 December 2026): live CoinGecko hourly candles and holder counts, nothing estimated. */
 
@@ -20,48 +21,98 @@ const money = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 
 import { priceText } from "@/lib/core/token-metrics";
 const when = (t: number) => new Date(t * 1000).toUTCString().slice(5, 22) + " UTC";
 
+type Candle = { t: number; close: number; volume: number };
+const RANGE_LABEL = { "7D": "last 7 days", "30D": "last 30 days", ALL: "all time" } as const;
+type ChartRange = keyof typeof RANGE_LABEL;
+
 /**
- * Price (top pool, hourly close) over hourly volume (top pools summed), last 7 days. The hours used for the half-life
- * fit (the last 72 complete hours) are drawn brighter. Crosshair tooltip on hover or focus, arrow keys step.
+ * Price and volume (Matej, 9 December 2026), with 7D · 30D · ALL in the card's head:
+ * - 7D: hourly, price of the top pool, volume of the top pools added up; the hours of the half-life fit (the last 72
+ *   complete hours) brighter;
+ * - 30D: the top pool's hourly candles in 4 h buckets (already read for the report, no call);
+ * - ALL: the top pool's daily candles, one call only when picked (/api/token/candles, 60 s cache).
+ * Crosshair (vertical at the candle, horizontal at the cursor) and a tooltip that follows the mouse, as on SOL ETF.
  */
-export function PriceVolume({ points, fitFrom, fitTo, label }: { points: Array<{ t: number; close: number; volume: number }>; fitFrom: number; fitTo: number; label: string }) {
+export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info }: { week: Candle[]; month: Candle[]; pool: string | null; fitFrom: number; fitTo: number; sym: string; info: string }) {
   const [ref, width] = useWidth(640);
-  const [hover, setHover] = useState<number | null>(null);
-  if (points.length < 2) return null;
+  const [range, setRange] = useState<ChartRange>("7D");
+  const [all, setAll] = useState<Candle[] | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [hover, setHover] = useState<{ i: number; mx: number; my: number } | null>(null);
+  const pick = (r: ChartRange) => {
+    setRange(r);
+    setHover(null);
+    if (r === "ALL" && !all && pool && state !== "loading") {
+      setState("loading");
+      fetch(`/api/token/candles?pool=${pool}`).then((res) => (res.ok ? res.json() : Promise.reject(res.status)))
+        .then((d: { points: Candle[] }) => { setAll(d.points); setState("idle"); }).catch(() => setState("error"));
+    }
+  };
+  const points = range === "7D" ? week : range === "30D" ? month : all ?? [];
   const H = 210, VH = 60, gap = 10, pad = { l: 8, r: 64, t: 10 };
-  /* a fixed 7-day axis (168 hourly slots ending at the running hour): a token with few traded hours keeps thin bars */
-  const t1 = Math.max(fitTo, points.at(-1)!.t), t0 = t1 - 167 * 3600;
-  const lo = Math.min(...points.map((p) => p.close)), hi = Math.max(...points.map((p) => p.close));
+  const step = range === "7D" ? 3600 : range === "30D" ? 14_400 : 86_400;
+  /* a fixed axis for 7D and 30D (slots ending at the newest bucket), the whole history for ALL */
+  const slots = range === "7D" ? 168 : range === "30D" ? 180 : Math.max(2, points.length ? Math.round((points.at(-1)!.t - points[0].t) / step) + 1 : 2);
+  const t1 = points.length ? (range === "7D" ? Math.max(fitTo, points.at(-1)!.t) : points.at(-1)!.t) : 0, t0 = t1 - (slots - 1) * step;
+  const lo = points.length ? Math.min(...points.map((p) => p.close)) : 0, hi = points.length ? Math.max(...points.map((p) => p.close)) : 1;
   const vmax = Math.max(1e-9, ...points.map((p) => p.volume));
-  const x = (t: number) => pad.l + ((t - t0) / Math.max(1, t1 - t0)) * (width - pad.l - pad.r);
+  const plotW = width - pad.l - pad.r;
+  const x = (t: number) => pad.l + ((t - t0) / Math.max(1, t1 - t0)) * plotW;
   const y = (v: number) => pad.t + (1 - (v - lo) / Math.max(1e-12, hi - lo)) * (H - pad.t - 6);
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
-  const bw = Math.max(1, (width - pad.l - pad.r) / 168 - 1);
-  const hp = hover !== null ? points[hover] : null;
-  const nearest = (px: number) => points.reduce((b, p, i) => (Math.abs(x(p.t) - px) < Math.abs(x(points[b].t) - px) ? i : b), 0);
+  const bw = Math.max(1, plotW / slots - 1);
   const total = H + gap + VH + 18;
+  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const mx = ((e.clientX - r.left) / r.width) * width, my = e.clientY - r.top;
+    if (!points.length || mx < pad.l || mx > width - pad.r || my > H + gap + VH) { setHover(null); return; }
+    const i = points.reduce((b, p, k) => (Math.abs(x(p.t) - mx) < Math.abs(x(points[b].t) - mx) ? k : b), 0);
+    setHover({ i, mx, my });
+  };
+  const hp = hover ? points[hover.i] : null;
+  const first = points[0]?.t;
+  const axisNote = range === "7D" ? "volume per hour · brighter = last 72 h used for the half-life" : range === "30D" ? "price and volume per 4 h, top pool" : "price and volume per day, top pool";
+  const day = (t: number) => new Date(t * 1000).toUTCString().slice(5, 16);
   return (
-    <div ref={ref} style={{ position: "relative" }}>
-      <svg className="chart-svg" viewBox={`0 0 ${width} ${total}`} height={total} role="img" aria-label={label} tabIndex={0}
-        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(nearest(((e.clientX - r.left) / r.width) * width)); }}
-        onMouseLeave={() => setHover(null)} onFocus={() => setHover(points.length - 1)} onBlur={() => setHover(null)}
-        onKeyDown={(e) => { if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? 0) - 1)); if (e.key === "ArrowRight") setHover((h) => Math.min(points.length - 1, (h ?? -1) + 1)); }}>
-        <defs><linearGradient id="tk-pv" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#9945FF" /><stop offset="1" stopColor="#14F195" /></linearGradient></defs>
-        {[hi, (hi + lo) / 2, lo].map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={width - pad.r + 6} y={y(v) + 3.5}>{priceText(v)}</text></g>))}
-        <path d={`${line}L${x(t1).toFixed(1)},${H}L${x(t0).toFixed(1)},${H}Z`} fill="url(#tk-pv)" opacity={0.1} />
-        <path d={line} fill="none" stroke="url(#tk-pv)" strokeWidth={2} strokeLinejoin="round" />
-        {points.map((p) => {
-          const h = Math.max(1, (p.volume / vmax) * VH);
-          const inFit = p.t >= fitFrom && p.t < fitTo;
-          return <rect key={p.t} x={x(p.t) - bw / 2} y={H + gap + VH - h} width={bw} height={h} rx={1} fill="var(--acc)" opacity={inFit ? 0.85 : 0.3} />;
-        })}
-        <text className="chart-axis" x={pad.l} y={total - 3}>7d ago</text>
-        <text className="chart-axis" x={(width - pad.r) / 2} y={total - 3} textAnchor="middle">volume per hour · brighter = last 72 h used for the half-life</text>
-        <text className="chart-axis" x={width - pad.r} y={total - 3} textAnchor="end">now</text>
-        {hp && <line x1={x(hp.t)} x2={x(hp.t)} y1={pad.t} y2={H + gap + VH} stroke="var(--muted)" strokeDasharray="3 3" />}
-        {hp && <circle cx={x(hp.t)} cy={y(hp.close)} r={4} fill="var(--text)" stroke="var(--panel)" strokeWidth={2} />}
-      </svg>
-      {hp && <div className="chart-tip" style={{ ...tipAt(x(hp.t) / width, 8), width: 200, whiteSpace: "normal" }}><b>{when(hp.t)}</b><br />Close {priceText(hp.close)}<br />Volume {money(hp.volume)}</div>}
+    /* the measured box is always there (the chart itself mounts later for ALL), so its width is right after loading */
+    <div ref={ref} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="tk2-head">
+        <b style={{ display: "inline-flex", alignItems: "center" }}>{`Price and volume, ${RANGE_LABEL[range]}`}<Info text={info} /></b>
+        <div className="seg">{(Object.keys(RANGE_LABEL) as ChartRange[]).map((r) => <button key={r} data-on={r === range} onClick={() => pick(r)}>{r}</button>)}</div>
+      </div>
+      {range === "ALL" && state === "loading" ? <p className="tk2-empty">Reading daily candles…</p>
+        : range === "ALL" && state === "error" ? <p className="tk2-empty">CoinGecko returned no daily candles for this pool.</p>
+        : points.length < 2 ? <p className="tk2-empty">{range === "7D" ? "No trades in the last 7 days." : range === "30D" ? "No trades in the last 30 days." : "No daily candles for this pool."}</p>
+        : (
+          <div style={{ position: "relative" }}>
+            <svg className="chart-svg" viewBox={`0 0 ${width} ${total}`} height={total} role="img" aria-label={`$${sym} price and volume, ${RANGE_LABEL[range]}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+              <defs><linearGradient id="tk-pv" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#9945FF" /><stop offset="1" stopColor="#14F195" /></linearGradient></defs>
+              {[hi, (hi + lo) / 2, lo].map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={width - pad.r + 6} y={y(v) + 3.5}>{priceText(v)}</text></g>))}
+              <path d={`${line}L${x(points.at(-1)!.t).toFixed(1)},${H}L${x(points[0].t).toFixed(1)},${H}Z`} fill="url(#tk-pv)" opacity={0.1} />
+              <path d={line} fill="none" stroke="url(#tk-pv)" strokeWidth={2} strokeLinejoin="round" />
+              {points.map((p) => {
+                const h = Math.max(1, (p.volume / vmax) * VH);
+                const bright = range !== "7D" || (p.t >= fitFrom && p.t < fitTo);
+                return <rect key={p.t} x={x(p.t) - bw / 2} y={H + gap + VH - h} width={bw} height={h} rx={1} fill="var(--acc)" opacity={bright ? 0.85 : 0.3} />;
+              })}
+              <text className="chart-axis" x={pad.l} y={total - 3}>{range === "7D" ? "7d ago" : range === "30D" ? "30d ago" : day(first)}</text>
+              <text className="chart-axis" x={pad.l + plotW / 2} y={total - 3} textAnchor="middle">{axisNote}</text>
+              <text className="chart-axis" x={width - pad.r} y={total - 3} textAnchor="end">now</text>
+              {hover && hp && <>
+                <line x1={x(hp.t)} x2={x(hp.t)} y1={pad.t} y2={H + gap + VH} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
+                <line x1={pad.l} x2={width - pad.r} y1={hover.my} y2={hover.my} stroke="var(--dim)" strokeDasharray="3 3" strokeWidth={1} />
+                <circle cx={x(hp.t)} cy={y(hp.close)} r={4} fill="var(--text)" stroke="var(--panel)" strokeWidth={2} />
+              </>}
+            </svg>
+            {hover && hp && (
+              <div className="etf-tip" style={{ left: hover.mx > width - 220 ? hover.mx - 16 : hover.mx + 16, top: Math.max(0, Math.min(hover.my - 20, total - 90)), transform: hover.mx > width - 220 ? "translateX(-100%)" : undefined }}>
+                <b>{range === "ALL" ? day(hp.t) : when(hp.t)}</b>
+                <span className="etf-tip-row"><span>Close</span><b>{priceText(hp.close)}</b></span>
+                <span className="etf-tip-row"><span>{range === "7D" ? "Volume (1 h)" : range === "30D" ? "Volume (4 h)" : "Volume (1 d)"}</span><b>{money(hp.volume)}</b></span>
+              </div>
+            )}
+          </div>
+        )}
     </div>
   );
 }

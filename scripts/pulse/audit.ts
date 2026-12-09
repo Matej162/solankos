@@ -1366,6 +1366,20 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const traded72 = lists.some((l) => l.some((c) => c[0] >= Date.now() / 1000 - 72 * 3600 && c[5] > 0));
       if (!traded72 && !html.includes(">No recent trades<")) wrong.push(`${name}: no trade in 72 h but From peak is not "No recent trades"`);
       if (sums.h24.buys + sums.h24.sells === 0 && !html.includes(">– 24h<")) wrong.push(`${name}: no trade in 24 h but the header shows a 24 h change`);
+      /* clean-up (9 December 2026): captions only in the "i"; mint / freeze only as a warning; pool rows link out */
+      for (const caption of [">top pools added up<", ">top pools · live<", "held by the largest wallets<", ">Mint: none<", ">Freeze: none<", "hourly · price:"]) if (html.includes(caption)) wrong.push(`${name}: still shows "${caption.replace(/[<>]/g, "")}"`);
+      const authority = (x: unknown) => x === "yes";
+      if (authority(info?.data?.attributes?.mint_authority) !== html.includes(">Mint authority active<") || authority(info?.data?.attributes?.freeze_authority) !== html.includes(">Freeze authority active<")) wrong.push(`${name}: mint/freeze warning does not match Token Info (${info?.data?.attributes?.mint_authority}/${info?.data?.attributes?.freeze_authority})`);
+      const poolRows = (html.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? []).at(-1)?.match(/<tr/g)?.length ?? 0;
+      const poolLinks = (html.match(/href="https:\/\/www\.geckoterminal\.com\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}" target="_blank"/g) ?? []).length;
+      if (poolRows === 0 || poolLinks !== poolRows) wrong.push(`${name}: ${poolRows} pool rows but ${poolLinks} GeckoTerminal links`);
+      /* ALL on the chart: one call through /api/token/candles (BONK only) */
+      if (name === "BONK" && hp[0]) {
+        const res = await fetch(`${base}/api/token/candles?pool=${hp[0].p.attributes.address}`, { headers: { "x-forwarded-for": `10.9.8.${Math.floor(Math.random() * 250)}` } });
+        const n = res.ok ? ((await res.json()) as { points: unknown[] }).points.length : 0;
+        if (n < 2) wrong.push(`BONK: ALL daily candles: HTTP ${res.status}, ${n} points`);
+        else console.log(`  BONK ALL: ${n} daily candles`);
+      }
       console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), shows "${ageCard}"; half-life page "${onPage}", here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}; 24 h buys/sells page ${pageBuys[3]}/${pageSells[3]}, pools ${sums.h24.buys}/${sums.h24.sells}; holders ${dist.length ? `${distSum.toFixed(2)}%` : "no distribution"}; ${calls} calls${bad || badAge || !flowOk || !hlOk || !distOk ? " → WRONG" : ""}`);
     }
     if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }

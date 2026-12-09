@@ -766,6 +766,13 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .tk2-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
 .tk2-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .tk2-chip { font-size: 12px; padding: 4px 9px; border-radius: 6px; background: var(--chip); color: var(--text2); }
+.tk2-warn { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 6px; color: var(--down); background: color-mix(in oklch, var(--down) 14%, transparent); }
+.tk2-pools tbody tr { position: relative; cursor: pointer; }
+.tk2-pools tbody tr:hover td { background: var(--chip); }
+.tk2-pool-link { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
+.tk2-pool-link::after { content: ""; position: absolute; inset: 0; }
+.tk2-ext { color: var(--dim); font-size: 11px; }
+.tk2-pools tbody tr:hover .tk2-ext { color: var(--acc); }
 .tk2-traders { font-size: 12px; width: 100%; table-layout: fixed; }
 .tk2-traders th, .tk2-traders td { padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk2-traders th:first-child, .tk2-traders td:first-child { width: 38%; }

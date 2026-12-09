@@ -266,14 +266,14 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
 
       {/* d) price and volume, full width */}
       <section className="panel panel-pad tk2-panel">
-        <div className="tk2-head"><b>Price and volume, last 7 days</b><span className="src">{`hourly · price: ${v.hourPools[0] ?? "top pool"} · volume: ${v.hourPools.length > 1 ? "top pools added up" : "top pool"}`}</span></div>
-        {v.week.length > 1 ? <PriceVolume points={v.week} fitFrom={hl.from} fitTo={hl.to} label={`$${sym} hourly price and volume, last 7 days`} /> : <Empty text="No trades in the last 7 days." />}
+        <PriceVolume week={v.week} month={v.month} pool={v.topPool} fitFrom={hl.from} fitTo={hl.to} sym={sym}
+          info={`Price: the top pool (${v.hourPools[0] ?? "none"}), close per candle. Volume: 7D adds up the top pools (${v.hourPools.join(", ") || "none"}) per hour; 30D (4 h) and ALL (daily) are the top pool only. ALL is read when you pick it.`} />
       </section>
 
       {/* e) four cards of equal height */}
       <div className="tk2-row4">
         <section className="panel panel-pad tk2-panel">
-          <div className="tk2-head"><b>Buy / sell pressure</b><span className="src">top pools added up</span></div>
+          <b style={{ display: "inline-flex", alignItems: "center" }}>Buy / sell pressure<Info text="CoinGecko's buys, sells, buyers and sellers for each of the token's top pools, added up (a wallet that trades in two pools counts in both)." /></b>
           {FLOW_WINDOWS.map((w) => {
             const x = v.flow[w], all = x.buys + x.sells;
             return (
@@ -288,7 +288,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           })}
         </section>
         <section className="panel panel-pad tk2-panel">
-          <b>Holders</b>
+          <b style={{ display: "inline-flex", alignItems: "center" }}>Holders<Info text="Holder count and the share of supply held by the largest wallets (top 10, 11–20, 21–40, the rest): CoinGecko Token Info. The trend: CoinGecko's holders chart, one point a day." /></b>
           {v.holders ? (
             <>
               <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
@@ -302,12 +302,16 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
                     {v.holders.dist.map((d, k) => <span key={d.label} title={`${d.label}: ${d.pct.toFixed(1)}% of supply`} style={{ flex: Math.max(d.pct, 0.5), background: DIST[k] }} />)}
                   </div>
                   <div className="tk2-legend">{v.holders.dist.map((d, k) => <span key={d.label}><i style={{ background: DIST[k] }} />{`${d.label} ${d.pct.toFixed(1)}%`}</span>)}</div>
-                  <span className="src">share of supply held by the largest wallets</span>
                 </>
               )}
             </>
           ) : <Empty text="No holder data for this token yet." />}
-          {(mint || freeze) && <div className="tk2-chips">{mint && <span className="tk2-chip">{`Mint: ${mint}`}</span>}{freeze && <span className="tk2-chip">{`Freeze: ${freeze}`}</span>}</div>}
+          {(mint === "active" || freeze === "active") && (
+            <div className="tk2-chips">
+              {mint === "active" && <span className="tk2-warn">Mint authority active<Info text="Someone can still mint new tokens, so the supply can grow (CoinGecko Token Info)." /></span>}
+              {freeze === "active" && <span className="tk2-warn">Freeze authority active<Info text="Someone can still freeze holders' token accounts, so they could not sell (CoinGecko Token Info)." /></span>}
+            </div>
+          )}
         </section>
         <section className="panel panel-pad tk2-panel">
           <b>Liquidity</b>
@@ -315,7 +319,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           {r.fdvUsd ? <div className="tk2-stat"><span className="kicker">Liquidity / FDV</span><span className="tk2-num">{`${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%`}</span><span className="kpi-sub">{`FDV ${usd(r.fdvUsd)}`}</span></div> : <span className="kpi-sub">no FDV from CoinGecko</span>}
         </section>
         <section className="panel panel-pad tk2-panel">
-          <b style={{ display: "inline-flex", alignItems: "center" }}>{v.traders ? `Top ${v.traders.n} trader${v.traders.n === 1 ? "" : "s"}` : "Top traders"}<Info text="CoinGecko's top wallets by realized PnL. In profit: realized plus unrealized PnL above zero. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." /></b>
+          <b style={{ display: "inline-flex", alignItems: "center" }}>{v.traders ? `Top ${v.traders.n} trader${v.traders.n === 1 ? "" : "s"}` : "Top traders"}<Info text={v.traders ? "CoinGecko's top wallets by realized PnL. In profit: realized plus unrealized PnL above zero. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." : "CoinGecko returns no top traders for this token."} /></b>
           {v.traders ? (
             <>
               <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
@@ -327,18 +331,17 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
                 <tbody>{v.traders.rows.map((w) => (<tr key={w.address} style={{ cursor: "default" }}><td className="mono">{`${w.address.slice(0, 4)}…${w.address.slice(-4)}`}</td><td>{signedUsd(w.pnl)}</td><td>{w.holds === null ? "–" : `${Math.round(w.holds * 100)}%`}</td></tr>))}</tbody>
               </table>
             </>
-          ) : <Empty text="Not available for this token (CoinGecko returns no top traders for it)." />}
+          ) : <Empty text="Not available for this token" />}
         </section>
       </div>
 
       {/* f) pools */}
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title">Pools</h2></div>
-          <table className="table" style={{ fontSize: 12.5 }}>
+          <div className="section-head"><h2 className="section-title" style={{ display: "inline-flex", alignItems: "center" }}>Pools<Info text="The token's top pools on Solana where it is the base token, read live from CoinGecko. Each row opens the pool on GeckoTerminal." /></h2></div>
+          <table className="table tk2-pools" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
-            <tbody>{r.pools.map((p) => (<tr key={p.address} style={{ cursor: "default" }}><td><span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={r.image} symbol={sym} size={18} />{p.name}</span></td><td style={{ textAlign: "left" }}>{dexName(p.dex)}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
+            <tbody>{r.pools.map((p) => (<tr key={p.address}><td><a className="tk2-pool-link" href={`https://www.geckoterminal.com/solana/pools/${p.address}`} target="_blank" rel="noopener" aria-label={`${p.name} on GeckoTerminal (opens in a new tab)`}><TokenLogo src={r.image} symbol={sym} size={18} />{p.name}<span className="tk2-ext" aria-hidden="true">↗</span></a></td><td style={{ textAlign: "left" }}>{dexName(p.dex)}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
           </table>
-          <span className="src">top pools · live</span>
       </section>
       <Faq title="About Token report" items={faq} />
       <footer className="src">{`Data: CoinGecko on-chain API (token, pools, Token Info, holders chart, top traders, minute and hourly OHLCV)${v.peak?.source === "ath" ? " and the coin's all-time high" : ""} · status and cohort by Solana Pulse · read live, ${v.calls} CoinGecko calls · not financial advice.`}</footer>

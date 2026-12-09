@@ -180,6 +180,17 @@ export async function tokenReport(address: string, def: Def) {
         /* any trade in the last 72 h (hourly candles of the top pools, the running hour included) */
         traded72: summed.some((h) => h.t >= now - 72 * 3600 && h.v > 0),
         week: top.filter((c) => c[0] >= weekFrom).map((c) => ({ t: c[0], close: c[4], volume: volByHour.get(c[0]) ?? c[5] })),
+        /* 30D on the chart: the top pool's hourly candles we already have (up to 1,000 h), in 4 h buckets; no call */
+        month: (() => {
+          const by = new Map<number, { t: number; close: number; volume: number; last: number }>();
+          for (const c of top.filter((x) => x[0] >= now - 30 * 86_400)) {
+            const b = Math.floor(c[0] / 14_400) * 14_400, e = by.get(b);
+            if (!e) by.set(b, { t: b, close: c[4], volume: c[5], last: c[0] });
+            else { e.volume += c[5]; if (c[0] > e.last) { e.close = c[4]; e.last = c[0]; } }
+          }
+          return [...by.values()].sort((a, b) => a.t - b.t).map(({ t, close, volume }) => ({ t, close, volume }));
+        })(),
+        topPool: hourPools[0]?.address ?? null,
         hourPools: hourPools.map((p) => p.name),
         peak: peak && price ? { ...peak, fromPeak: fromPeak(price, peak.price) } : null,
         holders: holders?.count ? {
