@@ -95,7 +95,7 @@ export default async function MarketPage() {
               <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Degen Index</h3>{degenDays < minDays && indexFrom && <span className="kpi-sub">first value {indexFrom}</span>}</div>
               {latestWindow && (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 12px", fontSize: 13 }}>
-                  <span style={{ color: "var(--text2)" }}>Launches indexed per day (estimate)</span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
+                  <span style={{ color: "var(--text2)", display: "inline-flex", alignItems: "center", gap: 6 }}>Launches indexed, latest capture<Info text="New launches CoinGecko indexed in our latest daily capture window (pages × 20, PumpSwap left out): the input of the Degen Index. The average over all daily captures is on Highlights (Daily memecoin launches) and in the League table." /></span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
                   <span style={{ color: "var(--text2)" }}>Alive at 24 h ({defLabel(def)}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
                   <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
                 </div>

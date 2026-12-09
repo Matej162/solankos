@@ -1309,7 +1309,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
     };
     const shown = (text: string) => (/^[\d.]+h$/.test(text) ? Number(text.slice(0, -1)) : /^[\d.]+d$/.test(text) ? Number(text.slice(0, -1)) * 24 : text);
     /* the start page (no calls): Try one (newest sampled pump.fun token, BONK), today's sample, What you get */
-    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From today", "What you get", `/token?address=${tokens.BONK}`, ...(fresh ? [`/token?address=${fresh.token_address}`] : []), "status at our last read"], mustNot: ["cached for 5 minutes"] });
+    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", `/token?address=${tokens.BONK}`, ...(fresh ? [`/token?address=${fresh.token_address}`] : []), "status at our last read"], mustNot: ["cached for 5 minutes"] });
     const wrong: string[] = [];
     console.log("\nToken report: active tokens are never dead (strict, live):");
     for (const [name, address] of Object.entries(tokens)) {

@@ -36,6 +36,13 @@ const later = (h: number) => (h < 48 ? `${h} h` : `${+(h / 24).toFixed(1)} days`
 /* The start page (Matej, 8 December 2026): no calls, everything from the cache (scripts/pulse/cache.ts tokenStart) */
 type StartCard = { address: string | null; image: string | null; symbol: string; launchpad: string; createdAt: string; readAt: string; status: "alive" | "dead" | "never"; lifetimeHours: number | null; graduated: boolean };
 type Start = { computedAt: string; cards: StartCard[]; fresh: StartCard | null; graduated: StartCard | null };
+/* the capture the start page shows (9 December 2026): launch dates of its cards and the latest read, in the "i" */
+const utcDay = (iso: string) => new Date(iso).toUTCString().slice(5, 16);
+const captureSpan = (cards: StartCard[]) => {
+  const t = cards.map((c) => c.createdAt).sort();
+  const a = utcDay(t[0]), b = utcDay(t[t.length - 1]);
+  return a === b ? a : `${a} – ${b}`;
+};
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
 const STATUS = { alive: "Alive", dead: "Dead", never: "Never alive" } as const;
 /* the time of this request (the page is dynamic): ages count from launch to now */
@@ -66,7 +73,7 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
       </section>
       {start && start.cards.length > 0 && (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div className="section-head"><h2 className="section-title">From today&apos;s sample</h2><Info text={`The newest tokens of our daily random sample (every capture window of the last ~24 h, PumpSwap left out). Status at our last read, by the ${defLabel(def)} definition; age from launch to now. Open one for its live report.`} /></div>
+          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(start.cards)} (UTC), last read ${utcDay(start.cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), start.cards[0].readAt))}. Status at our last read, by the ${defLabel(def)} definition; age from launch to now. Open one for its live report.`} /></div>
           <div className="tk-cards">
             {start.cards.filter((c) => c.address).map((c) => (
               <Link key={c.address} href={`/token?address=${c.address}`} className="tk-card">
