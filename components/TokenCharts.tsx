@@ -73,11 +73,15 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info }: { 
   const first = points[0]?.t;
   const axisNote = range === "7D" ? "volume per hour · brighter = last 72 h used for the half-life" : range === "30D" ? "price and volume per 4 h, top pool" : "price and volume per day, top pool";
   const day = (t: number) => new Date(t * 1000).toUTCString().slice(5, 16);
+  /* ALL says where it really starts: the top pool's first daily candle (9 December 2026) */
+  const month1 = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+  const label = range === "ALL" && all && all.length ? `since ${month1(all[0].t)} (top pool)` : RANGE_LABEL[range];
+  const infoText = range === "ALL" ? `${info} ALL is the history of the largest pool, not of the token: it starts when that pool was created, or when CoinGecko re-indexed it, so an older token may have traded earlier in other pools.` : info;
   return (
     /* the measured box is always there (the chart itself mounts later for ALL), so its width is right after loading */
     <div ref={ref} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div className="tk2-head">
-        <b style={{ display: "inline-flex", alignItems: "center" }}>{`Price and volume, ${RANGE_LABEL[range]}`}<Info text={info} /></b>
+        <b style={{ display: "inline-flex", alignItems: "center" }}>{`Price and volume, ${label}`}<Info text={infoText} /></b>
         <div className="seg">{(Object.keys(RANGE_LABEL) as ChartRange[]).map((r) => <button key={r} data-on={r === range} onClick={() => pick(r)}>{r}</button>)}</div>
       </div>
       {range === "ALL" && state === "loading" ? <p className="tk2-empty">Reading daily candles…</p>
@@ -85,7 +89,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info }: { 
         : points.length < 2 ? <p className="tk2-empty">{range === "7D" ? "No trades in the last 7 days." : range === "30D" ? "No trades in the last 30 days." : "No daily candles for this pool."}</p>
         : (
           <div style={{ position: "relative" }}>
-            <svg className="chart-svg" viewBox={`0 0 ${width} ${total}`} height={total} role="img" aria-label={`$${sym} price and volume, ${RANGE_LABEL[range]}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+            <svg className="chart-svg" viewBox={`0 0 ${width} ${total}`} height={total} role="img" aria-label={`$${sym} price and volume, ${label}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
               <defs><linearGradient id="tk-pv" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#9945FF" /><stop offset="1" stopColor="#14F195" /></linearGradient></defs>
               {[hi, (hi + lo) / 2, lo].map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={width - pad.r + 6} y={y(v) + 3.5}>{priceText(v)}</text></g>))}
               <path d={`${line}L${x(points.at(-1)!.t).toFixed(1)},${H}L${x(points[0].t).toFixed(1)},${H}Z`} fill="url(#tk-pv)" opacity={0.1} />

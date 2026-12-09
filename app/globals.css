@@ -741,7 +741,7 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .tk2-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .tk2-kpis .kpi { border-right: 1px solid var(--line); }
 .tk2-kpis .kpi:last-child { border-right: 0; }
-.tk2-cohort-line { display: flex; align-items: center; gap: 14px; padding: 14px 20px; font-size: 14px; }
+.tk2-origin { display: inline-flex; align-items: center; margin: 0; font-size: 12.5px; color: var(--muted); }
 .tk2-cohort { display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 2px 0 0 var(--acc); }
 .tk2-cohort-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .tk2-cohort-body { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; }

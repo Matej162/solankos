@@ -45,7 +45,7 @@ export default async function EtfPage() {
    * a row only when such a day is stored */
   const lastT = assetsLast ? Date.parse(assetsLast.date) : 0;
   const atOrBefore = (back: number) => [...assetsDays].reverse().find((d) => Date.parse(d.date) <= lastT - back * 86_400_000) ?? null;
-  const hist = assetsLast ? [["Today", assetsLast] as const, ...([["1 day ago", 1], ["7 days ago", 7], ["30 days ago", 30]] as const).flatMap(([label, back]) => { const d = atOrBefore(back); return d ? [[label, d] as const] : []; })] : [];
+  const hist = assetsLast ? [["Today", assetsLast] as const, ...([["Previous published day", 1], ["7 days ago", 7], ["30 days ago", 30]] as const).flatMap(([label, back]) => { const d = atOrBefore(back); return d ? [[label, d] as const] : []; })] : [];
 
   /* the funds: latest net assets (a copied day is not used), share of the total, the stored trading fields */
   const lastAssets = (t: string) => [...etf.days].reverse().find((d) => d.funds[t]?.assets.value !== null)?.funds[t]?.assets.value ?? null;

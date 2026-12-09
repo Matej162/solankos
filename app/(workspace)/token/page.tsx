@@ -113,8 +113,15 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const sym = r.symbol.replace(/^\$+/, "");
   const known = r.launch.known;
   const young = known && !r.graduated && r.launch.ageHours < 168;
+  /* the cohort card only when there is a cohort: a young, not graduated token of a sampled launchpad (9 December 2026) */
+  const hasCohort = young && !!r.cohort;
   const utc = (t: number) => `${new Date(t * 1000).toUTCString().slice(5, 22)} UTC`;
   const day = (t: number) => new Date(t * 1000).toUTCString().slice(5, 16);
+  /* otherwise: where it comes from, as a small line under the title; why there is no cohort, in the "i" */
+  const origin = hasCohort ? null
+    : !known ? { text: `Oldest pool: ${day(r.launch.oldestAt)}`, why: "The launch pool is not among the top pools CoinGecko lists, and old pools often carry the date CoinGecko re-indexed them. So there is no age and no launch cohort to compare with; this is the date of the oldest top pool." }
+      : r.graduated ? { text: `pump.fun → PumpSwap, graduated ${utc(r.launch.createdAt)}`, why: "When a pump.fun token graduates it moves to a PumpSwap pool. Most new PumpSwap pools in our sample are not graduated pump.fun tokens, so we don't have a reliable cohort for graduated tokens yet." }
+        : { text: `Launched ${utc(r.launch.createdAt)} on ${lp ?? dexName(r.launch.dex)} · ${hrs(r.launch.ageHours)} old`, why: young ? "We don't sample this launchpad yet, so there is no launch cohort to compare with." : "Our launch cohort curves cover the first 7 days after launch; this token is older, so there is no cohort card." };
   const int = (n: number) => n.toLocaleString("en-US");
   /* the outlook (alive tokens only): S(A + h) / S(A) on the cohort's curve, A = the grid hour at its age */
   const ol = r.outlook;
@@ -188,6 +195,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
               {v.change24 !== null && dayTrades > 0 ? <span className={`tk2-ch ${v.change24 >= 0 ? "up" : "down"}`}>{`${v.change24 >= 0 ? "+" : "−"}${Math.abs(v.change24).toFixed(1)}% 24h`}</span> : <span className="tk2-ch">– 24h</span>}
             </div>
             <p className="page-sub mono" style={{ fontSize: 12, margin: 0 }}>{r.address}</p>
+            {origin && <p className="tk2-origin">{origin.text}<Info text={origin.why} /></p>}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
@@ -227,7 +235,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       </section>
 
       {/* c) launch cohort */}
-      {young ? (
+      {hasCohort && (
         <section className="panel panel-pad tk2-cohort">
           <div className="tk2-cohort-head">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{lp ? <LaunchpadLabel id={r.launch.launchpadId!} size={16} /> : <b>{dexName(r.launch.dex)}</b>}<span className="kpi-sub">{`$${sym} · ${hrs(r.launch.ageHours)} old · launched ${utc(r.launch.createdAt)}`}</span></span>
@@ -257,11 +265,6 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           )}
           {r.cohort && <span className="src">{`${cohortName} · ${defLabel(def)} · sample n=${int(r.cohort.pools)}${r.sampleDays ? ` · launched ${r.sampleDays.first.slice(0, 10)} to ${r.sampleDays.last.slice(0, 10)}` : ""}${r.cohort.observedHours ? ` · ${observedFor(r.cohort.observedHours)}` : ""}`}</span>}
         </section>
-      ) : (
-        <div className="panel tk2-cohort-line">
-          <span className="kicker">Launch cohort</span>
-          <span>{!known ? `Oldest pool: ${day(r.launch.oldestAt)} · launch pool not among top pools` : r.graduated ? `pump.fun → PumpSwap, graduated ${utc(r.launch.createdAt)} · We don't have a reliable cohort for graduated tokens yet.` : `Launched ${utc(r.launch.createdAt)} on ${lp ?? dexName(r.launch.dex)} · ${hrs(r.launch.ageHours)} old, past the 7-day cohort curves`}</span>
-        </div>
       )}
 
       {/* d) price and volume, full width */}

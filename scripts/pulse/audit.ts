@@ -1330,8 +1330,12 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const status = html.match(/kpi-value (?:up|down)">([^<]+)</)?.[1] ?? "no status";
       const bad = active && status === "Dead";
       if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
-      /* v2: launch not known → the cohort line "Oldest pool: … · launch pool not among top pools", no age in hours */
-      const ageCard = /Oldest pool: [^<]* · launch pool not among top pools/.test(html) ? "Oldest pool" : /old · launched |graduated \d|Launched \d/.test(html) ? "Age" : "none";
+      /* launch not known → "Oldest pool: …" under the title, no age in hours (9 December 2026: a header line, not a card) */
+      const ageCard = /tk2-origin">Oldest pool: \d/.test(html) ? "Oldest pool" : /old · launched |graduated \d|Launched \d/.test(html) ? "Age" : "none";
+      /* the cohort card only with a cohort (young, not graduated, a sampled launchpad); otherwise one origin line */
+      const cohortCard = html.includes("tk2-cohort-head"), originLine = html.includes('class="tk2-origin"');
+      const youngSampled = ageKnown && !isGrad && Date.now() - Date.parse(oldest?.attributes.pool_created_at ?? "") < 168 * 3_600_000;
+      if (cohortCard === originLine || youngSampled !== cohortCard || html.includes("tk2-cohort-line")) wrong.push(`${name}: cohort card ${cohortCard}, origin line ${originLine}, young on a sampled launchpad ${youngSampled}`);
       const badAge = ageKnown ? ageCard !== "Age" : ageCard !== "Oldest pool" || /last real trade at \d/.test(html);
       if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
       /* buys and sells: the page's four windows against the pools' own counts, read after the page */
