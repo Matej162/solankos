@@ -88,7 +88,9 @@ export default async function OverviewPage() {
     ...CURVE_HOURS.filter((t) => t > cond.A && t <= cond.B).map((t) => ({ t, s: pairShare(pf?.pairs, cond.A, t) }))
       .filter((x) => x.s && x.s.k >= MIN_ALIVE).map(({ t, s }) => ({ x: t, y: s!.share, tip: `At ${gridLabel(t)}: ${pct(s!.share * 100)} still alive · ${countsText(s!)}` })),
   ] : [];
-  const heroTicks = cond ? [cond.A, ...HORIZONS.filter((h) => h > cond.A && h < cond.B), cond.B] : [];
+  /* an even axis (12 December 2026): ticks every 24 h from 24 h on, every 4 h within the first day */
+  const heroStep = cond ? (cond.A >= 24 ? 24 : 4) : 1;
+  const heroTicks = cond ? [cond.A, ...Array.from({ length: Math.ceil(cond.B / heroStep) }, (_, i) => (i + 1) * heroStep).filter((h) => h > cond.A && h < cond.B), cond.B] : [];
 
   /* ---- today's sample: the latest daily capture, three parts ---- */
   const cohort = o.pulse?.cohort ?? null;
@@ -189,7 +191,7 @@ export default async function OverviewPage() {
               )}
               {cond && heroPoints.length > 1 && (
                 <div style={{ padding: "4px 18px 0" }}>
-                  <MiniCurve bare points={heroPoints} xMin={cond.A} xMax={cond.B} height={132} color="#14F195" label={`Share of pump.fun tokens alive at ${gridLabel(cond.A)} still alive at each later hour up to ${gridLabel(cond.B)}`}
+                  <MiniCurve bare linear points={heroPoints} xMin={cond.A} xMax={cond.B} height={132} color="#14F195" label={`Share of pump.fun tokens alive at ${gridLabel(cond.A)} still alive at each later hour up to ${gridLabel(cond.B)}`}
                     xTicks={heroTicks.map((h) => ({ x: h, label: short(h) }))}
                     dots={[{ x: cond.A, label: short(cond.A) }, { x: cond.B, label: short(cond.B) }]} />
                 </div>
@@ -248,15 +250,15 @@ export default async function OverviewPage() {
 
         <Card href="/odds" kicker="Odds" action="Open odds" info={lot ? `${t10 && t10.kind !== "point" && r10?.oneInLow ? `Even in the most optimistic reading, no better than about 1 in ${n(r10.oneInLow)}. ` : ""}n =${n(lot.measured)} measured new tokens · base: their price in minutes 5–15 · peaks before graduation.` : undefined}>
           <p className="ex-lead">{oddsLead}</p>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
+          {/* 12 December 2026 (Matej): no bars (a log bar of "1 in 57" filled ~60 % and misled); the four rows share the
+           * card's height evenly */}
+          <div className="ex-odds">
             {(lot?.reached ?? []).map((r) => {
               const t = lotteryText(r, true);
-              const share = r.n ? (r.k / r.n) * 100 : 0;
               return (
-                <div key={r.multiple} className="ex-row">
-                  <span className="mono" style={{ fontWeight: 600, fontSize: 13 }}>{r.multiple.toLocaleString("en-US")}×</span>
-                  <div className="ex-track">{t.kind === "point" && <div style={{ width: `${Math.max(2, Math.min(100, ((Math.log10(share) + 2) / 4) * 100))}%`, background: "linear-gradient(90deg,#9945FF,#14F195)" }} />}</div>
-                  <span style={{ textAlign: "right", fontSize: 12.5, fontWeight: 500, color: t.kind === "point" ? "var(--text)" : "var(--dim)" }}>{t.main}</span>
+                <div key={r.multiple} className="ex-odds-row">
+                  <span className="mono">{r.multiple.toLocaleString("en-US")}×</span>
+                  <span data-kind={t.kind}>{t.main}</span>
                 </div>
               );
             })}

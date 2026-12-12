@@ -212,13 +212,21 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: alive at 24 h if alive at 1 h (%, Survival headline; ${a24} alive at 24 h)`, x100(s?.killZone.all.conditional24h[0].p24GivenX), gate(a24, (km(items, 24) / s1) * 100), "%");
   add(`${def}: (small column) vs launch (×)`, s?.killZone.all.conditional24h[0].times, gate(a24, 1 / s1), "×");
   add(`${def}: tokens alive at 24 h (for "k so far")`, s?.killZone.all.alive24, a24, "");
+  /* Survival KPI "Alive at 7 d" (12 December 2026): plain k of n, n = new tokens read at least 7 d after launch */
+  {
+    const old = items.filter((x) => (Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at)) / 3_600_000 >= 168);
+    const k7 = aliveCount(old, 168);
+    add(`${def}: alive at 7 d, plain (k)`, s?.all.plain?.[168]?.[0], k7, "");
+    add(`${def}: alive at 7 d, plain (n, read >= 7 d)`, s?.all.plain?.[168]?.[1], old.length, "");
+    if (def === "strict" && old.length) expect.push({ path: "/survival", what: "KPI Alive at 7 d: k of n", must: ["Alive at 7 d", `${k7.toLocaleString("en-US")} of ${old.length.toLocaleString("en-US")}`, "tokens old enough lived 7 days"], mustNot: ["Alive at 3 d", "log time"] });
+  }
   const ever = items.filter((x) => x.l.ever);
   const med0 = kmMedian(ever);
   const med = med0 !== null && aliveCount(ever, med0) >= MIN_ALIVE ? med0 : null;
   add(`${def}: median lifetime, ever alive (KM, h; "–" under ${MIN_ALIVE} alive at it)`, s?.killZone.all.deathQuartilesAmongAlive[1], med, "h");
   if (def === "strict") {
     /* the Survival cards say how many tokens there are so far when a number is not shown */
-    for (const [h, label] of [[24, "Alive at 24 h"], [72, "Alive at 3 d"]] as const) {
+    for (const [h, label] of [[24, "Alive at 24 h"]] as const) {
       const n = aliveCount(items, h);
       if (n < MIN_ALIVE) expect.push({ path: "/survival", what: `${label}: too few (${n})`, must: [`too few tokens observed this long yet (${n} so far)`], mustNot: [] });
     }
@@ -506,6 +514,11 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   expect.push({ path: "/launchpads", what: `graduation second: pump.fun measured (${done.length} completed)`, must: done.length >= 30
     ? [`On pump.fun the price ${dbl / done.length >= 1 / 3 ? "often" : dbl / done.length >= 0.1 ? "sometimes" : "rarely"} doubles in the last minute of the curve as buyers complete it (${dbl} of ${done.length})${(mid(lmv)! - 1) * 100 < 50 ? `, but the typical rise in that minute is modest (median ${sg((mid(lmv)! - 1) * 100)})` : `; median ${sg((mid(lmv)! - 1) * 100)}`}`, `(${near} of ${trv.length} within ten percent; median ${sg((mid(trv)! - 1) * 100)})`, `measured ${meas.measuredAt.slice(0, 10)}`]
     : [`Too few completed pump.fun graduates measured yet (${done.length}, a claim needs 30)`], mustNot: ["as bots complete it; the move to PumpSwap itself is small"] });
+  /* Launchpads look (12 December 2026): the two graduation cards open with a question; one sentence under the tiles;
+   * the theater table lists every launchpad of the chart; the example chart is marked as one */
+  if (done.length >= 30) expect.push({ path: "/launchpads", what: "graduation second: one sentence under the tiles", must: [`doubles in the curve&#x27;s last minute (${dbl} of ${done.length}), and the first PumpSwap price is ${near / trv.length >= 0.5 ? "usually" : "often not"} close`], mustNot: [] });
+  expect.push({ path: "/launchpads", what: "graduation cards: questions, subtitle, example marked", must: ["How much can you actually trade there?", "What happens to the price in the minute a token graduates, and is the new pool at the same price?", "Same question, other launchpads", "On the chart", "Not the same count as the Graduation theater above"], mustNot: [] });
+  if (lp?.example) expect.push({ path: "/launchpads", what: "graduation second: example labelled", must: ["lp-example-kicker", ">graduation</span>", "Example: "], mustNot: [] });
   /* PumpSwap sample not shown (7 December 2026): no PumpSwap row, line, chip or cohort; the new question on each page */
   for (const path of ["/survival", "/odds", "/launchpads"]) expect.push({ path, what: "no PumpSwap row or cohort; question why", must: ["Why is PumpSwap not shown as its own row?"], mustNot: ["<b>PumpSwap</b>", "PumpSwap (graduated pump.fun)", "PumpSwap (after graduation)", "after graduation, not ranked", "after graduation, not in All", "Why is PumpSwap at the bottom", "Why is PumpSwap a separate row?", "likelier than fresh pump.fun", "compared with PumpSwap pools", "PumpSwap curve", "PumpSwap pools are graduated pump.fun tokens", "PumpSwap holds graduated pump.fun tokens"] });
   expect.push({ path: "/", what: "Overview: no PumpSwap cohort", must: ["For a graduated pump.fun token we have no reliable cohort yet."], mustNot: ["compared with PumpSwap pools", "likelier than fresh pump.fun"] });
@@ -973,6 +986,7 @@ for (const def of ["strict", "default"] as Def[]) {
     /* Odds card: the 10× sentence under the "1 in N" rule */
     const items = lotterySet(-Infinity, Infinity);
     const r = share(items.map((i) => ({ hit: i.m >= 10, w: i.w })));
+    expect.push({ path: "/", what: "odds card: rows, no bars", must: ['class="ex-odds"'], mustNot: ["linear-gradient(90deg,#9945FF,#14F195)"] });
     if (r.k >= MIN_POINT) expect.push({ path: "/", what: "odds card: 10× point estimate", must: [`1 in ${big(100 / r.pct)} new tokens reached 10× their price in minutes 5–15`], mustNot: [] });
     else if (r.k) expect.push({ path: "/", what: `odds card: 10× ${r.k} token(s)`, must: [`${r.k} of ${big(items.length)} measured tokens reached 10× their price in minutes 5–15.`, `Even in the most optimistic reading, no better than about 1 in ${big(100 / r.high)}`], mustNot: [] });
     else expect.push({ path: "/", what: "odds card: 10× none", must: [`None of ${big(items.length)} measured new tokens reached 10×`], mustNot: [] });

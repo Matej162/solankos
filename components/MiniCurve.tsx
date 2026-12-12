@@ -10,9 +10,11 @@ export type MiniPoint = { x: number; y: number; tip: string };
  * it), so the axis ends where the data ends. Crosshair tooltip on hover or focus; the highlighted stretch and the dots
  * mark the two ages a sentence compares.
  */
-export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highlight, dots = [], label, color = "var(--spark)", bare = false }: {
+export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highlight, dots = [], label, color = "var(--spark)", bare = false, linear = false }: {
   points: MiniPoint[]; xMax: number; xMin?: number; xTicks: Array<{ x: number; label: string }>; height?: number;
   highlight?: [number, number]; dots?: Array<{ x: number; label: string }>; label: string; color?: string;
+  /* linear: an even time axis (Overview hero card, Matej 12 December 2026); otherwise square-root */
+  linear?: boolean;
   /* bare: no gridlines or share axis (Overview hero card, 5 December 2026): 0 to 100 %, the dots carry the labels */
   bare?: boolean;
 }) {
@@ -33,7 +35,7 @@ export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highli
   const top = bare ? 1 : Math.min(1, Math.ceil(max / step) * step);
   const pad = bare ? { l: 8, r: 18, t: 22, b: 22 } : { l: 38, r: 14, t: 18, b: 22 };
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const x = (v: number) => r1(pad.l + Math.sqrt(Math.max(0, v - xMin) / Math.max(1e-9, xMax - xMin)) * (width - pad.l - pad.r));
+  const x = (v: number) => r1(pad.l + ((r: number) => (linear ? r : Math.sqrt(r)))(Math.max(0, v - xMin) / Math.max(1e-9, xMax - xMin)) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
   const path = (list: MiniPoint[]) => list.map((p, i) => `${i ? "L" : "M"}${x(p.x)},${y(p.y)}`).join("");
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
@@ -68,15 +70,20 @@ export function MiniBars({ bars, height = 110, signed = false, label }: {
   bars: Array<{ key: string; v: number | null; tip: string; color?: string; hatch?: boolean }>; height?: number; signed?: boolean; label: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const max = Math.max(1e-9, ...bars.map((b) => Math.abs(b.v ?? 0)));
-  const half = signed ? height / 2 : height;
+  /* signed (12 December 2026, Matej): the scale runs from the lowest to the highest value with zero between them, not
+   * symmetric around zero, so the bars fill the height; "half" is where zero sits */
+  const hi = Math.max(0, ...bars.map((b) => b.v ?? 0)), lo = Math.max(0, ...bars.map((b) => -(b.v ?? 0)));
+  const span = signed ? hi + lo : Math.max(...bars.map((b) => Math.abs(b.v ?? 0)));
+  const half = signed ? (span > 0 ? Math.round(2 + (hi / span) * (height - 4)) : height / 2) : height;
+  const unit = span > 0 ? (signed ? height - 4 : height - 2) / span : 0;
+  const nullTop = signed ? Math.min(Math.max(0, half - 8), height - 16) : half - 16;
   return (
     <div style={{ position: "relative", zIndex: 1 }}>
       <div role="img" aria-label={label} style={{ display: "grid", gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, gap: 3, height, position: "relative", borderBottom: signed ? undefined : "1px solid var(--line)" }}>
         {signed && <div style={{ position: "absolute", left: 0, right: 0, top: half, borderTop: "1px solid var(--line)" }} />}
         {bars.map((b, i) => {
-          const h = b.v === null ? 0 : Math.max(2, (Math.abs(b.v) / max) * (half - 2));
-          const top = b.v === null || b.hatch ? half - (signed ? 8 : 16) : signed ? (b.v >= 0 ? half - h : half) : height - h;
+          const h = b.v === null ? 0 : Math.max(2, Math.abs(b.v) * unit);
+          const top = b.v === null || b.hatch ? nullTop : signed ? (b.v >= 0 ? half - h : half) : height - h;
           return (
             <div key={b.key} tabIndex={0} aria-label={b.tip} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} style={{ position: "relative", height }}>
               {b.v === null || b.hatch ? (

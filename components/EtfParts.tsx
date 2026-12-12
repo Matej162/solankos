@@ -91,7 +91,7 @@ export function EtfFlowChart({ days, prices, funds, head }: { days: FlowDay[]; p
       </div>
       {table && (
         <div className="tbl-scroll" style={{ maxHeight: 420, overflowY: "auto" }}><table className="table" style={{ fontSize: 12.5 }}>
-          <thead><tr><th>Date</th><th>Net flow</th><th>SOL price</th></tr></thead>
+          <thead><tr><th>Date</th><th style={{ textAlign: "right" }}>Net flow</th><th>SOL price</th></tr></thead>
           <tbody>{[...shown].reverse().map((d) => (
             <tr key={d.date} style={{ cursor: "default" }}><td>{day(d.date)}</td><td style={{ textAlign: "right" }} className={d.value && d.value > 0 ? "up" : d.value && d.value < 0 ? "down" : ""}>{d.value === null ? gap(d.reason) : d.value === 0 ? "$0 (no flows)" : money(d.value)}</td><td>{prices[d.date] !== undefined ? price(prices[d.date]) : "–"}</td></tr>
           ))}</tbody>
@@ -243,7 +243,7 @@ export function LaunchBars({ days, head }: { days: LaunchDay[]; head: React.Reac
       </div>
       {table && (
         <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
-          <thead><tr><th>Date (UTC)</th><th>Launches per 24 h</th><th>Capture windows</th></tr></thead>
+          <thead><tr><th>Date (UTC)</th><th style={{ textAlign: "right" }}>Launches per 24 h</th><th>Capture windows</th></tr></thead>
           <tbody>{[...shown].reverse().map((d) => (
             <tr key={d.date} style={{ cursor: "default" }}><td>{day(d.date)}</td><td style={{ textAlign: "right" }}>{d.launches === null ? "no window" : `~${d.launches.toLocaleString("en-US")}${d.kind === "backfill" ? " (rebuilt)" : ""}`}</td><td>{d.windows.map((v) => `${utcTime(v.from)}–${utcTime(v.to)}`).join(", ") || "–"}</td></tr>
           ))}</tbody>

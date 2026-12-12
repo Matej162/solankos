@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { tipAt } from "@/lib/chart-tip";
-import { rangeFor, reaches7d, ticksTo } from "@/lib/time-axis";
+import { rangeFor, axisFrac, axisStart, axisTicks, reaches7d } from "@/lib/time-axis";
 
 export type CurvePoint = { hours: number; survival: number; atRisk: number };
 export type Curve = { launchpad: string; pools: number; everAlivePct: number; points: CurvePoint[] };
@@ -48,7 +48,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker,
   const pad = { l: 44, r: 16, t: 12, b: 26 };
   /* Coordinates rounded to 0.1 px: server and browser round Math.log differently in the last digit (hydration). */
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(END)) * (width - pad.l - pad.r));
+  const x = (h: number) => r1(pad.l + axisFrac(h, END) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
   const hx = hover !== null ? hours[hover] : null;
@@ -80,7 +80,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker,
             onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * width; let b = 0; hours.forEach((h, i) => { if (Math.abs(x(h) - px) < Math.abs(x(hours[b]) - px)) b = i; }); setHover(b); }}
             onMouseLeave={() => setHover(null)}>
             {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 8} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-            {ticksTo(END).map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={height - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
+            {axisTicks(END).map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={height - 6} textAnchor={h === axisStart() ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
             {shown.map((c) => {
               const pts = shownPts(c);
               /* one point: a dot with a ring, so a curve with a single age still shows (9 December 2026) */

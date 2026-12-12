@@ -55,4 +55,10 @@ export function measuredLead(s: MeasuredSummary) {
       ? `The move to PumpSwap is usually close to the curve's last price (${s.closeK.toLocaleString("en-US")} of ${s.transitionN.toLocaleString("en-US")} within ten percent; median ${signedPct(s.transitionPct!)}).`
       : `The move to PumpSwap is often not close to the curve's last price (${s.closeK.toLocaleString("en-US")} of ${s.transitionN.toLocaleString("en-US")} within ten percent; median ${signedPct(s.transitionPct!)}).`);
 }
+/** The card's one sentence (12 December 2026): both answers of measuredLead, without the medians (those are in the "i"). */
+export function measuredShort(s: MeasuredSummary) {
+  if (!s.enough) return measuredLead(s);
+  const near = s.transitionN && s.closeK / s.transitionN >= 0.5;
+  return `On pump.fun the price ${howOften(s.doubled, s.completed)} doubles in the curve's last minute (${s.doubled.toLocaleString("en-US")} of ${s.completed.toLocaleString("en-US")}), and the first PumpSwap price is ${near ? "usually" : "often not"} close to the curve's last one (${s.closeK.toLocaleString("en-US")} of ${s.transitionN.toLocaleString("en-US")} within ten percent).`;
+}
 export { signedPct };

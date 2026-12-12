@@ -1,6 +1,6 @@
 "use client";
 import { LaunchpadMark, LaunchpadLabel } from "@/components/LaunchpadMark";
-import { measuredLead, type MeasuredSummary } from "@/lib/core/graduation-measured";
+import { measuredLead, measuredShort, type MeasuredSummary } from "@/lib/core/graduation-measured";
 import { useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
@@ -137,14 +137,25 @@ function ExampleChart({ e }: { e: NonNullable<GraduationSecond["example"]> }) {
   const y = (c: number) => Math.round((H - ((c - lo) / Math.max(1e-30, hi - lo)) * H) * 100) / 100;
   const line = e.minutes.map((m, i) => `${i ? "L" : "M"}${x(m.t)},${y(m.close)}`).join(" ");
   const gx = x(e.graduationMinute + 30);
+  /* minute ticks (UTC): about five, on whole minutes, inside the series */
+  const span = Math.max(60, t1 - t0), every = [1, 2, 5, 10, 15, 30, 60].find((mm) => span / (mm * 60) <= 5) ?? 60;
+  const ticks: number[] = [];
+  for (let t = Math.ceil(t0 / (every * 60)) * every * 60; t <= t1; t += every * 60) ticks.push(t);
+  const hhmm = (t: number) => new Date(t * 1000).toISOString().slice(11, 16);
+  const symbol = e.name.split(" / ")[0];
   return (
     <figure className="lp-example">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${e.name}: minute closes around graduation`}>
-        <line x1={gx} x2={gx} y1="0" y2={H} className="lp-grad-line" />
-        <path d={line} className="lp-example-line" />
-        {e.minutes.map((m) => <circle key={m.t} cx={x(m.t)} cy={y(m.close)} r="0.9" className="lp-example-pt"><title>{`${new Date(m.t * 1000).toISOString().slice(11, 16)} UTC · $${m.close.toPrecision(3)}`}</title></circle>)}
-      </svg>
-      <figcaption className="mono">{`${e.checked ? "" : "a typical graduate, closest to the median · "}${e.name.split(" / ")[0]} · ${launchpadName(e.launchpad)} · minute closes, the line marks graduation (${e.graduatedAt.slice(0, 16).replace("T", " ")} UTC) · ${signed(e.changePct)} across it${e.checked ? " · checked trade by trade" : ""}`}</figcaption>
+      <div className="lp-example-head"><span className="lp-example-kicker">Example</span><b>{`${symbol} · ${launchpadName(e.launchpad)}`}</b></div>
+      <div className="lp-example-plot">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${e.name}: minute closes around graduation`}>
+          <line x1={gx} x2={gx} y1="0" y2={H} className="lp-grad-line" />
+          <path d={line} className="lp-example-line" />
+          {e.minutes.map((m) => <circle key={m.t} cx={x(m.t)} cy={y(m.close)} r="0.9" className="lp-example-pt"><title>{`${hhmm(m.t)} UTC · ${m.close.toPrecision(3)}`}</title></circle>)}
+        </svg>
+        <span className="lp-grad-label mono" style={{ left: `${gx}%` }}>graduation</span>
+      </div>
+      <div className="lp-example-axis mono" aria-hidden>{ticks.map((t, i) => { const at = x(t); return <span key={t} style={{ left: `${at}%`, transform: at < 8 ? "none" : at > 92 ? "translateX(-100%)" : undefined }}>{`${hhmm(t)}${i === ticks.length - 1 ? " UTC" : ""}`}</span>; })}</div>
+      <figcaption className="mono">{`Example: ${e.checked ? "a graduate checked trade by trade" : "a typical graduate, closest to the median"} · ${symbol} · ${launchpadName(e.launchpad)} · minute closes, the line marks graduation (${e.graduatedAt.slice(0, 16).replace("T", " ")} UTC) · ${signed(e.changePct)} across it`}</figcaption>
       <span className="lp-links mono"><a href={gt(e.address)} target="_blank" rel="noreferrer">launch pool ↗</a>{e.migratedPool && <a href={gt(e.migratedPool)} target="_blank" rel="noreferrer">new pool ↗</a>}</span>
     </figure>
   );
@@ -180,11 +191,14 @@ export function GraduationSecondCard({ d, m, graduates }: { d: GraduationSecond;
         <Info text={`pump.fun: measured once on ${m.measuredOn}. For each of the ${m.graduates} pump.fun graduates in our sample we read the bonding curve and the new PumpSwap pool apart (two calls each). The curve's end is the high of its last traded minute: a curve completes at its highest price. The last minute is that end against the minute before; the move to PumpSwap is the first PumpSwap price against it. ${m.notCompleted} graduates are left out: their minute prices do not follow a pump.fun curve (they end below the curve's starting price)${m.graduates - m.read ? `; for ${m.graduates - m.read} the curve had fewer than two traded minutes in the half hour read` : ""}. Other launchpads: the change across the graduation minute in our merged minute series, the last close before it against the first close after it. A claim needs ${d.minGraduates} graduates. The header counts the two parts apart: ${big(m.completed)} pump.fun curves read apart (of ${big(m.graduates)} pump.fun graduates) and ${big(total)} graduates of the other launchpads.`} />
         <span className="mono">{`n=${big(m.completed)} pump.fun curves + ${big(total)} other graduates`}</span>
       </div>
+      <p className="page-sub" style={{ margin: 0 }}>What happens to the price in the minute a token graduates, and is the new pool at the same price?</p>
       {graduates && <p className="lp-grad-share">{graduates}</p>}
       <Measured m={m} />
-      <p className="section-note" style={{ margin: 0 }}>{lead}{empty.length ? ` On ${empty.map((x) => launchpadName(x.launchpad)).join(" and ")} the new pool is nearly empty (median ${empty.map((x) => fmtLiquidity(x.liquidity!.median!)).join(" and ")}), so a price there rests on a few dollars.` : ""}</p>
+      <p className="section-note" style={{ margin: 0 }}>{measuredShort(m)}<Info text={`${lead}${empty.length ? ` On ${empty.map((x) => launchpadName(x.launchpad)).join(" and ")} the new pool is nearly empty (median ${empty.map((x) => fmtLiquidity(x.liquidity!.median!)).join(" and ")}), so a price there rests on a few dollars.` : ""}`} /></p>
       <div className="lp-second">
-        <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
+        <div className="tbl-scroll">
+          <h3 className="lp-second-sub">Same question, other launchpads</h3>
+          <table className="table" style={{ fontSize: 12.5 }}>
           <thead><tr><th>Other launchpads</th><th>Graduates</th><th><span className="lp-th">Median change<Info text="Across the graduation minute: the last close before it against the first close after it." /></span></th><th>Doubled</th><th>New pool liquidity</th></tr></thead>
           <tbody>
             {others.map((x) => (

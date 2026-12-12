@@ -46,8 +46,10 @@ export default async function SurvivalPage() {
   const k = d.killZone.all;
   const rule = DEFINITIONS[def];
   /* null where fewer than MIN_ALIVE tokens are alive at that age (lib/core/best.ts): the card shows "–" and how many */
-  /* 12 December 2026: the fourth KPI is 3 d (was 7 d), same calculation at another point */
-  const a1 = atHours(d.all, 1), a24 = atHours(d.all, 24), a3 = atHours(d.all, 72);
+  /* 12 December 2026 (Matej): the fourth KPI is 7 d again, as plain counts only: of the new tokens read at least 7 d
+   * after launch (time to reach it, whatever happened), k were alive at 7 d. No share and no "1 in N" (MIN_ALIVE rule). */
+  const a1 = atHours(d.all, 1), a24 = atHours(d.all, 24);
+  const p7 = (d.all as typeof d.all & { plain?: Record<number, [number, number]> }).plain?.[168] ?? null;
   const soFar = (h: number) => d.all.aliveSoFar?.[h] ?? 0;
   const c1 = k.conditional24h.find((c) => c.x === 1)!;
   const median = k.deathQuartilesAmongAlive[1];
@@ -96,14 +98,15 @@ export default async function SurvivalPage() {
           <Kpi label="Ever alive" value={`${d.all.everAlivePct.toFixed(1)}%`} sub={`${defLabel(def)} definition`} n={`n=${n}`} info="Share of new tokens that met the definition in at least one 24 h window, weighted by launches." delta={delta(wk?.current.everAlive.pct, wk?.previous.everAlive.pct, "pts")} />
           <Kpi label="Alive at 1 h" value={a1 ? pct(a1.survival) : "–"} sub={a1 ? `${(a1.backing?.alive ?? a1.atRisk).toLocaleString("en-US")} tokens alive` : tooFew(soFar(1))} n={`n=${n}`} delta={delta(wk?.current.alive1h.pct, wk?.previous.alive1h.pct, "pts")} />
           <Kpi label="Alive at 24 h" value={a24 ? pct(a24.survival) : "–"} sub={a24 ? `${(a24.backing?.alive ?? a24.atRisk).toLocaleString("en-US")} tokens alive` : tooFew(soFar(24))} n={`n=${n}`} />
-          <Kpi label="Alive at 3 d" value={a3 ? pct(a3.survival) : "–"} sub={a3 ? `${(a3.backing?.alive ?? a3.atRisk).toLocaleString("en-US")} tokens alive` : tooFew(soFar(72))} n={`n=${n}`} />
+          <Kpi label="Alive at 7 d" value={p7 && p7[1] ? `${p7[0].toLocaleString("en-US")} of ${p7[1].toLocaleString("en-US")}` : "–"} sub={p7 && p7[1] ? "tokens old enough" : "none 7 days old yet"} n=""
+            info={p7 && p7[1] ? `${p7[0] ? "Only" : "None of the"} ${p7[0] ? `${p7[0].toLocaleString("en-US")} of ` : ""}${p7[1].toLocaleString("en-US")} tokens old enough lived 7 days. Old enough: read at least 7 days after launch, whatever happened to them; plain counts, all launchpads except PumpSwap.` : undefined} />
           <Kpi tone="down" label="Median lifetime" value={fmtHours(median)} sub={median !== null ? "among tokens ever alive" : `not reached with ${MIN_ALIVE} alive yet`} n={`n=${k.everAlive.toLocaleString("en-US")}`} info="Among new tokens that ever had a real market: the age by which half of them were dead (Kaplan–Meier, tokens still alive count as alive; weighted by launches). Shown when at least 5 tokens are still alive at that age." delta={delta(wk?.current.medianLifeHours, wk?.previous.medianLifeHours, "h")} />
           <Kpi tone="acc" label="Alive 1 h → 24 h" value={c1.p24GivenX !== null ? pct(c1.p24GivenX) : "–"} sub={c1.p24GivenX !== null ? "of tokens alive at 1 h" : tooFew(k.alive24 ?? 0)} n={`n=${(c1.atRiskAtX ?? 0).toLocaleString("en-US")}`} info="Of the new tokens alive at 1 h, the share alive at 24 h (Kaplan–Meier, weighted by launches). Shown when at least 5 tokens are alive at 24 h." />
         </div>
 
         <div className="dz-block">
           <SurvivalCurves curves={d.curves as unknown as DCurve[]} leads={leads}
-            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. A line ends where fewer than ${MIN_ALIVE} of that launchpad's tokens are still alive: most have died by then, and the younger ones have not reached that age yet. “Observed” counts the tokens whose state at that age is known; the rest of n had not reached that age at their last read and were still alive then.`} /><span className="mono">log time · n={d.pools.toLocaleString("en-US")}</span></>}
+            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive by hours since launch (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. A line ends where fewer than ${MIN_ALIVE} of that launchpad's tokens are still alive: most have died by then, and the younger ones have not reached that age yet. “Observed” counts the tokens whose state at that age is known; the rest of n had not reached that age at their last read and were still alive then.`} /><span className="mono">n={d.pools.toLocaleString("en-US")}</span></>}
             right={<EmbedButton path="/embed/survival" title="Survival curves by launchpad" />} />
         </div>
 

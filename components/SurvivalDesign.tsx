@@ -7,7 +7,7 @@ import { tipAt } from "@/lib/chart-tip";
 import { Tooltip } from "@/components/Tooltip";
 import { binShort } from "@/lib/bin-label";
 import { useChartTable } from "@/components/ChartTable";
-import { reaches7d, ticksTo } from "@/lib/time-axis";
+import { axisFrac, axisStart, axisTicks, reaches7d } from "@/lib/time-axis";
 
 /*
  * Survival page parts after Design's "SP Survival" (5 December 2026): the look is Design's, every number ours.
@@ -56,14 +56,14 @@ export function SurvivalCurves({ curves, head, leads, right }: { curves: DCurve[
   const top = Math.min(1, Math.ceil(max / step) * step);
   const H = 380, pad = { l: 44, r: 18, t: 14, b: 26 };
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(END)) * (width - pad.l - pad.r));
+  const x = (h: number) => r1(pad.l + axisFrac(h, END) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (H - pad.t - pad.b));
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
   const hoverHours = [...new Set(shown.flatMap((c) => line(c).map((p) => p.hours)))].sort((a, b) => a - b);
   const hx = hover !== null ? hoverHours[hover] ?? null : null;
   /* the furthest hour any launchpad reaches (MIN_ALIVE alive): 3D needs a point past 24 h; 7D is the default, fixed axis */
   const reach = Math.max(0, ...curves.flatMap((c) => c.points.filter((p) => p.hours >= 1).map((p) => p.hours)));
-  const xTicks = ticksTo(END);
+  const xTicks = axisTicks(END);
   const lead = leads?.[END] ?? null;
   return (
     <>
@@ -83,7 +83,7 @@ export function SurvivalCurves({ curves, head, leads, right }: { curves: DCurve[
           onMouseMove={(e) => { if (!hoverHours.length) return; const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * width; let b = 0; hoverHours.forEach((h, i) => { if (Math.abs(x(h) - px) < Math.abs(x(hoverHours[b]) - px)) b = i; }); setHover(b); }}
           onMouseLeave={() => setHover(null)}>
           {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 10} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-          {xTicks.map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={H - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
+          {xTicks.map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={H - 6} textAnchor={h === axisStart() ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
           {shown.map((c) => {
             const p = line(c), last = p.at(-1)!;
             const col = launchpadColor(c.launchpad);

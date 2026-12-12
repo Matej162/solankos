@@ -41,6 +41,10 @@ export default async function LaunchpadsPage() {
   const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
   const hi = medians[0], lo = medians.at(-1);
+  /* the Graduation theater's table (12 December 2026, Matej): every launchpad of the chart, in its order (GraduationTheater) */
+  const theaterOrder = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).sort((a, b) => b.m - a.m);
+  const pumpDots = l.dots.filter((d) => d.launchpad === "pump-fun").length;
+  const gradDone = (g?.graduation ?? []).map((x) => launchpadName(x.launchpad)).join(" and ");
   const p = l.pump;
   const gs = g?.graduationSecond;
   const measured = summarizeMeasured(measuredData as Measured);
@@ -73,22 +77,26 @@ export default async function LaunchpadsPage() {
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">Graduation theater · liquidity of the new pool</h2><Info text="Liquidity of the pool each sampled graduate moved into, at our latest read, on a log scale from $0 to $100k (under 10 cents sits at the left edge); the white tick is the median. Graduates whose new pool was never read are left out. Curve liquidity before graduation is ignored." /><span className="mono">{`liquidity at our latest read · n=${l.dots.length.toLocaleString("en-US")} graduates`}</span></div>
+        <div className="section-head"><h2 className="section-title">Graduation theater · liquidity of the new pool</h2><Info text="Each dot is one graduate; the white line is the median. Liquidity is measured at our latest read of the new pool, not at graduation. Log scale from $0 to $100k (under 10 cents sits at the left edge). Graduates whose new pool was never read are left out; curve liquidity before graduation is ignored." /><span className="mono">{`liquidity at our latest read · n=${l.dots.length.toLocaleString("en-US")} graduates`}</span></div>
+        <p className="page-sub" style={{ margin: 0 }}>When a bonding curve fills, the token “graduates” to a real pool. How much can you actually trade there?</p>
         {hi && lo && hi !== lo && (
           <p className="section-note" style={{ margin: 0 }}>
             A {launchpadName(lo.lp)} graduate&apos;s new pool holds a median {fmt(lo.m)} of liquidity against {fmt(hi.m)} for a {launchpadName(hi.lp)} graduate: on {launchpadName(lo.lp)}, “graduated” says little about whether anyone can trade.
           </p>
         )}
         <GraduationTheater dots={l.dots} />
-        {g && (
+        {theaterOrder.length > 0 && (
           <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
-            <thead><tr><th>Launchpad</th><th>Graduated<Info text="Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches." /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({defLabel(def)})</th></tr></thead>
-            <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={x.launchpad} /></td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
+            <thead><tr><th>Launchpad</th><th style={{ textAlign: "right" }}>On the chart</th><th>Median liquidity</th><th>Graduated<Info text={`Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches. This and the next three columns are computed for ${gradDone || "no launchpad"} so far; “–”: not computed for that launchpad.`} /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({defLabel(def)})</th></tr></thead>
+            <tbody>{theaterOrder.map(({ lp, m, n: dots }) => { const x = g?.graduation.find((y) => y.launchpad === lp); return (
+              <tr key={lp} style={{ cursor: "default" }}><td><LaunchpadLabel id={lp} /></td><td style={{ textAlign: "right" }}>{dots.toLocaleString("en-US")}</td><td>{fmt(m)}</td>
+                <td>{x ? `${x.graduated} of ${x.sampled}` : "–"}</td><td>{x && x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x ? `${x.within60min.pct.toFixed(0)}%` : "–"}</td><td>{x?.everAliveAfter[def] ? `${x.everAliveAfter[def].pct.toFixed(1)}%` : "–"}</td></tr>
+            ); })}</tbody>
           </table></div>
         )}
       </section>
       {/* pump.fun → PumpSwap is one sentence: it sits in The graduation second (9 December 2026), its own card only without it */}
-      {gs ? <GraduationSecondCard d={gs} m={measured} graduates={<>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${kOfN({ k: p.pGraduate.graduated, n: p.pGraduate.eligible })}).`}<Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}). ${ciText(p.pGraduate, 1)}`} /></>} /> : (
+      {gs ? <GraduationSecondCard d={gs} m={measured} graduates={<>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${kOfN({ k: p.pGraduate.graduated, n: p.pGraduate.eligible })}).`}<Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}). ${ciText(p.pGraduate, 1)} Not the same count as the Graduation theater above${pumpDots ? ` (${pumpDots.toLocaleString("en-US")} pump.fun graduates)` : ""}: there every graduate whose new pool was read counts, whatever its age; here only tokens whose graduation status was read at 24 h or older.`} /></>} /> : (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}). ${ciText(p.pGraduate, 1)}`} /></div>
           <p className="section-note" style={{ margin: 0 }}>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${kOfN({ k: p.pGraduate.graduated, n: p.pGraduate.eligible })}).`}</p>
