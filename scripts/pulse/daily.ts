@@ -109,14 +109,17 @@ const AFTER_LIFETIMES_RESERVE = 30;
 const CATCHUP_CALLS = 4_000;
 
 const failed: string[] = [];
-function step(script: string, args: string[] = []) {
+/* steps that stopped early on purpose (lifetimes at the day's call limit, exit 3): a warning and a red run */
+const warned: string[] = [];
+function step(script: string, args: string[] = [], warnCode?: number) {
   const started = new Date().toISOString();
   const result = spawnSync(process.execPath, [tsx, script, ...args], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: process.env });
   const output = `\n=== ${script} ${args.join(" ")} ${started} → exit ${result.status}\n${result.stdout ?? ""}${result.stderr ?? ""}`;
   appendFileSync(log, output);
   /* In GitHub Actions the step output goes to the job log too (the scripts never print keys). */
   console.log(process.env.GITHUB_ACTIONS ? output : `${script} ${args.join(" ")}: exit ${result.status}`);
-  if (result.status !== 0) failed.push(`${script} ${args.join(" ")}`.trim());
+  if (warnCode !== undefined && result.status === warnCode) warned.push(script);
+  else if (result.status !== 0) failed.push(`${script} ${args.join(" ")}`.trim());
 }
 
 const captureWindow = (w: Window) => step("scripts/pulse/capture.ts", ["--span", spanText(w), "--kind", w.kind]);
@@ -132,7 +135,8 @@ step("scripts/pulse/graduated.ts");
 step("scripts/pulse/graduations.ts");
 /* lifetimes before the catch-up (they come first when the day's limit would be reached); a few calls stay for the
  * market step and logos */
-step("scripts/pulse/lifetimes.ts", ["--reserve", String(AFTER_LIFETIMES_RESERVE)]);
+/* 12 December 2026 (Matej): lifetimes stopped by an error exits 1 (a failed step); stopped at the call limit exits 3 */
+step("scripts/pulse/lifetimes.ts", ["--reserve", String(AFTER_LIFETIMES_RESERVE)], 3);
 /* Catch-up: one hole window at a time while the calls left cover a whole one (a window cut by the limit would leave a
  * part-sampled window behind); what is not captured stays a hole for the next run. */
 for (const [i, w] of plan.catchups.entries()) {
@@ -192,7 +196,14 @@ let sizeAlert = false;
   await finishRun(end, dailyRun, null, failed.length ? `failed: ${failed.join(", ")}`.slice(0, 500) : null);
   await end.close();
 }
+if (warned.length) {
+  const text = "lifetimes stopped before the end at the day's call limit; the pools not read stay due for the next run";
+  console.log(`::warning::${text}`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n**Warning:** ${text}\n`);
+  process.exitCode = 1;
+}
 if (failed.length) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n**Failed steps:** ${failed.join(", ")}\n`);
   console.log(`failed steps: ${failed.join(", ")}`);
   process.exitCode = 1;
 }

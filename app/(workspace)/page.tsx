@@ -4,13 +4,13 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
 import { CountUp } from "@/components/CountUp";
-import { MiniBars, MiniCurve } from "@/components/MiniCurve";
+import { MiniBars } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { BEST_RULE_TEXT, MIN_ALIVE, TOO_FEW_LAUNCHPADS, bestOf, observedFor, tooFew } from "@/lib/core/best";
 import { lotteryText } from "@/lib/core/odds";
-import { CURVE_HOURS, ciText, countsText, gridLabel, kOfN, pairShare } from "@/lib/core/outlook";
+import { ciText, gridLabel, kOfN, pairShare } from "@/lib/core/outlook";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { cached } from "@/lib/server/db";
 import { asOf, defFrom, memeMovers, overview, sampleText } from "@/lib/server/overview";
@@ -81,16 +81,8 @@ export default async function OverviewPage() {
   const A = B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
   const pair = A !== null && B !== null && B > A ? pairShare(pf?.pairs, A, B) : null;
   const cond = pair && pair.k >= MIN_ALIVE ? { A: A!, B: B!, ...pair } : null;
-  /* the card's line in the headline's units: 100 % at A, then the share still alive at each hour up to B (k of n each,
-   * every point with MIN_ALIVE alive) */
-  const heroPoints = cond ? [
-    { x: cond.A, y: 1, tip: `At ${gridLabel(cond.A)}: the tokens still alive (100%)` },
-    ...CURVE_HOURS.filter((t) => t > cond.A && t <= cond.B).map((t) => ({ t, s: pairShare(pf?.pairs, cond.A, t) }))
-      .filter((x) => x.s && x.s.k >= MIN_ALIVE).map(({ t, s }) => ({ x: t, y: s!.share, tip: `At ${gridLabel(t)}: ${pct(s!.share * 100)} still alive · ${countsText(s!)}` })),
-  ] : [];
-  /* an even axis (12 December 2026): ticks every 24 h from 24 h on, every 4 h within the first day */
-  const heroStep = cond ? (cond.A >= 24 ? 24 : 4) : 1;
-  const heroTicks = cond ? [cond.A, ...Array.from({ length: Math.ceil(cond.B / heroStep) }, (_, i) => (i + 1) * heroStep).filter((h) => h > cond.A && h < cond.B), cond.B] : [];
+  /* 12 December 2026 (Matej): no line under the headline. The points of a line came from different groups (each
+   * later hour had its own n), so it could rise; the card shows the headline's one group in two steps instead. */
 
   /* ---- today's sample: the latest daily capture, three parts ---- */
   const cohort = o.pulse?.cohort ?? null;
@@ -189,11 +181,15 @@ export default async function OverviewPage() {
               ) : (
                 <div className="ov-curve-body"><p>Of pump.fun tokens alive at 1 h: {tooFew(pf?.aliveSoFar?.[1] ?? 0)}.</p></div>
               )}
-              {cond && heroPoints.length > 1 && (
-                <div style={{ padding: "4px 18px 0" }}>
-                  <MiniCurve bare linear points={heroPoints} xMin={cond.A} xMax={cond.B} height={132} color="#14F195" label={`Share of pump.fun tokens alive at ${gridLabel(cond.A)} still alive at each later hour up to ${gridLabel(cond.B)}`}
-                    xTicks={heroTicks.map((h) => ({ x: h, label: short(h) }))}
-                    dots={[{ x: cond.A, label: short(cond.A) }, { x: cond.B, label: short(cond.B) }]} />
+              {cond && (
+                <div className="ov-flow" role="img" aria-label={`${n(cond.n)} pump.fun tokens alive at ${gridLabel(cond.A)}, ${n(cond.k)} of them still alive at ${gridLabel(cond.B)}`}>
+                  <div className="ov-step-row">
+                    <div className="ov-step-box"><b className="mono">{n(cond.n)}</b><span>alive at {gridLabel(cond.A)}</span></div>
+                    <span className="ov-step-arrow" aria-hidden>→</span>
+                    <div className="ov-step-box ov-step-box-end"><b className="mono">{n(cond.k)}</b><span>still alive at {gridLabel(cond.B)}</span></div>
+                  </div>
+                  <div className="ov-step-bar" aria-hidden><span style={{ width: `${Math.max(2, cond.share * 100)}%` }} /></div>
+                  <span className="ov-step-note">The same tokens: alive at {gridLabel(cond.A)} and old enough to reach {gridLabel(cond.B)}.</span>
                 </div>
               )}
               <div className="ov-curve-foot"><span /><Link href="/survival" className="ex-link">Open survival →</Link></div>

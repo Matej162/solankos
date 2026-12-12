@@ -41,10 +41,7 @@ export default async function LaunchpadsPage() {
   const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
   const hi = medians[0], lo = medians.at(-1);
-  /* the Graduation theater's table (12 December 2026, Matej): every launchpad of the chart, in its order (GraduationTheater) */
-  const theaterOrder = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).sort((a, b) => b.m - a.m);
   const pumpDots = l.dots.filter((d) => d.launchpad === "pump-fun").length;
-  const gradDone = (g?.graduation ?? []).map((x) => launchpadName(x.launchpad)).join(" and ");
   const p = l.pump;
   const gs = g?.graduationSecond;
   const measured = summarizeMeasured(measuredData as Measured);
@@ -85,14 +82,15 @@ export default async function LaunchpadsPage() {
           </p>
         )}
         <GraduationTheater dots={l.dots} />
-        {theaterOrder.length > 0 && (
-          <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
-            <thead><tr><th>Launchpad</th><th style={{ textAlign: "right" }}>On the chart</th><th>Median liquidity</th><th>Graduated<Info text={`Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches. This and the next three columns are computed for ${gradDone || "no launchpad"} so far; “–”: not computed for that launchpad.`} /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({defLabel(def)})</th></tr></thead>
-            <tbody>{theaterOrder.map(({ lp, m, n: dots }) => { const x = g?.graduation.find((y) => y.launchpad === lp); return (
-              <tr key={lp} style={{ cursor: "default" }}><td><LaunchpadLabel id={lp} /></td><td style={{ textAlign: "right" }}>{dots.toLocaleString("en-US")}</td><td>{fmt(m)}</td>
-                <td>{x ? `${x.graduated} of ${x.sampled}` : "–"}</td><td>{x && x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x ? `${x.within60min.pct.toFixed(0)}%` : "–"}</td><td>{x?.everAliveAfter[def] ? `${x.everAliveAfter[def].pct.toFixed(1)}%` : "–"}</td></tr>
-            ); })}</tbody>
-          </table></div>
+        {/* 12 December 2026 (Matej): only the launchpads graduationFacts computes (no rows of "–"), under their own heading */}
+        {g && g.graduation.length > 0 && (
+          <>
+            <h3 className="lp-second-sub">Where graduation is near-instant</h3>
+            <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
+              <thead><tr><th>Launchpad</th><th>Graduated<Info text="Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches." /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({defLabel(def)})</th></tr></thead>
+              <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={x.launchpad} /></td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct.toFixed(0)}%</td><td>{x.everAliveAfter[def]?.pct.toFixed(1)}%</td></tr>))}</tbody>
+            </table></div>
+          </>
         )}
       </section>
       {/* pump.fun → PumpSwap is one sentence: it sits in The graduation second (9 December 2026), its own card only without it */}

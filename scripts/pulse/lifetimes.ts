@@ -127,6 +127,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
 
   let fetched = 0;
   let note = "";
+  let stopped: "budget" | "error" | null = null;
   const skipped: string[] = [];
   /* Pools read but not yet written; written 25 at a time in one transaction (round trips to a remote database). */
   const batch: Array<{ address: string; pools: string[]; observedAt: string; complete: boolean; pages: number; rows: unknown[][] }> = [];
@@ -147,12 +148,13 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       const observedAt = new Date().toISOString();
       const reads = [];
       /* 12 December 2026 (11 December: one pool's HTTP 500 stopped the run at 6,722 of 7,629): a server error on one pool
-       * (after cg's own retries) skips that pool, which stays due for the next run; it is logged and the run goes on. */
+       * (after cg's own retries) skips that pool, which stays due for the next run; it is logged and the run goes on.
+       * 12 December 2026 (Matej; run #53 stopped at 1,152 of 8,240 on an ohlcv 404): a 404 is skipped the same way. */
       try {
         for (const address of pools) reads.push(await fetchPool(address, maxPages));
       } catch (error) {
         const message = (error as Error).message;
-        if (!/^ohlcv 5\d\d /.test(message)) throw error;
+        if (!/^ohlcv (5\d\d|404) /.test(message)) throw error;
         skipped.push(pool.address);
         console.log(`lifetimes: skipped ${pool.address}: ${message}`);
         continue;
@@ -182,14 +184,19 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       if (fetched % 200 === 0) console.log(`lifetimes: ${fetched} of ${due.length}`);
     }
     await writeBatch();
-    note = `pools=${fetched} of ${due.length}${skipped.length ? ` · skipped after a server error: ${skipped.length}` : ""}`;
+    note = `pools=${fetched} of ${due.length}${skipped.length ? ` · skipped after a server error or 404: ${skipped.length}` : ""}`;
   } catch (error) {
     await writeBatch();
-    note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}${skipped.length ? ` · skipped after a server error: ${skipped.length}` : ""}`;
+    stopped = error instanceof BudgetExhausted ? "budget" : "error";
+    note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}${skipped.length ? ` · skipped after a server error or 404: ${skipped.length}` : ""}`;
   }
   const reasons = ["new", "graduated", "young", "alive", "deadCheck"].map((reason) => `${reason} ${counts[reason] ?? 0}`).join(", ");
   note += ` (${reasons}; resurrections: ${resurrected} of ${checked} dead pools checked had a new real trade, ${aliveAgain} alive again)`;
   await finishRun(db, runId, callCount(), note);
   console.log(`lifetimes: ${note}; calls left today ${left()}`);
   await db.close();
+  /* 12 December 2026 (Matej): a step stopped before the end is not a success. An error stops it red (exit 1, the daily
+   * run fails); the day's call limit is planned (the rest stays due for tomorrow): exit 3, a warning in the daily run. */
+  if (stopped === "error") process.exit(1);
+  if (stopped === "budget") process.exit(3);
 }

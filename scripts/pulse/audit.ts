@@ -515,9 +515,10 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     ? [`On pump.fun the price ${dbl / done.length >= 1 / 3 ? "often" : dbl / done.length >= 0.1 ? "sometimes" : "rarely"} doubles in the last minute of the curve as buyers complete it (${dbl} of ${done.length})${(mid(lmv)! - 1) * 100 < 50 ? `, but the typical rise in that minute is modest (median ${sg((mid(lmv)! - 1) * 100)})` : `; median ${sg((mid(lmv)! - 1) * 100)}`}`, `(${near} of ${trv.length} within ten percent; median ${sg((mid(trv)! - 1) * 100)})`, `measured ${meas.measuredAt.slice(0, 10)}`]
     : [`Too few completed pump.fun graduates measured yet (${done.length}, a claim needs 30)`], mustNot: ["as bots complete it; the move to PumpSwap itself is small"] });
   /* Launchpads look (12 December 2026): the two graduation cards open with a question; one sentence under the tiles;
-   * the theater table lists every launchpad of the chart; the example chart is marked as one */
+   * the theater table only for the launchpads graduationFacts computes, under its own heading (no rows of "–"); the
+   * example chart is marked as one */
   if (done.length >= 30) expect.push({ path: "/launchpads", what: "graduation second: one sentence under the tiles", must: [`doubles in the curve&#x27;s last minute (${dbl} of ${done.length}), and the first PumpSwap price is ${near / trv.length >= 0.5 ? "usually" : "often not"} close`], mustNot: [] });
-  expect.push({ path: "/launchpads", what: "graduation cards: questions, subtitle, example marked", must: ["How much can you actually trade there?", "What happens to the price in the minute a token graduates, and is the new pool at the same price?", "Same question, other launchpads", "On the chart", "Not the same count as the Graduation theater above"], mustNot: [] });
+  expect.push({ path: "/launchpads", what: "graduation cards: questions, subtitle, example marked", must: ["How much can you actually trade there?", "What happens to the price in the minute a token graduates, and is the new pool at the same price?", "Same question, other launchpads", "Where graduation is near-instant", "Not the same count as the Graduation theater above"], mustNot: ["On the chart"] });
   if (lp?.example) expect.push({ path: "/launchpads", what: "graduation second: example labelled", must: ["lp-example-kicker", ">graduation</span>", "Example: "], mustNot: [] });
   /* PumpSwap sample not shown (7 December 2026): no PumpSwap row, line, chip or cohort; the new question on each page */
   for (const path of ["/survival", "/odds", "/launchpads"]) expect.push({ path, what: "no PumpSwap row or cohort; question why", must: ["Why is PumpSwap not shown as its own row?"], mustNot: ["<b>PumpSwap</b>", "PumpSwap (graduated pump.fun)", "PumpSwap (after graduation)", "after graduation, not ranked", "after graduation, not in All", "Why is PumpSwap at the bottom", "Why is PumpSwap a separate row?", "likelier than fresh pump.fun", "compared with PumpSwap pools", "PumpSwap curve", "PumpSwap pools are graduated pump.fun tokens", "PumpSwap holds graduated pump.fun tokens"] });
@@ -887,11 +888,11 @@ for (const def of ["strict", "default"] as Def[]) {
     const ci = wilsonPct(mine.k / mine.n, mine.n), pctText = (v: number) => (v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
     expect.push({ path: "/", def, what: `hero (${def}): share, k of n and Wilson CI`, must: [pctText((mine.k / mine.n) * 100), `${mine.k.toLocaleString("en-US")} of ${mine.n.toLocaleString("en-US")}`, `the true rate is likely between ${ci.low.toFixed(0)}% and ${ci.high.toFixed(0)}%`], mustNot: ["share weighted"] });
   }
-  /* the hero curve (5 December 2026): 100 % at A, then at each grid hour t up to B the share k / n of the tokens alive at
-   * A read >= t h after creation that were alive at t; a point only with k >= MIN_ALIVE */
-  if (mine) for (const t of HOURS.filter((x) => x > A! && x <= B!)) {
-    const c = pairK(pfItems, A!, t), pg = pf?.pairs?.[A!]?.[t];
-    if (c.k >= MIN_ALIVE && (!pg || pg[0] !== c.k || pg[1] !== c.n)) rule.push(`${def} Overview hero curve at ${t} h: page ${pg?.[0]} of ${pg?.[1]}, independent ${c.k} of ${c.n}`);
+  /* the hero card's two steps (12 December 2026, Matej; the line is gone, its points mixed groups): n alive at A, k of
+   * them still alive at B, the headline's one group */
+  if (mine) {
+    const lbl = (h: number) => (h < 48 ? `${h} h` : `${h / 24} days`);
+    expect.push({ path: "/", def, what: `hero (${def}): two steps of one group`, must: [`${mine.n.toLocaleString("en-US")} pump.fun tokens alive at ${lbl(A!)}, ${mine.k.toLocaleString("en-US")} of them still alive at ${lbl(B!)}`, "ov-flow"], mustNot: ["still alive at each later hour"] });
   }
   /* today's sample */
   const launches = measured.filter((p) => p.launchpad !== "pumpswap");
