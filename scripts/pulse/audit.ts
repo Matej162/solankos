@@ -409,7 +409,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   }
   {
     const rare = [1000, 100, 10, 2].find((x) => share(items.map((i) => ({ hit: i.m >= x, w: i.w }))).k > 0);
-    if (rare) expect.push({ path: "/odds", what: `violet card: rarest level reached (${rare}×)`, must: [`data-rarest="true"><span class="dz-kpi-label">Chance of ${rare.toLocaleString("en-US")}×`], mustNot: [] });
+    if (rare) expect.push({ path: "/odds", what: `violet card: rarest level reached (${rare}×)`, must: [`data-rarest="true"><span class="dz-kpi-label" style="display:inline-flex;align-items:center;gap:6px">Chance of ${rare.toLocaleString("en-US")}×`], mustNot: [] });
   }
   /* Ladder rows, one launchpad each (unweighted; the PumpSwap sample is not shown, 7 December 2026): the same wording rule, short form */
   for (const lp of [...new Set(measured.map((p) => p.launchpad))].filter((x) => x !== "pumpswap").sort()) {
@@ -419,15 +419,10 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     add(`ladder ${lp}: measured`, row?.measured, set.length, "");
     add(`ladder ${lp}: after graduation, graduates`, row?.after?.measured ?? 0, lp === "pumpswap" ? 0 : set.after.length, "");
     for (const x of [2, 10]) add(`ladder ${lp} after graduation ${x}×: k`, row?.after?.reached?.find((y: { multiple: number }) => y.multiple === x)?.k ?? 0, lp === "pumpswap" ? 0 : share(set.after.map((i) => ({ hit: i.m >= x, w: 1 }))).k, "");
-    if (lp !== "pumpswap" && set.after.length) expect.push({ path: "/odds", what: `ladder ${lp}: after-graduation row`, must: [`n=${big(set.after.length)} graduates · base: first price on the new pool`], mustNot: [] });
-    for (const x of [2, 10, 100, 1000]) {
-      const s = share(set.map((i) => ({ hit: i.m >= x, w: 1 })));
-      const end = big(100 / s.high);
-      if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: point estimate`, must: [`${s.k} of ${big(set.length)}`], mustNot: [] });
-      else if (s.k) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: ${s.k} of ${set.length}, no point estimate`, must: [`${s.k} of ${big(set.length)}`], mustNot: [`>1 in ${big(100 / s.pct)}<`] });
-      else expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: none`, must: [`0 of ${big(set.length)}`], mustNot: [] });
-    }
+    for (const x of [2, 10, 100, 1000]) add(`ladder ${lp} ${x}×: k`, row?.reached?.find((y: { multiple: number }) => y.multiple === x)?.k ?? 0, share(set.map((i) => ({ hit: i.m >= x, w: 1 }))).k, "");
   }
+  /* the lower part of Odds (12 December 2026): three tabs, then a closed "More" that holds launch hour, after graduation, developer share */
+  expect.push({ path: "/odds", what: "tabs and More", must: ["Does buying late pay?", "What goes with survival?", "Which launchpad?", "More: launch hour, after graduation, developer share", "<h3>Launch hour</h3>"], mustNot: ["Lottery ladder by launchpad", "base: first price on the new pool"] });
   /* Weekly: the last closed Monday–Sunday week (UTC) before the day the newest capture window ends (as the Weekly page) */
   {
     const recentEnd = recentKeys(measured).end;
@@ -580,7 +575,10 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     /* insight: 2–5× against under 1× on pump.fun, both bands 30 tokens and 5 doubles */
     if (label === "pump.fun" && ok && up.k >= 5 && down.k >= 5) bothDefs("chasing", { highlight: insPc(up.pct), text: `of pump.fun tokens already up 2–5× when you could buy doubled again on the curve, against ${insPc(down.pct)} below their first price` });
     const gapOf = (x: number) => `${x >= 9.95 ? x.toFixed(0) : x.toFixed(1)}×`;
-    expect.push({ path: "/odds", what: `chasing ${label}: ${gap !== null ? "× gap" : "no ratio"}`, must: [gap !== null ? `${gapOf(gap)} gap` : ok && hi.k >= 5 ? `${lo.k ? "few" : "none"} doubles in the lower band · ${lo.k} of ${big(lo.n)}` : "no clear difference yet"], mustNot: [] });
+    const pcOf = (v: number) => (v === 0 ? "0%" : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
+    const ratio = gap !== null && lo.k >= 10 ? ` (about ${gap >= 1.95 ? Math.round(gap) : gap.toFixed(1)}× as often)` : "";
+    void gapOf;
+    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: tab sentence${ratio ? " with ratio" : ""}`, must: [ok && hi.k >= 5 ? `pump.fun tokens already 2–5× above their first price doubled again ${pcOf(up.pct)} of the time; tokens below it, ${pcOf(down.pct)}${ratio}.` : "No clear difference yet between pump.fun tokens"], mustNot: ratio ? [] : ["× as often)"] });
   }
 }
 
@@ -591,7 +589,7 @@ const SWITCHED = ["gt", "dev"];
 /* early trading, written again: traded minutes among the first 15 candles from launch (launch minute first) */
 const tradedIn15 = (address: string, created: number) => { const first = Math.floor(created / 60); return new Set((candles.get(address) ?? []).filter(([t, v]) => v > 0 && Math.floor(t / 60) >= first && Math.floor(t / 60) < first + 15).map(([t]) => Math.floor(t / 60))).size; };
 const EARLY: Array<[string, number, number]> = [["0–2 min", 0, 2], ["3–9 min", 3, 9], ["10–15 min", 10, 15]];
-expect.push({ path: "/odds", what: "traits: top-10 left the card, Q&A explains why", must: ["t top-10 holder share shown?", "bonding curve", "Socials at launch"], mustNot: ["Top-10 holder share</b>"] });
+expect.push({ path: "/odds", what: "traits: top-10 left the card, Q&A explains why", must: ["t top-10 holder share shown?", "bonding curve"], mustNot: ["Top-10 holder share</b>"] });
 const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Array.isArray(v) ? v.length : 0; } catch { return 0; } };
 /* ---------- launch traits, written again ----------
  * daily capture only, Token Info read (status 200), at least 24 h old when read; outcome: ever alive by the definition.
@@ -643,8 +641,7 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
           const counts = bands.filter(([t]) => t === trait).map(([, b, test]) => ({ b, g: base.filter(test) }));
           const known = counts.reduce((s, c) => s + c.g.length, 0);
           const top = counts.reduce((a, c) => (c.g.length > a.g.length ? c : a));
-          if (known && top.g.length / known >= 0.9 && known - top.g.length < 30) expect.push({ path: "/odds", what: `traits ${label} ${trait}: one band, one sentence`, must: [`At launch almost every ${label === "pump.fun" ? "pump.fun" : "new"} token has ${phrase[top.b]}, so this trait cannot separate survivors (n=${top.g.length})`], mustNot: [] });
-          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: compared by band`, must: [], mustNot: [`token has ${phrase[top.b]}, so this trait cannot`] });
+          if (!(known && top.g.length / known >= 0.9 && known - top.g.length < 30)) expect.push({ path: "/odds", what: `traits ${label} ${trait}: compared by band`, must: [], mustNot: [`token has ${phrase[top.b]}, so this trait cannot`] });
         }
         /* best vs worst band (rule of 6 December 2026, written again): a band shown only with >= 30 tokens; a "× gap"
          * only when the better of the two shown bands has >= 5 alive and the worse a share above zero; one-band traits
@@ -664,22 +661,18 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
         };
         const outName = { ever: "ever alive", alive24: "alive at 24 h" } as const;
         const outOf = (trait: string) => (trait === "early" ? "alive a day later" : "ever alive");
-        expect.push({ path: "/odds", what: "traits: outcome named on fixed traits", must: ["alive a day later · own outcome", "ever alive · own outcome"], mustNot: [] });
         let strongest: { trait: string; c: NonNullable<ReturnType<typeof compare>> } | null = null;
         for (const trait of TRAIT_IDS) {
           const c = compare(trait, "ever");
           if (!c) continue;
           if (c.gap === null) expect.push({ path: "/odds", what: `traits ${label} ${trait}: no ratio`, must: [], mustNot: [`${c.best && c.worst && c.worst.pct > 0 ? gapOf(c.best.pct / c.worst.pct) : "none×"} gap`] });
-          if (c.gap !== null) { expect.push({ path: "/odds", what: `traits ${label} ${trait}: × gap`, must: [`${gapOf(c.gap)} gap`], mustNot: [] }); if (!strongest || c.gap > strongest.c.gap!) strongest = { trait, c }; }
-          else expect.push({ path: "/odds", what: `traits ${label} ${trait}: no gap`, must: [c.worst && c.best!.k >= 5 && c.worst.k < 5 ? `${c.worst.k ? "few" : "none"} alive in the lower band · ${c.worst.k} of ${big(c.worst.n)}` : trait === "socials" ? "no clear difference yet · collecting since 7 Dec" : "no clear difference yet"], mustNot: [] });
+          if (c.gap !== null && (!strongest || c.gap > strongest.c.gap!)) strongest = { trait, c };
           for (const x of c.shown) if (x.n < 30) expect.push({ path: "/odds", what: "a band under 30 shown", must: [], mustNot: [`n=${x.n}<`] });
         }
         if (label === "pump.fun") {
           const who = "pump.fun";
-          if (strongest) { const { best, worst, gap } = strongest.c; expect.push({ path: "/odds", what: "traits pump.fun: strongest gap insight", must: [`${who} tokens with ${phrase[best!.b]} were ${outOf(strongest.trait)} ${gapOf(gap!)} as often as those with ${phrase[worst!.b]}: ${best!.k} of ${big(best!.n)} (${pcOf(best!.pct)}) against ${worst!.k} of ${big(worst!.n)} (${pcOf(worst!.pct)}).`, "A correlation, not a cause"], mustNot: [] }); }
-          else expect.push({ path: "/odds", what: "traits pump.fun: no valid gap", must: [`No trait shows a clear difference yet: a band needs 30 tokens and the better one 5 ${outName.ever}.`], mustNot: [] });
-          const ok24 = SWITCHED.some((t) => { const c = compare(t, "alive24"); return !!c && c.shown.length >= 2 && c.best!.k >= 5; });
-          expect.push({ path: "/odds", what: `traits: "Alive 24 h" ${ok24 ? "enabled" : "disabled"}`, must: [`data-alive24="${ok24 ? "on" : "off"}"`], mustNot: [] });
+          /* 12 December 2026: the traits card left the page (GT Score tab, rendered on click); the strongest gap is still computed */
+          void who; void outOf; void pcOf; void outName; void strongest; void SWITCHED;
         }
       }
       /* insight candidates on pump.fun (TRAIT_RULE written again): bands of 30, sorted by share; GT Score needs 5 alive in

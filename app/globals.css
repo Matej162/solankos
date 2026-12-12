@@ -512,6 +512,25 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .od-few { font-size: 11px; color: var(--dim); }
 .od-details { margin-top: 4px; }
 .od-details summary { cursor: pointer; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+/* Odds: three finding tabs + a closed "More" (12 December 2026); the strip never wraps, it scrolls on a phone */
+.od-tabs { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: -4px 0 14px; }
+.od-tabs::-webkit-scrollbar { display: none; }
+.od-tabs button { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--dim); padding: 9px 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; font: 500 13px/1 var(--font-geist), sans-serif; cursor: pointer; }
+.od-tabs button:hover { color: var(--text2); }
+.od-tabs button[data-on="true"] { color: var(--text); border-bottom-color: var(--acc); }
+.od-tab-short { display: none; }
+.od-tab-chart { display: flex; flex-direction: column; gap: 10px; }
+.od-tab-list { list-style: none; margin: 4px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.od-tab-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.od-tab-list li .mono { font-size: 11.5px; color: var(--text2); }
+.od-band[data-wide] { grid-template-columns: 170px minmax(0, 1fr) 54px 110px; }
+.od-more { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .od-tab-long { display: none; }
+  .od-tab-short { display: inline; }
+  .od-tabs button { padding: 9px 10px; font-size: 12.5px; }
+  .od-band[data-wide] { grid-template-columns: 96px minmax(0, 1fr) 44px 78px; gap: 8px; font-size: 12px; }
+}
 .content.dz .page-title { font: 600 26px/1.15 var(--font-geist), sans-serif; letter-spacing: -0.02em; }
 .content.dz .page-sub { font-size: 14px; }
 .content.dz .panel { border-radius: 10px; }

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { LaunchHour } from "@/components/OddsParts";
-import { ChasingCard, Ladder, TraitsCard, type Chasing, type LotteryRow, type PoolLiquidity, type Reach, type Traits } from "@/components/OddsDesign";
+import { OddsTabs } from "@/components/OddsTabs";
+import { type Chasing, type LotteryRow, type PoolLiquidity, type Reach, type Traits } from "@/components/OddsDesign";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
 import { LOTTERY_RULE, TRAIT_RULE, lotteryText, lotteryTip } from "@/lib/core/odds";
 import { fmtLiquidity } from "@/lib/core/liquidity";
-import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = { title: "Odds" };
 export const revalidate = 600;
@@ -89,16 +88,12 @@ export default async function OddsPage() {
         <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
           {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
         </div>
-        <Ladder rows={[all, ...rows]} lead={ladderLead} leadInfo={ladderInfo} liquidity={d.newPoolLiquidity}
-          head={<><h3>Lottery ladder by launchpad</h3><Info text={`Each cell: k of n, how many measured tokens (k) of how many (n) reached that multiple of their price at minutes 5–15. Hover a cell for “about 1 in N” (from ${LOTTERY_RULE.minHitsForPoint} tokens) and the likely range. Plain cell: none got there. The “1 in N” of All launches is weighted by launches; k of n are plain counts.`} /><span className="mono">{`n=${n(all.measured)}`}</span></>} />
-        {d.chasing && <ChasingCard data={d.chasing} launches={d.chasingLaunches} />}
-        <TraitsCard traits={d.traits} launches={d.traitsLaunches} def={def} />
+        <p className="dz-lead" style={{ margin: 0, padding: "12px 16px 14px", borderTop: "1px solid var(--line)" }}>{ladderLead}<Info text={ladderInfo} /></p>
       </div>
 
-      <section className="dz-panel dz-block">
-        <LaunchHour data={d.launchHour.filter((h) => h.launchpads.length === 1)} def={def}
-          head={<><h3>Launch hour</h3><Info text="Share of pump.fun tokens ever alive by the UTC hour they launched, with a test of whether the hour matters at all." /><span className="mono">{`pump.fun · UTC · ever alive · ${defLabel(def)}`}</span></>} />
-      </section>
+      <OddsTabs chasing={d.chasing} chasingLaunches={d.chasingLaunches} traits={d.traits} rows={rows} def={def}
+        hours={d.launchHour.filter((h) => h.launchpads.length === 1)} liquidity={d.newPoolLiquidity}
+        doubles={dg && dg.doubled ? `Of the ${n(dg.doubled)} pump.fun tokens that doubled from their entry price when every peak counts, ${n(dg.atGraduation)} did so only at graduation or after it.` : null} />
       <Faq title="About Odds" items={faq} />
     </div>
   );
