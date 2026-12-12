@@ -10,6 +10,7 @@ import { atHours, curveEnd, curvesSentence, fmtHours, pct, survival } from "@/li
 import { MIN_ALIVE, observedFor, tooFew } from "@/lib/core/best";
 import { DEFINITIONS, defLabel } from "@/lib/core/survival-rules";
 import { launchpadName } from "@/lib/launchpads";
+import { TIME_RANGES } from "@/lib/time-axis";
 
 export const metadata: Metadata = { title: "Survival" };
 export const revalidate = 600;
@@ -50,7 +51,7 @@ export default async function SurvivalPage() {
   const c1 = k.conditional24h.find((c) => c.x === 1)!;
   const median = k.deathQuartilesAmongAlive[1];
   const seen = d.all.observedHours !== undefined ? observedFor(d.all.observedHours) : null;
-  const sentence = curvesSentence(d);
+  const leads = Object.fromEntries(TIME_RANGES.map((h) => [h, curvesSentence(d, h)]));
   const n = (d.launches ?? d.pools).toLocaleString("en-US");
   /* week over week only when both weeks are whole weeks of daily capture; until then nothing is shown */
   const ww = wk && wk.current.capturedDays === 7 && wk.previous.capturedDays === 7 ? wk : null;
@@ -100,8 +101,8 @@ export default async function SurvivalPage() {
         </div>
 
         <div className="dz-block">
-          <SurvivalCurves curves={d.curves as unknown as DCurve[]} lead={sentence}
-            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends.`} /><span className="mono">log time · n={d.pools.toLocaleString("en-US")}</span></>}
+          <SurvivalCurves curves={d.curves as unknown as DCurve[]} leads={leads}
+            head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive, on a log time axis (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. A line ends where fewer than ${MIN_ALIVE} of that launchpad's tokens are still alive: most have died by then, and the younger ones have not reached that age yet. “Observed” counts the tokens whose state at that age is known; the rest of n had not reached that age at their last read and were still alive then.`} /><span className="mono">log time · n={d.pools.toLocaleString("en-US")}</span></>}
             right={<EmbedButton path="/embed/survival" title="Survival curves by launchpad" />} />
         </div>
 
@@ -135,7 +136,6 @@ export default async function SurvivalPage() {
       </section>
 
       <Faq title="About Survival" items={faq} />
-      <footer className="src">Data by CoinGecko API · daily random sample of new launches from 1 Dec 2026 · definitions on the Method page.</footer>
     </div>
   );
 }

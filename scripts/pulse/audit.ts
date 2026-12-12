@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { openDb } from "./db.ts";
 import { launchpadName } from "../../lib/launchpads.ts";
+import { lastMonday } from "../../lib/core/week.ts";
 
 /**
  * Independent re-check of the headline numbers (3 December 2026). Everything is recomputed here from the raw tables
@@ -403,13 +404,12 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const s = share(items.map((i) => ({ hit: i.m >= x, w: i.w })));
     const end = big(100 / s.high);
     if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `${x}×: point estimate`, must: [`1 in ${big(100 / s.pct)}`], mustNot: [] });
-    else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} token${s.k > 1 ? "s" : ""} of ${big(items.length)} measured`, `at best about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
-    else expect.push({ path: "/odds", what: `${x}×: none`, must: [`none of ${big(items.length)}`, `at best 1 in ${end}`], mustNot: [] });
+    else if (s.k) expect.push({ path: "/odds", what: `${x}×: ${s.k} token(s), no point estimate`, must: [`${s.k} of ${big(items.length)}`, `no better than about 1 in ${end}`], mustNot: [`1 in ${big(100 / s.pct)}<`, `1 in ${big(100 / s.pct)}"`] });
+    else expect.push({ path: "/odds", what: `${x}×: none`, must: [`none of ${big(items.length)}`, `no better than about 1 in ${end}`], mustNot: [] });
   }
   {
     const rare = [1000, 100, 10, 2].find((x) => share(items.map((i) => ({ hit: i.m >= x, w: i.w }))).k > 0);
     if (rare) expect.push({ path: "/odds", what: `violet card: rarest level reached (${rare}×)`, must: [`data-rarest="true"><span class="dz-kpi-label">Chance of ${rare.toLocaleString("en-US")}×`], mustNot: [] });
-    expect.push({ path: "/odds", what: "ladder opens on 1 in N", must: [`data-ladder-mode="oneIn"`], mustNot: [] });
   }
   /* Ladder rows, one launchpad each (unweighted; the PumpSwap sample is not shown, 7 December 2026): the same wording rule, short form */
   for (const lp of [...new Set(measured.map((p) => p.launchpad))].filter((x) => x !== "pumpswap").sort()) {
@@ -423,17 +423,17 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     for (const x of [2, 10, 100, 1000]) {
       const s = share(set.map((i) => ({ hit: i.m >= x, w: 1 })));
       const end = big(100 / s.high);
-      if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: point estimate`, must: [`1 in ${big(100 / s.pct)}`], mustNot: [] });
-      else if (s.k) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: ${s.k} of ${set.length}, no point estimate`, must: [`${s.k} of ${big(set.length)} measured`, `at best about 1 in ${end}`], mustNot: [`>1 in ${big(100 / s.pct)}<`, `"1 in ${big(100 / s.pct)}"`] });
-      else expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: none`, must: [`none of ${big(set.length)}`, `at best 1 in ${end}`], mustNot: [] });
+      if (s.k >= MIN_POINT) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: point estimate`, must: [`${s.k} of ${big(set.length)}`], mustNot: [] });
+      else if (s.k) expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: ${s.k} of ${set.length}, no point estimate`, must: [`${s.k} of ${big(set.length)}`], mustNot: [`>1 in ${big(100 / s.pct)}<`] });
+      else expect.push({ path: "/odds", what: `ladder ${lp} ${x}×: none`, must: [`0 of ${big(set.length)}`], mustNot: [] });
     }
   }
-  /* Weekly: the 7 closed UTC days before the day the newest capture window ends (as the Weekly page) */
+  /* Weekly: the last closed Monday–Sunday week (UTC) before the day the newest capture window ends (as the Weekly page) */
   {
     const recentEnd = recentKeys(measured).end;
     const lastDay = recentEnd !== null ? new Date(recentEnd).toISOString().slice(0, 10) : undefined;
     if (lastDay) {
-      const end = Date.parse(`${lastDay}T00:00:00Z`) / 1000;
+      const end = lastMonday(Date.parse(`${lastDay}T00:00:00Z`));
       const week = lotterySet(end - 7 * 86_400, end);
       const s = share(week.map((i) => ({ hit: i.m >= 10, w: i.w })));
       add("weekly lottery: measured", cache.get("weekly:strict")?.current?.lottery?.measured, week.length, "");
@@ -799,7 +799,7 @@ for (const def of ["strict", "default"] as Def[]) {
     const deaths = cohort.map((p) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def)).filter((l) => l.ever && !l.alive);
     expect.push({ path: "/highlights", what: "Q&A: measurement floor", must: [`a token needs ${floor} traded minutes before it counts as alive`, `${deaths.filter((l) => l.hours * 60 < floor + 5).length} of ${deaths.length} deaths came within ${floor + 5} min`], mustNot: [] });
   }
-  if (hlTop) expect.push({ path: "/highlights", what: `launchpad of the day: ${hlTop.lp}`, must: [`(${hlTop.k} of ${hlTop.n}, 95% CI`], mustNot: [] });
+  if (hlTop) expect.push({ path: "/highlights", what: `launchpad of the day: ${hlTop.lp}`, must: [`(${hlTop.k.toLocaleString("en-US")} of ${hlTop.n.toLocaleString("en-US")}).`, "With this sample size, the true rate is likely between"], mustNot: [] });
   else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in today's sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
   /* Weekly (8 December 2026): no launchpad is named the best of the week */
@@ -879,7 +879,7 @@ for (const def of ["strict", "default"] as Def[]) {
   /* both definitions: whenever the share is shown, k of n and the interval stand beside it */
   if (mine) {
     const ci = wilsonPct(mine.k / mine.n, mine.n), pctText = (v: number) => (v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
-    expect.push({ path: "/", def, what: `hero (${def}): share, k of n and Wilson CI`, must: [pctText((mine.k / mine.n) * 100), `${mine.k} of ${mine.n} · 95% CI ${Math.round(ci.low)}–${Math.round(ci.high)}%`], mustNot: ["share weighted"] });
+    expect.push({ path: "/", def, what: `hero (${def}): share, k of n and Wilson CI`, must: [pctText((mine.k / mine.n) * 100), `${mine.k.toLocaleString("en-US")} of ${mine.n.toLocaleString("en-US")}`, `the true rate is likely between ${ci.low.toFixed(0)}% and ${ci.high.toFixed(0)}%`], mustNot: ["share weighted"] });
   }
   /* the hero curve (5 December 2026): 100 % at A, then at each grid hour t up to B the share k / n of the tokens alive at
    * A read >= t h after creation that were alive at t; a point only with k >= MIN_ALIVE */
@@ -971,7 +971,7 @@ for (const def of ["strict", "default"] as Def[]) {
       const hours = tot / 3600, daysCap = mids.size;
       add(`${def}: weekly hours covered by the daily capture`, wkc.capturedHours ?? null, hours, "h");
       add(`${def}: weekly days captured (of 7)`, wkc.capturedDays ?? null, daysCap, "");
-      expect.push({ path: "/", def, what: `weekly card (${def}): ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week"] : [])], mustNot: ["best launchpad, ", "best launchpad: too few tokens to name one"] });
+      expect.push({ path: "/", def, what: `weekly card (${def}): ${daysCap} of 7 days`, must: [...(daysCap < 7 ? ["Partial week"] : [])], mustNot: [`${daysCap} of 7 days captured`, "best launchpad, ", "best launchpad: too few tokens to name one"] });
       if (def === "strict") expect.push({ path: "/weekly", what: `weekly page: ${daysCap} of 7 days`, must: [`${daysCap} of 7 days captured`, ...(daysCap < 7 ? ["Partial week", `This week it was captured on ${daysCap} of the 7 days (${Math.round(hours)} h of capture windows)`] : [])], mustNot: [] });
       if (daysCap < 7) expect.push({ path: "/", def, what: `weekly card tooltip (${def})`, must: [`Captured on ${daysCap} of the 7 days (${Math.round(hours)} h of capture windows)`], mustNot: [] });
     }
@@ -981,9 +981,9 @@ for (const def of ["strict", "default"] as Def[]) {
     const items = lotterySet(-Infinity, Infinity);
     const r = share(items.map((i) => ({ hit: i.m >= 10, w: i.w })));
     if (r.k >= MIN_POINT) expect.push({ path: "/", what: "odds card: 10× point estimate", must: [`1 in ${big(100 / r.pct)} new tokens reached 10× their price in minutes 5–15`], mustNot: [] });
-    else if (r.k) expect.push({ path: "/", what: `odds card: 10× ${r.k} token(s)`, must: [`${r.k} token${r.k > 1 ? "s" : ""} of ${big(items.length)} measured reached 10× their price in minutes 5–15: at best about 1 in ${big(100 / r.high)}`], mustNot: [] });
+    else if (r.k) expect.push({ path: "/", what: `odds card: 10× ${r.k} token(s)`, must: [`${r.k} of ${big(items.length)} measured tokens reached 10× their price in minutes 5–15.`, `Even in the most optimistic reading, no better than about 1 in ${big(100 / r.high)}`], mustNot: [] });
     else expect.push({ path: "/", what: "odds card: 10× none", must: [`None of ${big(items.length)} measured new tokens reached 10×`], mustNot: [] });
-    expect.push({ path: "/", what: "Method strip and Weekly wording", must: ["A token counts as alive while it has real volume and trades over the past 24 h", "last 7 closed days, updated daily", "base: price in minutes 5–15"], mustNot: ["Sample", "published Mondays", "real buyers in the hour", "launch price"] });
+    expect.push({ path: "/", what: "Method strip and Weekly wording", must: ["A token counts as alive while it has real volume and trades over the past 24 h", "base: their price in minutes 5–15"], mustNot: ["Sample", "published Mondays", "real buyers in the hour", "launch price"] });
   }
   /* lifespans */
   const h = cache.get(`highlights:${def}`);

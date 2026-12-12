@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Faq } from "@/components/Faq";
-import { LOTTERY_RULE } from "@/lib/core/odds";
+import { GT_SCORE_TEXT, LOTTERY_RULE } from "@/lib/core/odds";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { ALIVE_AT_READ_HOURS, DEAD_CHECK_SHARE, DEFINITIONS, HOURLY_RATE_SHARE, YOUNG_HOURS } from "@/lib/core/survival-rules";
 import { LAUNCHPADS } from "@/lib/launchpads";
@@ -56,6 +56,7 @@ export default async function MethodPage() {
         { q: "How are the odds measured?", a: <>
         <p style={{ margin: 0 }}>Baseline price: the volume-weighted price of minutes {LOTTERY_RULE.baselineFromMin}–{LOTTERY_RULE.baselineToMin} after launch (the first minutes belong to snipers and the launch bundle); tokens with no trade then are left out and counted. Peak: the highest price that held for two consecutive traded minutes, the first with at least {usd(LOTTERY_RULE.minMinuteUsd)} volume. A one-minute spike, for example when a pool is drained, is not a price anyone could sell at. “1 in N” is the inverse of the share, with the inverted 95% Wilson interval; “none of n” means the true odds are at best the bound shown. Prices are recorded from 2 Dec 2026.</p>
         </> },
+        { q: "What is the GT Score?", a: <p style={{ margin: 0 }}>{`${GT_SCORE_TEXT} On the Odds page it is one of the launch traits, in bands (under 40, 40–70, 70 or higher); a trait that goes with survival does not cause it. Sources: CoinGecko's help article “What is the GT Score? How is the GT Score calculated?” and the CoinGecko API reference for Token Info (gt_score, gt_score_details).`}</p> },
         { q: "How are market, dominance and history measured?", a: <>
         <p style={{ margin: 0 }}><b>Meme dominance</b> = Solana memecoins&apos; market cap (CoinGecko category “Solana Meme”) ÷ SOL&apos;s market cap. <b>Stablecoin dominance</b> = USDC + USDT issued on Solana ÷ SOL&apos;s market cap. CoinGecko&apos;s “Solana Ecosystem” category is not used: it holds every token with a Solana contract, mostly multi-chain stablecoins and wrapped tokens.</p>
         <p style={{ margin: 0 }}>CoinGecko keeps no history of categories or per-chain supply, so we record both daily. Older memecoin history is <b>reconstructed</b> from the largest memecoins of the reconstruction day and understates the past (coins that died are missing); it is labelled wherever it appears. Single-day jumps of more than a quarter that revert the next day are coin-level data glitches and are replaced by the neighbours&apos; mean.</p>

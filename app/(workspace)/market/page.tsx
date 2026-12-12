@@ -55,7 +55,7 @@ export default async function MarketPage() {
             <div className="kpi"><span className="kicker">SOL market cap</span><span className="kpi-value">{usd(o.sol?.usd_market_cap)}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
             <div className="kpi" id="memecoins"><span className="kicker">Solana memecoins</span><span className="kpi-value">{usd(o.meme?.market_cap)}</span><span className="kpi-sub">{change(o.meme?.market_cap_change_24h)} 24h</span></div>
             <div className="kpi">
-              <span className="kicker">Meme dominance<Info text="Solana memecoins' market cap (CoinGecko category “Solana Meme”) divided by SOL's market cap." /></span>
+              <span className="kicker">Meme dominance<Info text="Solana memecoins' market cap (CoinGecko category “Solana Meme”) as a share of SOL's market cap." /></span>
               <span className="kpi-value">{o.memeDom !== null ? `${o.memeDom.toFixed(1)}%` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>of SOL</span></span>
               <span className="kpi-sub">{change(o.memeDom !== null && o.memeDomYesterday !== null ? o.memeDom - o.memeDomYesterday : null, " pts")} 24h</span>
             </div>
@@ -70,8 +70,9 @@ export default async function MarketPage() {
               <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"}</span>
             </div>
             <div className="kpi">
-              <span className="kicker">Sampled today<Info text={`Today's sample (every capture window of the last ~24 h, every launchpad except PumpSwap): tokens one hour old or more / how many were still alive one hour after launch${cohort ? ` (${cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% weighted by launches` : "too few alive for a share"}; ${sampleText(cohort)})` : ""}.`} /></span>
-              <span className="kpi-value">{cohort ? `${cohort.eligible1h} / ${cohort.alive1h}` : "–"}</span>
+              <span className="kicker">Sampled today<Info text={`Today's sample (every capture window of the last ~24 h, every launchpad except PumpSwap): tokens one hour old or more, and how many of them were still alive one hour after launch${cohort ? ` (${cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% weighted by launches` : "too few alive for a share"}; ${sampleText(cohort)})` : ""}.`} /></span>
+              <span className="kpi-value">{cohort ? cohort.eligible1h.toLocaleString("en-US") : "–"}</span>
+              {cohort && <span className="kpi-sub">{`tokens · ${cohort.alive1h.toLocaleString("en-US")} alive at 1 h`}</span>}
             </div>
           </div>
 
@@ -80,13 +81,12 @@ export default async function MarketPage() {
               <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Dominance vs SOL</h3><span className="kicker">of SOL market cap</span></div>
               {o.memeDom !== null && o.stableDom !== null ? (
                 <>
-                  {[{ label: "Meme dominance", v: o.memeDom, value: o.meme?.market_cap, color: "var(--acc)", tip: "Solana memecoins ÷ SOL market cap" }, { label: "Stablecoin dominance", v: o.stableDom, value: o.supply, color: "var(--spark)", tip: "USDC + USDT on Solana ÷ SOL market cap" }].map((r) => (
+                  {[{ label: "Meme dominance", v: o.memeDom, value: o.meme?.market_cap, color: "var(--acc)", tip: "Solana memecoins' market cap as a share of SOL's market cap. Bars on a 0–100% scale of SOL's market cap." }, { label: "Stablecoin dominance", v: o.stableDom, value: o.supply, color: "var(--spark)", tip: "USDC + USDT on Solana as a share of SOL's market cap. Bars on a 0–100% scale of SOL's market cap." }].map((r) => (
                     <div key={r.label} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}><span>{r.label}<Info text={r.tip} /></span><b>{r.v.toFixed(1)}% <span style={{ color: "var(--dim)", fontWeight: 400 }}>{usd(r.value)}</span></b></div>
                       <div style={{ height: 8, borderRadius: 4, background: "var(--chip)" }}><div style={{ width: `${Math.min(100, r.v)}%`, height: "100%", borderRadius: 4, background: r.color }} /></div>
                     </div>
                   ))}
-                  <span className="kpi-sub">Bars on a 0–100% scale of SOL&apos;s market cap.</span>
                 </>
               ) : <p className="section-note">Market data unavailable right now.</p>}
             </div>
@@ -145,7 +145,6 @@ export default async function MarketPage() {
         { q: "What is “sampled today”?", a: <p>{cohort ? `Our random sample of new launches over every capture window of the last ~24 h (every launchpad except PumpSwap): ${sampleText(cohort)}, counting tokens at least an hour old. The share alive at 1 h is weighted by launches per launchpad.` : "Our latest daily random sample of new launches; none yet."}</p> },
         { q: "Where does the data come from?", a: <p>Market data from the CoinGecko API (prices, categories, on-chain supply), SOL ETF flows from SoSoValue, and survival figures from our own daily sample.</p> },
       ]} />
-      <footer className="src">Data by CoinGecko API (market, on-chain) · SoSoValue (SOL ETF) · Pulse figures from our daily sample.</footer>
     </div>
   );
 }

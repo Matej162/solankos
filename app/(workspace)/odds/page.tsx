@@ -6,7 +6,7 @@ import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
-import { LOTTERY_RULE, TRAIT_RULE, lotteryText } from "@/lib/core/odds";
+import { LOTTERY_RULE, TRAIT_RULE, lotteryText, lotteryTip } from "@/lib/core/odds";
 import { fmtLiquidity } from "@/lib/core/liquidity";
 import { defLabel } from "@/lib/core/survival-rules";
 
@@ -27,12 +27,13 @@ const n = (v: number) => Math.round(v).toLocaleString("en-US");
 
 /** A lottery card (Design's look): "1 in N" from 5 tokens, else the count and the best case (lib/core/odds.ts). */
 function Card({ r, measured, rarest }: { r: Reach; measured: number; rarest: boolean }) {
-  const c = lotteryText(r);
+  const c = lotteryText(r, true);
+  /* 12 December 2026: the interval only in the "i", in plain words (lotteryTip) */
   return (
     <div className="dz-kpi" data-tone={rarest ? "acc" : undefined} data-rarest={rarest || undefined}>
-      <span className="dz-kpi-label">{`Chance of ${r.multiple.toLocaleString("en-US")}×`}</span>
+      <span className="dz-kpi-label" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{`Chance of ${r.multiple.toLocaleString("en-US")}×`}<Info text={lotteryTip(r, true)} /></span>
       <span className="dz-kpi-value" style={c.kind === "point" ? undefined : { fontSize: 17, lineHeight: 1.25 }}>{c.main}</span>
-      <span className="dz-kpi-foot"><span>{c.kind === "point" ? `${r.k} tokens · 95% CI ${c.sub}` : c.sub}</span><span className="mono">{`n=${n(measured)}`}</span></span>
+      <span className="dz-kpi-foot"><span>{c.kind === "point" ? `${n(r.k)} of ${n(r.n)}` : ""}</span><span className="mono">{`n=${n(measured)}`}</span></span>
     </div>
   );
 }
@@ -48,14 +49,16 @@ export default async function OddsPage() {
   const pump = d.lottery.find((l) => l.launchpads[0] === "pump-fun" && l.launchpads.length === 1);
   /* the rarest level that any measured new token reached: its card is violet (Design) */
   const rarest = [...all.reached].reverse().find((r) => r.k > 0)?.multiple;
-  const ladderLead = `${r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${n(r10.k)} of ${n(r10.n)} measured)` : r10.k ? `${n(r10.k)} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15: at best about 1 in ${n(r10.oneInLow!)}` : `None of ${n(r10.n)} measured new tokens reached 10× (at best 1 in ${n(r10.oneInLow!)})`}${r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100× (at best about 1 in ${n(r100.oneInLow!)}).` : `; none reached 100× (at best 1 in ${n(r100.oneInLow!)}).`}`;
+  /* the best case ("at best about 1 in X") is not visible text any more (12 December 2026): it is in leadInfo */
+  const ladderLead = `${r10.k >= LOTTERY_RULE.minHitsForPoint ? `Weighted by launches, 1 in ${n(r10.oneIn!)} new tokens reached 10× their price at minutes 5–15 (${n(r10.k)} of ${n(r10.n)} measured)` : r10.k ? `${n(r10.k)} of ${n(r10.n)} measured new tokens reached 10× their price at minutes 5–15` : `None of ${n(r10.n)} measured new tokens reached 10×`}${r100.k >= LOTTERY_RULE.minHitsForPoint ? `; 1 in ${n(r100.oneIn!)} reached 100×.` : r100.k ? `; ${r100.k} reached 100×.` : `; none reached 100×.`}`;
+  const ladderInfo = `10×: ${lotteryTip(r10, true)} 100×: ${lotteryTip(r100, true)}`;
   const dgOf = (lp: string | null) => d.doublesAtGraduation?.find((x) => (lp === null ? x.launchpads.length > 1 : x.launchpads.length === 1 && x.launchpads[0] === lp));
   const dg = dgOf("pump-fun"), dgAll = dgOf(null), dgDbc = dgOf("meteora-dbc");
   const dbcLiq = d.newPoolLiquidity?.["meteora-dbc"];
   /* explanations live in the questions at the foot (5 December 2026); every number in them comes from the cache */
   const faq = [
     { q: "How are the odds measured?", a: <p>{`For every sampled new token we take its price in minutes 5–15 after launch (volume-weighted) and the highest price that later held for two consecutive traded minutes on the same pool. For a token that graduates later, only peaks before its graduation count; the “after graduation” rows show the rest, against the first price on the new pool. "1 in N reached 10×" means one in N tokens got to ten times that minute 5–15 price.${all.mixedEntry ? ` ${n(all.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes two pools, and are left out.` : ""} ${n(all.measured)} tokens still traded in that window; ${n(all.noBaseline)} of ${n(all.priced)} with prices did not and are left out${pump ? ` (${n(pump.noBaseline)} of ${n(pump.priced)} on pump.fun)` : ""}. Prices are recorded from 2 Dec 2026.`}</p> },
-    { q: "Why is there sometimes no “1 in N”?", a: <p>{`With fewer than ${LOTTERY_RULE.minHitsForPoint} tokens at a level, one token would decide the number. Then we show the count ("k of n measured") and the best case the data allow ("at best about 1 in X", the end of the 95% interval). "None of n" means no sampled token got there.`}</p> },
+    { q: "Why is there sometimes no “1 in N”?", a: <p>{`With fewer than ${LOTTERY_RULE.minHitsForPoint} tokens at a level, one token would decide the number. Then we show only the count ("k of n"), and the "i" gives the best case the data allow ("even in the most optimistic reading, no better than about 1 in X", the end of the 95% interval). "None of n" means no sampled token got there.`}</p> },
     { q: "Why are the intervals so wide?", a: <p>{`"All launches" is weighted by how many tokens each launchpad launches, so pump.fun counts as much as it launches. Weighting makes the sample act smaller: ${n(all.measured)} tokens act like ${all.nEff ? n(all.nEff) : "fewer"}, which widens the 95% Wilson interval. Single-launchpad rows are not weighted.`}</p> },
     { q: "What counts as the peak?", a: <p>{`The highest price that held for two consecutive traded minutes, the first with at least ${LOTTERY_RULE.minMinuteUsd} of volume. A one-minute spike when a pool is drained is not a price anyone could sell at, so it does not count.`}</p> },
     { q: "Why is PumpSwap not shown as its own row?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So the sample of new PumpSwap pools is not a cohort of graduates, and it is not shown. The “after graduation” rows come directly from the tokens we follow: each graduate, priced from its first price on the pool it moved to.</p> },
@@ -86,8 +89,8 @@ export default async function OddsPage() {
         <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
           {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
         </div>
-        <Ladder rows={[all, ...rows]} lead={ladderLead} liquidity={d.newPoolLiquidity}
-          head={<><h3>Lottery ladder by launchpad</h3><Info text="Each cell: 1 in N tokens reached that multiple of its price at minutes 5–15, with the 95% interval under it; “k of n measured” and “at best about 1 in X” when fewer than 5 tokens got there; hatched: none got there. All launches is weighted by launches; single-launchpad rows are unweighted counts." /><span className="mono">{`n=${n(all.measured)}`}</span></>} />
+        <Ladder rows={[all, ...rows]} lead={ladderLead} leadInfo={ladderInfo} liquidity={d.newPoolLiquidity}
+          head={<><h3>Lottery ladder by launchpad</h3><Info text={`Each cell: k of n, how many measured tokens (k) of how many (n) reached that multiple of their price at minutes 5–15. Hover a cell for “about 1 in N” (from ${LOTTERY_RULE.minHitsForPoint} tokens) and the likely range. Plain cell: none got there. The “1 in N” of All launches is weighted by launches; k of n are plain counts.`} /><span className="mono">{`n=${n(all.measured)}`}</span></>} />
         {d.chasing && <ChasingCard data={d.chasing} launches={d.chasingLaunches} />}
         <TraitsCard traits={d.traits} launches={d.traitsLaunches} def={def} />
       </div>
@@ -97,7 +100,6 @@ export default async function OddsPage() {
           head={<><h3>Launch hour</h3><Info text="Share of pump.fun tokens ever alive by the UTC hour they launched, with a test of whether the hour matters at all." /><span className="mono">{`pump.fun · UTC · ever alive · ${defLabel(def)}`}</span></>} />
       </section>
       <Faq title="About Odds" items={faq} />
-      <footer className="src">Data by CoinGecko API · daily random sample of new launches · see Method.</footer>
     </div>
   );
 }

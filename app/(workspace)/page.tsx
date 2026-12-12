@@ -10,7 +10,7 @@ import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { BEST_RULE_TEXT, MIN_ALIVE, TOO_FEW_LAUNCHPADS, bestOf, observedFor, tooFew } from "@/lib/core/best";
 import { lotteryText } from "@/lib/core/odds";
-import { CURVE_HOURS, countsText, gridLabel, pairShare } from "@/lib/core/outlook";
+import { CURVE_HOURS, ciText, countsText, gridLabel, kOfN, pairShare } from "@/lib/core/outlook";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { cached } from "@/lib/server/db";
 import { asOf, defFrom, memeMovers, overview, sampleText } from "@/lib/server/overview";
@@ -50,14 +50,17 @@ const HORIZONS = [1, 3, 6, 12, 24, 48, 72, 168];
 const short = (h: number) => (h === 0 ? "launch" : h < 48 ? `${h}h` : `${h / 24}d`);
 /* kill-zone bin edges (scripts/pulse/workspace.ts BINS), for "red up to the median" as in the design */
 const BIN_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];
+/* Highlights card rows and the ETF card's bar height (12 December 2026): fill the card's height without growing it */
+const GAINERS = 7;
+const ETF_BARS_HEIGHT = 130;
 
 /** One Explore card: the whole card opens its page (stretched link); charts inside stay hoverable. */
-function Card({ href, kicker, action, foot, grow = 1, basis = 300, children }: { href: string; kicker: string; action: string; foot: React.ReactNode; grow?: number; basis?: number; children: React.ReactNode }) {
+function Card({ href, kicker, action, info, grow = 1, basis = 300, children }: { href: string; kicker: string; action: string; info?: React.ReactNode; grow?: number; basis?: number; children: React.ReactNode }) {
   return (
     <section className="ex-card" style={{ flex: `${grow} 1 ${basis}px` }}>
-      <div className="ex-head"><span className="ex-kicker">{kicker}</span><Link href={href} className="ex-link">{action} →</Link></div>
+      {/* the grey footers were removed (12 December 2026); what they said is in the kicker's "i" */}
+      <div className="ex-head"><span className="ex-kicker" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{kicker}{info && <span style={{ position: "relative", zIndex: 2, display: "inline-flex" }}><Info text={info} /></span>}</span><Link href={href} className="ex-link">{action} →</Link></div>
       {children}
-      <div className="ex-foot mono">{foot}</div>
     </section>
   );
 }
@@ -104,8 +107,8 @@ export default async function OverviewPage() {
   const t10 = r10 ? lotteryText(r10) : null;
   const oddsLead = !r10 || !t10 ? "No measured launches yet." : t10.kind === "point"
     ? `${t10.main} new tokens reached 10× their price in minutes 5–15.`
-    : t10.kind === "few" ? `${t10.main} reached 10× their price in minutes 5–15: ${t10.sub}.`
-      : `None of ${n(r10.n)} measured new tokens reached 10× their price in minutes 5–15 (${t10.sub}).`;
+    : t10.kind === "few" ? `${t10.main} reached 10× their price in minutes 5–15.`
+      : `None of ${n(r10.n)} measured new tokens reached 10× their price in minutes 5–15.`;
 
   /* ---- Launchpads card (5 December 2026), PumpSwap out (its clock starts at graduation), weighted by launches:
    * alive at 24 h once at least one launchpad has MIN_ALIVE tokens alive at 24 h; until then "ever had a real
@@ -128,7 +131,7 @@ export default async function OverviewPage() {
   const lpMax = Math.max(1e-9, ...withValue.map((r) => r.v!));
   const pumpRow = lpRows.find((r) => r.id === "pump-fun");
   const lpLead = at24
-    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${n(best.backing!.alive)} alive of ${best.backing!.known} observed).` : few ? `${pumpRow?.v != null ? `pump.fun: ${pct(pumpRow.v * 100)} alive at 24 h; ` : ""}${TOO_FEW_LAUNCHPADS}.` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
+    ? (best ? `${launchpadName(best.id)} keeps the most of its sampled tokens alive at 24 h: ${pct(best.v! * 100)} (${n(best.backing!.alive)} alive of ${n(best.backing!.known)} observed).` : few ? `${pumpRow?.v != null ? `pump.fun: ${pct(pumpRow.v * 100)} alive at 24 h; ` : ""}${TOO_FEW_LAUNCHPADS}.` : `Too few tokens alive at 24 h to name a best launchpad (${BEST_RULE_TEXT}).`)
     : best
       ? `${launchpadName(best.id)}: ${pct(best.v! * 100)} of tokens ever had a real market, the most of any launchpad${pumpRow && best.id !== "pump-fun" ? `; pump.fun: ${pct(pumpRow.v! * 100)}` : ""}.`
       : `${pumpRow ? `pump.fun: ${pct(pumpRow.v! * 100)} of tokens ever had a real market` : "Ever had a real market, by launchpad"}; ${few ? TOO_FEW_LAUNCHPADS : `too few tokens to name the launchpad with the most (${BEST_RULE_TEXT})`}.`;
@@ -138,15 +141,14 @@ export default async function OverviewPage() {
   const fastest = hl?.fastestList ?? (hl?.fastestDeath ? [hl.fastestDeath] : []);
 
   /* ---- Highlights: top gainers among the 150 most-traded memecoins (no token age: it would cost a call per coin) ---- */
-  const gainers = movers.filter((m) => m.h24 !== null).sort((a, b) => b.h24! - a.h24!).slice(0, 4);
+  const gainers = movers.filter((m) => m.h24 !== null).sort((a, b) => b.h24! - a.h24!).slice(0, GAINERS);
 
   /* ---- SOL ETF: the last 14 days of the record, gaps hatched ---- */
   const etfDays = (etf?.days ?? []).slice(-14);
   const published = etfDays.filter((d) => d.total.flow.value !== null);
   const inflowDays = published.filter((d) => d.total.flow.value! > 0).length;
   const gaps = etfDays.length - published.length;
-  const meme24 = o.meme?.market_cap_change_24h ?? null;
-  const etfLead = etfDays.length ? `Spot SOL ETFs took net inflows on ${inflowDays} of the ${published.length} published days in the last ${etfDays.length}${gaps ? ` (${gaps} not published)` : ""}${meme24 !== null ? `; Solana memecoins ${meme24 >= 0 ? "rose" : "fell"} ${Math.abs(meme24).toFixed(1)}% in 24 h` : ""}.` : "No ETF data yet.";
+  const etfLead = etfDays.length ? `Spot SOL ETFs took net inflows on ${inflowDays} of the ${published.length} published days in the last ${etfDays.length}${gaps ? ` (${gaps} not published)` : ""}.` : "No ETF data yet.";
 
   const w = wk?.current ?? null;
   const etfLast = o.etfLatest;
@@ -174,13 +176,13 @@ export default async function OverviewPage() {
             <div className="ov-glow" aria-hidden />
             <div className="ov-curve-card">
               <div className="ov-curve-head">
-                <span style={{ display: "flex", flexDirection: "column", gap: 4 }}><b>pump.fun survival</b><span className="mono">{defName} definition · daily capture</span></span>
-                <Info text={<>Of the pump.fun tokens alive at {cond ? gridLabel(cond.A) : "A"} that were read at least {cond ? gridLabel(cond.B) : "B"} after creation (time to reach it, whatever happened), how many were still alive then. A token counts as alive while it has real volume and trades over the past 24 h. Only ages with at least {MIN_ALIVE} tokens alive are shown{pf?.observedHours !== undefined ? `; ${observedFor(pf.observedHours)}` : ""}. Plain counts, 95% Wilson interval.</>} />
+                <b>pump.fun survival</b>
+                <Info text={<>Of the pump.fun tokens alive at {cond ? gridLabel(cond.A) : "A"} that were read at least {cond ? gridLabel(cond.B) : "B"} after creation (time to reach it, whatever happened), how many were still alive then. A token counts as alive while it has real volume and trades over the past 24 h. Only ages with at least {MIN_ALIVE} tokens alive are shown{pf?.observedHours !== undefined ? `; ${observedFor(pf.observedHours)}` : ""}. Plain counts.{cond ? ` ${ciText(cond)}` : ""} {defName} definition, daily capture; n = {pf ? n(pf.pools) : "–"} pump.fun tokens.</>} />
               </div>
               {cond ? (
                 <div className="ov-curve-body">
                   <p>Of pump.fun tokens still alive at <b>{gridLabel(cond.A)}</b>, this many were still alive at <b>{gridLabel(cond.B)}</b>:</p>
-                  <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}><span className="ov-big"><CountUp text={pct(cond.share * 100)} /></span><span className="mono ov-kn">{countsText(cond)}</span></div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}><span className="ov-big"><CountUp text={pct(cond.share * 100)} /></span><span className="mono ov-kn">{kOfN(cond)}</span></div>
                 </div>
               ) : (
                 <div className="ov-curve-body"><p>Of pump.fun tokens alive at 1 h: {tooFew(pf?.aliveSoFar?.[1] ?? 0)}.</p></div>
@@ -192,7 +194,7 @@ export default async function OverviewPage() {
                     dots={[{ x: cond.A, label: short(cond.A) }, { x: cond.B, label: short(cond.B) }]} />
                 </div>
               )}
-              <div className="ov-curve-foot"><span className="mono">n = {pf ? n(pf.pools) : "–"} pump.fun tokens</span><Link href="/survival" className="ex-link">Open survival →</Link></div>
+              <div className="ov-curve-foot"><span /><Link href="/survival" className="ex-link">Open survival →</Link></div>
             </div>
           </div>
 
@@ -225,10 +227,10 @@ export default async function OverviewPage() {
         <Link href="/market#stablecoins" className="ov-strip-cell"><span className="ov-strip-label">Stablecoins on Solana<span>→</span></span><b className="ov-strip-val"><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</b>{o.stableChange !== null ? change(o.stableChange) : <span className="ov-delta" style={{ color: "var(--muted)" }}>USDC + USDT on Solana</span>}</Link>
       </section>
 
-      <div className="ov-explore-head"><h2>Explore</h2><span>Each card is a summary from the same data as its page. Open it for the full analysis.</span></div>
+      <div className="ov-explore-head"><h2>Explore</h2></div>
 
       <div className="ex-grid">
-        <Card href="/survival" kicker="Survival" action="Open survival" grow={2} basis={560} foot={kz ? `time of death · ${defName} · ${n(kz.deathsObserved)} deaths of ${kz.everAlive} ever alive · n=${n(kz.pools)} new launches` : "no data"}>
+        <Card href="/survival" kicker="Survival" action="Open survival" grow={2} basis={560} info={kz ? `Time of death, ${defName} definition: ${n(kz.deathsObserved)} deaths of ${n(kz.everAlive)} tokens that ever had a real market · n = ${n(kz.pools)} new launches.` : undefined}>
           <div className="ex-split">
             <div style={{ flex: "1 1 200px", display: "flex", flexDirection: "column", gap: 8 }}>
               <span className="ex-label" style={{ color: "var(--down)" }}>Median lifetime</span>
@@ -244,7 +246,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/odds" kicker="Odds" action="Open odds" foot={lot ? `n=${n(lot.measured)} measured · base: price in minutes 5–15 · peaks before graduation` : "no data"}>
+        <Card href="/odds" kicker="Odds" action="Open odds" info={lot ? `${t10 && t10.kind !== "point" && r10?.oneInLow ? `Even in the most optimistic reading, no better than about 1 in ${n(r10.oneInLow)}. ` : ""}n =${n(lot.measured)} measured new tokens · base: their price in minutes 5–15 · peaks before graduation.` : undefined}>
           <p className="ex-lead">{oddsLead}</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: "auto" }}>
             {(lot?.reached ?? []).map((r) => {
@@ -261,7 +263,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/launchpads" kicker="Launchpads" action="Compare" foot={`${at24 ? "alive at 24 h" : `ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`} · ${defName}`}>
+        <Card href="/launchpads" kicker="Launchpads" action="Compare" info={`${at24 ? "Share alive at 24 h" : `Share that ever had a real market (no launchpad has ${MIN_ALIVE} tokens alive at 24 h yet)`}, ${defName} definition, weighted by launches.`}>
           <p className="ex-lead">{lpLead}</p>
           <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: "auto" }}>
             {lpRows.slice(0, 5).map((r) => (
@@ -273,7 +275,7 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/highlights" kicker="Today's lifespans" action="Open highlights" foot={hl ? `longest: daily captures (${n(hl.stillAlive)} alive of ${n(hl.sampled)}) · fastest: today's sample (${n(hl.deathsInCohort)} deaths of ${n(hl.cohortSize)}) · floor ${hl.floorMinutes} min` : "no data"}>
+        <Card href="/highlights" kicker="Lifespans" action="Open highlights" info={hl ? `Longest alive: from every daily capture (${n(hl.stillAlive)} alive of ${n(hl.sampled)}). Fastest death: today's sample (${n(hl.deathsInCohort)} deaths of ${n(hl.cohortSize)}); measurement floor ${hl.floorMinutes} min.` : undefined}>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--up)" }}>Longest alive</span>
             {longest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
@@ -286,24 +288,24 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/highlights" kicker="Highlights" action="Open highlights" foot={`top gainers 24 h · 150 most-traded Solana memecoins${asOf(movers) ? ` · ${asOf(movers)}` : ""}`}>
+        <Card href="/highlights" kicker="Highlights" action="Open highlights" info={`Top gainers in 24 h among the 150 most-traded Solana memecoins${asOf(movers) ? ` · ${asOf(movers)}` : ""}.`}>
           <p className="ex-lead">{gainers[0] ? `${gainers[0].name} leads the most-traded Solana memecoins with ${gainers[0].h24! >= 0 ? "+" : ""}${gainers[0].h24!.toFixed(1)}% in 24 h.` : "Market data unavailable right now."}</p>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {gainers.map((m) => (<div key={m.id} className="ex-life"><TokenLogo src={m.image} symbol={m.symbol} size={20} /><b>{m.name}</b><span>{m.symbol}</span><span className={`mono ${m.h24! >= 0 ? "up" : "down"}`}>{m.h24! >= 0 ? "+" : ""}{m.h24!.toFixed(1)}%</span></div>))}
           </div>
         </Card>
 
-        <Card href="/etf" kicker="SOL ETF" action="Wall St vs Degens" foot={`daily net flow · ${etf?.tickers.length ?? "–"} US spot SOL ETFs · hatched: not published`}>
+        <Card href="/etf" kicker="SOL ETF" action="Open ETFs" info={`Daily net flow of ${etf?.tickers.length ?? "–"} US spot SOL ETFs (SoSoValue) · hatched: not published.`}>
           <p className="ex-lead">{etfLead}</p>
           <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
-            <MiniBars signed height={90} label="Daily net flows of US spot SOL ETFs"
+            <MiniBars signed height={ETF_BARS_HEIGHT} label="Daily net flows of US spot SOL ETFs"
               bars={etfDays.map((d) => ({ key: d.date, v: d.total.flow.value, tip: `${day(d.date)}: ${d.total.flow.value === null ? "not published" : flow(d.total.flow.value)}` }))} />
             <div className="mono ex-axis"><span>{etfDays[0] ? day(etfDays[0].date) : ""}</span><span>{etfDays.at(-1) ? day(etfDays.at(-1)!.date) : ""}</span></div>
           </div>
         </Card>
 
-        <Card href="/weekly" kicker="Weekly report" action="Read report" foot="last 7 closed days, updated daily">
-          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}${w.capturedDays !== undefined ? ` · ${w.capturedDays} of 7 days captured` : ""}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}{w && w.capturedDays !== undefined && w.capturedDays < 7 && <span style={{ position: "relative", zIndex: 2, marginLeft: 6, verticalAlign: "middle" }}><Info text={`Partial week. Captured on ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h of capture windows); the numbers describe only those hours.`} /></span>}</p>
+        <Card href="/weekly" kicker="Weekly report" action="Read report">
+          <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}{w && w.capturedDays !== undefined && w.capturedDays < 7 && <span style={{ position: "relative", zIndex: 2, marginLeft: 6, verticalAlign: "middle" }}><Info text={`Partial week. Captured on ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h of capture windows); the numbers describe only those hours.`} /></span>}</p>
           {/* partial week: an "i" at the end of the lead, no yellow badge (9 December 2026) */}
           {w && (
             <div className="ex-tiles" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 140px), 1fr))" }}>

@@ -39,19 +39,22 @@ export async function survival(def: Def) {
 }
 
 /** Sentence for the curves, from the 24 h and 3 d points. */
-export function curvesSentence(d: SurvivalData) {
+/** The sentence over the survival chart at the range's end (12 December 2026: it follows the chosen range, 24 h, 3 d or
+ * 7 d; before, always 3 days). */
+export function curvesSentence(d: SurvivalData, hours = 72) {
   const parts: string[] = [];
+  const at = hours === 24 ? "1 day" : `${hours / 24} days`;
   /* a launchpad is named only under the best-launchpad rule (lib/core/best.ts) */
-  const d3 = d.curves.map((c) => ({ c, p: atHours(c, 72) })).filter((x) => x.p);
-  if (!d3.length && d.curves.length) parts.push(`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet, so none is named`);
+  const d3 = d.curves.map((c) => ({ c, p: atHours(c, hours) })).filter((x) => x.p);
+  if (!d3.length && d.curves.length) parts.push(`no launchpad has ${MIN_ALIVE} sampled tokens still alive at ${at} yet, so none is named`);
   if (d3.length) {
     const { best, reason } = bestOf(d3, (x) => x.p!.survival, (x) => x.p!.backing);
     if (best) {
       const b = best.p!.backing!;
-      parts.push(`after 3 days the best launchpad, ${launchpadName(best.c.launchpad)}, keeps ${pct(best.p!.survival)} alive (1 in ${Math.round(1 / best.p!.survival)}; ${b.alive} tokens alive of ${b.known} observed)`);
-    } else if (d3.every((x) => x.p!.survival === 0)) parts.push("after 3 days no sampled token is alive on any launchpad");
-    else if (reason === "fewLaunchpads") parts.push(`after 3 days, ${TOO_FEW_LAUNCHPADS} (a best launchpad needs at least ${MIN_LAUNCHPADS} launchpads that pass the rule)`);
-    else parts.push(`after 3 days too few tokens are still observed to name a best launchpad (${BEST_RULE_TEXT})`);
+      parts.push(`after ${at} the best launchpad, ${launchpadName(best.c.launchpad)}, keeps ${pct(best.p!.survival)} alive (1 in ${Math.round(1 / best.p!.survival)}; ${b.alive.toLocaleString("en-US")} tokens alive of ${b.known.toLocaleString("en-US")} observed)`);
+    } else if (d3.every((x) => x.p!.survival === 0)) parts.push(`after ${at} no sampled token is alive on any launchpad`);
+    else if (reason === "fewLaunchpads") parts.push(`after ${at}, ${TOO_FEW_LAUNCHPADS} (a best launchpad needs at least ${MIN_LAUNCHPADS} launchpads that pass the rule)`);
+    else parts.push(`after ${at} too few tokens are still observed to name a best launchpad (${BEST_RULE_TEXT})`);
   }
   return parts.length ? parts.join("; ") + "." : null;
 }

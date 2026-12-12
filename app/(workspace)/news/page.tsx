@@ -24,7 +24,7 @@ export default async function NewsPage() {
   const rows: Array<[string, React.ReactNode]> = [
     ["SOL price", today.sol ? <>{`$${today.sol.usd.toFixed(2)}`} {signed(today.sol.change24)}</> : "–"],
     ["Solana memecoins market cap", today.meme ? <>{usd(today.meme.cap)} {today.meme.change24 !== null && signed(today.meme.change24)}</> : "–"],
-    [`SOL ETF net flow${today.etf ? `, ${new Date(today.etf.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""}`, today.etf ? (today.etf.flow === 0 ? "$0" : <span className={today.etf.flow > 0 ? "up" : "down"}>{today.etf.flow > 0 ? "+" : "−"}{usd(Math.abs(today.etf.flow))}</span>) : "–"],
+    [`SOL ETF net flow${today.etf ? `, ${new Date(today.etf.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}` : ""} · SoSoValue`, today.etf ? (today.etf.flow === 0 ? "$0" : <span className={today.etf.flow > 0 ? "up" : "down"}>{today.etf.flow > 0 ? "+" : "−"}{usd(Math.abs(today.etf.flow))}</span>) : "–"],
   ];
   return (
     <div className="content">
@@ -44,7 +44,6 @@ export default async function NewsPage() {
           </div>
         }
       />
-      <footer className="src">News and insights from the CoinGecko API (images are CoinGecko&apos;s copies) · links open the original article · Pulse today: CoinGecko API, SoSoValue.</footer>
     </div>
   );
 }

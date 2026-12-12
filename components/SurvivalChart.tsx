@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { tipAt } from "@/lib/chart-tip";
+import { rangeFor, ticksTo } from "@/lib/time-axis";
 
 export type CurvePoint = { hours: number; survival: number; atRisk: number };
 export type Curve = { launchpad: string; pools: number; everAlivePct: number; points: CurvePoint[] };
@@ -30,11 +31,14 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
     return () => ro.disconnect();
   }, []);
 
-  const hours = useMemo(() => [...new Set(curves.flatMap((c) => c.points.map((p) => p.hours)))].filter((h) => h >= 1).sort((a, b) => a - b), [curves]);
   const value = (c: Curve, p: CurvePoint) => (mode === "alive" ? (c.everAlivePct > 0 ? p.survival / (c.everAlivePct / 100) : 0) : p.survival);
   const shown = curves.filter((c) => !hidden.includes(c.launchpad));
   const ok = (p: CurvePoint | undefined): p is CurvePoint => !!p && p.atRisk >= MIN_ALIVE;
   const drawn = (c: Curve) => c.points.filter((p) => p.hours >= 1 && ok(p));
+  /* the axis runs to the range (1 d, 3 d or 7 d) that holds the last drawn point, with the ticks of the Survival page
+   * (lib/time-axis.ts, 12 December 2026) */
+  const END = rangeFor(Math.max(1, ...curves.flatMap((c) => drawn(c).map((p) => p.hours))));
+  const hours = useMemo(() => [...new Set(curves.flatMap((c) => c.points.map((p) => p.hours)))].filter((h) => h >= 1 && h <= END).sort((a, b) => a - b), [curves, END]);
   const max = Math.max(0.02, ...shown.flatMap((c) => drawn(c).map((p) => Math.min(1, value(c, p)))));
   /* Round tick steps: 1, 2, 5 or 10 percentage points, four or five gridlines. */
   const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((s) => max / s <= 5) ?? 0.25;
@@ -42,8 +46,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
   const pad = { l: 44, r: 16, t: 12, b: 26 };
   /* Coordinates rounded to 0.1 px: server and browser round Math.log differently in the last digit (hydration). */
   const r1 = (v: number) => Math.round(v * 10) / 10;
-  /* a curve that ends at 1 h has no width on a log axis: the axis then runs to 2 h (no NaN) */
-  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(Math.max(2, hours.at(-1) ?? 168))) * (width - pad.l - pad.r));
+  const x = (h: number) => r1(pad.l + (Math.log(h) / Math.log(END)) * (width - pad.l - pad.r));
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
   const hx = hover !== null ? hours[hover] : null;
@@ -75,7 +78,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
             onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * width; let b = 0; hours.forEach((h, i) => { if (Math.abs(x(h) - px) < Math.abs(x(hours[b]) - px)) b = i; }); setHover(b); }}
             onMouseLeave={() => setHover(null)}>
             {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 8} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-            {[1, 3, 6, 12, 24, 72, 168].filter((h) => h <= (hours.at(-1) ?? 168)).map((h) => (<text key={h} className="chart-axis" x={x(h)} y={height - 6} textAnchor="middle">{label(h)}</text>))}
+            {ticksTo(END).map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={height - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
             {shown.map((c) => {
               const pts = drawn(c);
               /* one point: a dot with a ring, so a curve with a single age still shows (9 December 2026) */
@@ -85,10 +88,10 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
             })}
             {marker && marker.hours >= 1 && (
               <g>
-                <line x1={x(Math.min(marker.hours, hours.at(-1) ?? 168))} x2={x(Math.min(marker.hours, hours.at(-1) ?? 168))} y1={pad.t} y2={height - pad.b} stroke="var(--spark)" strokeWidth={2} />
+                <line x1={x(Math.min(marker.hours, END))} x2={x(Math.min(marker.hours, END))} y1={pad.t} y2={height - pad.b} stroke="var(--spark)" strokeWidth={2} />
                 {/* the label stays inside the plot: it flips to the left of the line near the right edge */}
-                <rect x={Math.min(x(Math.min(marker.hours, hours.at(-1) ?? 168)) - 4, width - pad.r - (marker.label.length * 6.6 + 12))} y={pad.t} width={marker.label.length * 6.6 + 12} height={18} rx={4} fill="var(--spark)" />
-                <text x={Math.min(x(Math.min(marker.hours, hours.at(-1) ?? 168)) - 4, width - pad.r - (marker.label.length * 6.6 + 12)) + 6} y={pad.t + 12.5} style={{ font: "600 11px var(--font-geist-mono)", fill: "#06120c" }}>{marker.label}</text>
+                <rect x={Math.min(x(Math.min(marker.hours, END)) - 4, width - pad.r - (marker.label.length * 6.6 + 12))} y={pad.t} width={marker.label.length * 6.6 + 12} height={18} rx={4} fill="var(--spark)" />
+                <text x={Math.min(x(Math.min(marker.hours, END)) - 4, width - pad.r - (marker.label.length * 6.6 + 12)) + 6} y={pad.t + 12.5} style={{ font: "600 11px var(--font-geist-mono)", fill: "#06120c" }}>{marker.label}</text>
               </g>
             )}
             {hx !== null && <line x1={x(hx)} x2={x(hx)} y1={pad.t} y2={height - pad.b} stroke="var(--muted)" strokeDasharray="3 3" />}
@@ -97,7 +100,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
           {hx !== null && (
             <div className="chart-tip" style={tipAt(x(hx) / width, 12)}>
               <div style={{ fontWeight: 600, marginBottom: 4 }}>{label(hx)} after launch</div>
-              {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><LaunchpadLabel id={c.launchpad} size={12} /><span>{ok(p) ? `${pct(value(c, p))} (${p.atRisk})` : "–"}</span></div>); })}
+              {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); return (<div key={c.launchpad} style={{ display: "flex", gap: 10, justifyContent: "space-between" }}><LaunchpadLabel id={c.launchpad} size={12} /><span>{ok(p) ? `${pct(value(c, p))} (${p.atRisk})` : drawn(c).length && hx > drawn(c).at(-1)!.hours ? `Fewer than ${MIN_ALIVE} alive past ${label(drawn(c).at(-1)!.hours)} so far` : "–"}</span></div>); })}
             </div>
           )}
         </div>

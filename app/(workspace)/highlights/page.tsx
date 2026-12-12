@@ -14,6 +14,7 @@ import { asOf, defFrom, memeMovers } from "@/lib/server/overview";
 import { launchpadName } from "@/lib/launchpads";
 import { BEST_RULE_TEXT } from "@/lib/core/best";
 import { defLabel } from "@/lib/core/survival-rules";
+import { ciText, kOfN } from "@/lib/core/outlook";
 
 export const metadata: Metadata = { title: "Highlights" };
 export const revalidate = 300;
@@ -107,7 +108,7 @@ export default async function HighlightsPage() {
               <span className="kicker">Launchpad of the day</span>
               {h.launchpadOfDay ? (<>
                 <span className="hl-big" style={{ fontSize: 22, fontWeight: 700 }}><LaunchpadLabel id={h.launchpadOfDay.launchpad} size={20} /> <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--text2)" }}>{h.launchpadOfDay.pct.toFixed(1)}% at 1 h</span></span>
-                <span className="section-note">{`Best 1 h survival in today's sample (${h.launchpadOfDay.k.toLocaleString("en-US")} of ${h.launchpadOfDay.n.toLocaleString("en-US")}, 95% CI ${h.launchpadOfDay.low.toFixed(0)}–${h.launchpadOfDay.high.toFixed(0)}%).`}</span>
+                <span className="section-note">{`Best 1 h survival in today's sample (${kOfN(h.launchpadOfDay)}).`}<Info text={ciText(h.launchpadOfDay)} /></span>
               </>) : <span className="section-note">{h.launchpadOfDayWhy === "fewLaunchpads" ? "Too few launchpads with enough tokens to compare yet." : "Too few tokens in today's sample to name a launchpad."}</span>}
             </div>
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>

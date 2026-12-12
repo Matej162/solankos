@@ -18,8 +18,23 @@ export function lotteryText(r: { k: number; n: number; oneIn: number | null; one
   const f = (v: number) => Math.round(v).toLocaleString("en-US");
   if (!r.n) return { kind: "empty" as const, main: "–", sub: "no data" };
   if (r.k >= LOTTERY_RULE.minHitsForPoint) return { kind: "point" as const, main: `1 in ${f(r.oneIn!)}`, sub: `${f(r.oneInLow!)}–${r.oneInHigh ? f(r.oneInHigh) : "∞"}` };
-  if (r.k) return { kind: "few" as const, main: short ? `${f(r.k)} of ${f(r.n)} measured` : `${r.k} token${r.k > 1 ? "s" : ""} of ${f(r.n)} measured`, sub: r.oneInLow ? `at best about 1 in ${f(r.oneInLow)}` : "" };
+  /* 12 December 2026 (Matej): "3 of 4,748" in rows, "3 of 4,748 measured tokens" in a sentence; the best case is not
+   * visible text any more, it goes into the "i" (lotteryTip) */
+  if (r.k) return { kind: "few" as const, main: short ? `${f(r.k)} of ${f(r.n)}` : `${f(r.k)} of ${f(r.n)} measured tokens`, sub: r.oneInLow ? `at best about 1 in ${f(r.oneInLow)}` : "" };
   return { kind: "none" as const, main: `none of ${f(r.n)}`, sub: r.oneInLow ? `at best 1 in ${f(r.oneInLow)}` : "" };
+}
+
+/**
+ * The tooltip of a lottery number in plain words (12 December 2026): "about 1 in N" only from minHitsForPoint tokens,
+ * with the interval said as a range; fewer give the optimistic end of the interval only.
+ */
+export function lotteryTip(r: { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null }, weighted = false) {
+  const f = (v: number) => Math.round(v).toLocaleString("en-US");
+  const what = `${f(r.k)} of ${f(r.n)} measured tokens reached ${r.multiple.toLocaleString("en-US")}×.`;
+  if (!r.n) return "No measured tokens yet.";
+  if (r.k >= LOTTERY_RULE.minHitsForPoint) return `${what} That is about 1 in ${f(r.oneIn!)}${weighted ? " (weighted by launches)" : ""}. With this sample size, the true odds are likely between 1 in ${f(r.oneInLow!)} and ${r.oneInHigh ? `1 in ${f(r.oneInHigh)}` : "much rarer"}.`;
+  if (r.k) return `${what} Too few to give a "1 in N"${r.oneInLow ? `; even in the most optimistic reading, no better than about 1 in ${f(r.oneInLow)}` : ""}.`;
+  return `None of ${f(r.n)} measured tokens reached ${r.multiple.toLocaleString("en-US")}×${r.oneInLow ? `; even in the most optimistic reading, no better than about 1 in ${f(r.oneInLow)}` : ""}.`;
 }
 
 /** The lottery's entry price: volume-weighted close of minutes 5–15, or null without a trade there. */
@@ -122,3 +137,11 @@ export function noGapText(c: ReturnType<typeof traitCompare>, n: (v: number) => 
 
 /** "6.9×" under 10, "22×" from 10 (the same rounding as shares elsewhere). */
 export const gapText = (g: number) => `${g >= 9.95 ? g.toFixed(0) : g.toFixed(1)}×`;
+
+/**
+ * GT Score in plain words (12 December 2026), from CoinGecko's own pages, not from memory: the support article "What is
+ * the GT Score? How is the GT Score calculated?" (support.coingecko.com/articles/4338257779) and the API reference of
+ * Token Info (docs.coingecko.com/reference/token-info-contract-address: gt_score, "GeckoTerminal trust score", and
+ * gt_score_details with pool, transaction, creation, info, holders). We read gt_score from Token Info at capture.
+ */
+export const GT_SCORE_TEXT = "GT Score is GeckoTerminal's 0–100 score of a token's health in its pool, read from CoinGecko Token Info when we captured the token. According to CoinGecko it combines how active the pool is (liquidity, 24 h volume, holder count, unique traders) with how safe the token looks: supply concentration (top 10 holders and developer holdings; on Solana also cluster, sniper and bundler shares), rug-risk checks (honeypot, buy/sell tax, mint and freeze authority revoked, locked liquidity) and token info and socials (image, website, X, Telegram). Serious red flags pull the whole score down. GeckoTerminal does not publish the weights. It is a health signal, not a forecast.";

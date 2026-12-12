@@ -15,6 +15,7 @@ import { chiSquare, degenComponents, funnel, heatmap, killZone, LAUNCH_PADS, LAU
 import { isLaunch, launchWindows, weightedShare, windowKey } from "./weights.ts";
 import { parseSpan } from "./windows.ts";
 import { launchDays, type LaunchWindowRow } from "../../lib/core/launch-days.ts";
+import { lastMonday } from "../../lib/core/week.ts";
 
 /**
  * The app's data: everything the pages show that comes from our own database, computed once a day after the curves
@@ -541,15 +542,17 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/cache.ts")) {
     await write(db, `token-start:${definition.name}`, { computedAt, definition: definition.name, ...(await tokenStart(db, pools, definition)) });
     await write(db, `league:${definition.name}`, { computedAt, definition: definition.name, ...(await league(db, pools, definition, liquidity)), pump: pumpConditional(pools, definition) });
   }
-  /* Weekly report: the 7 closed UTC days before the day of the latest daily capture, and the 7 before those. The page
-   * reads the market at the same end (00:00 UTC of that day), so every number in the report ends on the same day. */
+  /* Weekly report: the last closed calendar week, Monday to Sunday (UTC), before the day of the latest daily capture,
+   * and the week before it (12 December 2026, Matej: before, the 7 closed days before that day; only the choice of days
+   * changed). The page reads the market at the same end (00:00 UTC of the Monday after), so every number in the report
+   * ends on the same day. */
   {
     /* the day the newest capture window ends (the windows of Today's sample, 8 December 2026); every window in the week counts */
     const recent = recentWindows(pools);
     const lw = launchWindows(pools), lspans = await windowSpans(db, pools, lw);
     const launchRows: LaunchWindowRow[] = lw.map((w) => ({ window: w.key, launches: w.launches, sampled: w.sampled, ...(lspans.get(w.key) ?? {}), byLaunchpad: w.byLaunchpad }));
     const ref = recent ? Date.parse(recent.end) : Date.now();
-    const end = Math.floor(ref / 86_400_000) * 86_400;
+    const end = lastMonday(ref);
     const rows = await db.all<{ address: string; token_address: string | null; token_image: string | null }>("SELECT address, token_address, token_image FROM pools");
     const facts: TokenFacts = new Map(rows.map((x) => [x.address, { token: x.token_address, image: x.token_image }]));
     for (const definition of Object.values(DEFINITIONS)) {

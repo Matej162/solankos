@@ -11,7 +11,7 @@ import { SurvivalChart } from "@/components/SurvivalChart";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { MIN_ALIVE, observedFor } from "@/lib/core/best";
-import { countsText, gridLabel } from "@/lib/core/outlook";
+import { ciText, countsText, gridLabel, kOfN } from "@/lib/core/outlook";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
 import { launchpadName } from "@/lib/launchpads";
@@ -252,7 +252,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="tk2-big">{cohortHead.big}</span>
               <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{cohortHead.text}</p>
-              {s.alive && ol?.kind === "ok" && <span className="src">{`${countsText(ol.head)} · a record, not a forecast`}</span>}
+              {s.alive && ol?.kind === "ok" && <span className="src" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{`${kOfN(ol.head)} · a record, not a forecast`}<Info text={ciText(ol.head)} /></span>}
             </div>
             <div className="tk2-peak">
               <span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span>

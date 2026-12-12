@@ -2,7 +2,7 @@
 import { LaunchpadMark } from "@/components/LaunchpadMark";
 import { Fragment, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
-import { lotteryText, noGapText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
+import { GT_SCORE_TEXT, lotteryText, lotteryTip, noGapText, traitCompare, traitOneBand, gapText, TRAIT_RULE, type TraitBand, type TraitOutcome } from "@/lib/core/odds";
 import { Info, Tooltip } from "@/components/Tooltip";
 import { fmtLiquidity } from "@/lib/core/liquidity";
 import { defLabel } from "@/lib/core/survival-rules";
@@ -24,35 +24,33 @@ const pc = (v: number) => (v === 0 ? `${v.toFixed(0)}%` : v < 0.995 ? `${v.toFix
 /* the level's colour (Design): 2× green, 10× teal, 100× and 1,000× grey-blue */
 const LEVEL: Record<number, string> = { 2: "var(--odds-2)", 10: "var(--odds-10)", 100: "var(--odds-100)", 1000: "var(--odds-100)" };
 
-/** What a ladder cell shows (the table on a wide screen, the cards on a phone share it). */
-function cellOf(r: Reach, mode: "oneIn" | "pct") {
+/**
+ * What a ladder cell shows (the table on a wide screen, the cards on a phone share it). 12 December 2026 (Matej): every
+ * cell in one notation, "k of n", so the columns do not look measured differently; "about 1 in N" (from 5 tokens) and
+ * the interval in plain words are in the cell's tooltip. The 1 IN N / % switch went with it.
+ */
+function cellOf(r: Reach, weighted: boolean) {
   const c = lotteryText(r, true);
-  if (c.kind === "empty") return { kind: "empty", main: "–", sub: "no data", style: undefined };
-  /* "%" shows the same rule: a share only from 5 tokens; fewer keep "k of n measured", the best case as a share */
-  let main = c.main, sub = c.sub;
-  if (mode === "pct") {
-    if (c.kind === "point") { main = pc(100 / r.oneIn!); sub = `${pc(r.oneInHigh ? 100 / r.oneInHigh : 0)}–${pc(100 / r.oneInLow!)}`; }
-    else if (r.oneInLow) sub = `${c.kind === "few" ? "at best about" : "at best"} ${pc(100 / r.oneInLow)}`;
-  }
-  return { kind: c.kind, main, sub, style: c.kind === "none" ? undefined : { background: `color-mix(in oklch, ${LEVEL[r.multiple]} ${c.kind === "point" ? 100 : 45}%, transparent)` } };
+  if (c.kind === "empty") return { kind: "empty", main: "–", tip: "No measured tokens yet.", style: undefined };
+  return { kind: c.kind, main: `${big(r.k)} of ${big(r.n)}`, tip: lotteryTip(r, weighted), style: c.kind === "none" ? undefined : { background: `color-mix(in oklch, ${LEVEL[r.multiple]} ${c.kind === "point" ? 100 : 45}%, transparent)` } };
 }
 
-function Cell({ r, mode }: { r: Reach; mode: "oneIn" | "pct" }) {
-  const c = cellOf(r, mode);
-  return <td className="od-cell" data-kind={c.kind} style={c.style}><b>{c.main}</b><span className="mono">{c.sub}</span></td>;
+function Cell({ r, weighted }: { r: Reach; weighted: boolean }) {
+  const c = cellOf(r, weighted);
+  return <td className="od-cell" data-kind={c.kind} style={c.style}><Tooltip text={c.tip}><b tabIndex={0}>{c.main}</b></Tooltip></td>;
 }
 
 /** A phone's ladder (9 December 2026): one card per launchpad, a row per level, "after graduation" as a card inside. */
-function LadderCard({ title, mark, n, reached, mode, sub, empty }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; mode: "oneIn" | "pct"; sub?: React.ReactNode; empty?: string }) {
+function LadderCard({ title, mark, n, reached, weighted, sub, empty }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; weighted: boolean; sub?: React.ReactNode; empty?: string }) {
   return (
     <div className="od-card">
       <div className="od-card-head">{mark}<b>{title}</b><Info text={n} />{empty && <span className="od-card-empty">{empty}</span>}</div>
       {!empty && reached.map((r) => {
-        const c = cellOf(r, mode);
+        const c = cellOf(r, weighted);
         return (
           <div key={r.multiple} className="od-card-row">
             <span className="od-card-level">{`${r.multiple.toLocaleString("en-US")}×`}</span>
-            <span className="od-cell od-card-cell" data-kind={c.kind} style={c.style}><b>{c.main}</b><span className="mono">{c.sub}</span></span>
+            <span className="od-cell od-card-cell" data-kind={c.kind} style={c.style}><Tooltip text={c.tip}><b tabIndex={0}>{c.main}</b></Tooltip></span>
           </div>
         );
       })}
@@ -66,21 +64,14 @@ const EMPTY_POOLS = ["meteora-dbc", "bags-fm"];
 const MIN_AFTER = 10;
 
 /** The ladder: one row per launchpad (unweighted), "All launches" weighted first. */
-export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[]; head: React.ReactNode; lead: string; liquidity?: PoolLiquidity }) {
-  const [mode, setMode] = useState<"oneIn" | "pct">("oneIn");
+export function Ladder({ rows, head, lead, leadInfo, liquidity = {} }: { rows: LotteryRow[]; head: React.ReactNode; lead: string; leadInfo?: string; liquidity?: PoolLiquidity }) {
   const levels = rows[0].reached.map((r) => r.multiple);
   return (
-    <div className="dz-block" data-ladder-mode={mode}>
+    <div className="dz-block">
       <div className="dz-block-head">
         {head}
-        <span className="dz-head-right">
-          <span className="dz-seg">
-            <button className="mono" data-on={mode === "oneIn"} onClick={() => setMode("oneIn")}>1 IN N</button>
-            <button className="mono" data-on={mode === "pct"} onClick={() => setMode("pct")}>%</button>
-          </span>
-        </span>
       </div>
-      <p className="dz-lead">{lead}</p>
+      <p className="dz-lead">{lead}{leadInfo && <Info text={leadInfo} />}</p>
       <div className="od-table" style={{ overflowX: "auto" }}>
         <table className="od-ladder">
           <thead><tr><th>Launchpad</th>{levels.map((m) => <th key={m}>{`${m.toLocaleString("en-US")}×`}</th>)}</tr></thead>
@@ -100,7 +91,7 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
                         <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
                       </span>
                     </td>
-                    {l.measured > 0 ? l.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />) : <td colSpan={levels.length} className="od-line">no measured tokens yet</td>}
+                    {l.measured > 0 ? l.reached.map((r) => <Cell key={r.multiple} r={r} weighted={all} />) : <td colSpan={levels.length} className="od-line">no measured tokens yet</td>}
                   </tr>
                   {after && (
                     <tr data-after>
@@ -110,7 +101,7 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
                           <span className="mono">{`n=${big(after.measured)} graduates · base: first price on the new pool`}</span>
                         </span>
                       </td>
-                      {after.measured >= MIN_AFTER ? after.reached.map((r) => <Cell key={r.multiple} r={r} mode={mode} />) : <td colSpan={levels.length} className="od-line">{`too few graduates yet (${big(after.measured)}; a row needs ${MIN_AFTER})`}</td>}
+                      {after.measured >= MIN_AFTER ? after.reached.map((r) => <Cell key={r.multiple} r={r} weighted={false} />) : <td colSpan={levels.length} className="od-line">{`too few graduates yet (${big(after.measured)}; a row needs ${MIN_AFTER})`}</td>}
                     </tr>
                   )}
                 </Fragment>
@@ -126,9 +117,9 @@ export function Ladder({ rows, head, lead, liquidity = {} }: { rows: LotteryRow[
           const after = l.after && l.after.measured > 0 ? l.after : null;
           const n = `n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out: they graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool` : ""}`;
           return (
-            <LadderCard key={l.launchpads.join()} mode={mode} reached={l.reached} n={n} empty={l.measured > 0 ? undefined : "no measured tokens yet"}
+            <LadderCard key={l.launchpads.join()} weighted={all} reached={l.reached} n={n} empty={l.measured > 0 ? undefined : "no measured tokens yet"}
               mark={<LaunchpadMark id={all ? "all" : l.launchpads[0]} />} title={all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}
-              sub={after ? <LadderCard mode={mode} reached={after.reached} title="after graduation" empty={after.measured >= MIN_AFTER ? undefined : `too few graduates yet (${big(after.measured)})`}
+              sub={after ? <LadderCard weighted={false} reached={after.reached} title="after graduation" empty={after.measured >= MIN_AFTER ? undefined : `too few graduates yet (${big(after.measured)})`}
                 n={`n=${big(after.measured)} graduates · base: first price on the new pool${liq && liq.median !== null ? ` · new pools are nearly empty (median liquidity ${fmtLiquidity(liq.median)}, n=${big(liq.known)} graduates with a known liquidity), so these peaks can rarely be sold` : ""}`} /> : undefined} />
           );
         })}
@@ -175,6 +166,7 @@ export function insightText(t: Traits, outcome: TraitOutcome, who: string) {
 }
 
 const NOTE: Record<string, (tr: Trait) => string> = {
+  gt: () => GT_SCORE_TEXT,
   socials: (tr) => `Links listed in CoinGecko Token Info when the token was captured: a website or an X account, against none of website, X, Telegram and Discord. Tokens with only Telegram or only Discord are in neither band. Stored from the capture of ${tr.since ?? "7 Dec"} on; earlier tokens are not filled in, because Token Info read now is not the state at launch. Outcome: ever alive.`,
   early: () => "Minutes with at least one trade among the first 15 after launch, from the minute chart. Outcome: alive a day later, a real market at 25 h after launch or later. Its 24-hour window then starts after the first hour, so the first 15 minutes are not part of it and early volume cannot count twice. Tokens read at least 25 h after launch.",
 };

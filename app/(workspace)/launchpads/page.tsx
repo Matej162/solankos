@@ -13,6 +13,7 @@ import { launchpadName } from "@/lib/launchpads";
 import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS, bestOf, type Backing } from "@/lib/core/best";
 import { defLabel } from "@/lib/core/survival-rules";
+import { ciText, kOfN } from "@/lib/core/outlook";
 
 export const metadata: Metadata = { title: "Launchpads" };
 export const revalidate = 600;
@@ -87,14 +88,13 @@ export default async function LaunchpadsPage() {
         )}
       </section>
       {/* pump.fun → PumpSwap is one sentence: it sits in The graduation second (9 December 2026), its own card only without it */}
-      {gs ? <GraduationSecondCard d={gs} m={measured} graduates={<>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${p.pGraduate.graduated.toLocaleString("en-US")} of ${p.pGraduate.eligible.toLocaleString("en-US")}, 95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%).`}<Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}).`} /></>} /> : (
+      {gs ? <GraduationSecondCard d={gs} m={measured} graduates={<>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${kOfN({ k: p.pGraduate.graduated, n: p.pGraduate.eligible })}).`}<Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}). ${ciText(p.pGraduate, 1)}`} /></>} /> : (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}).`} /></div>
-          <p className="section-note" style={{ margin: 0 }}>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${p.pGraduate.graduated.toLocaleString("en-US")} of ${p.pGraduate.eligible.toLocaleString("en-US")}, 95% CI ${p.pGraduate.low.toFixed(1)}–${p.pGraduate.high.toFixed(1)}%).`}</p>
+          <div className="section-head"><h2 className="section-title">pump.fun → PumpSwap</h2><Info text={`Graduation share of pump.fun launches read at 24 h or older (n=${p.pGraduate.eligible.toLocaleString("en-US")}, ${defLabel(def)}). ${ciText(p.pGraduate, 1)}`} /></div>
+          <p className="section-note" style={{ margin: 0 }}>{`pump.fun → PumpSwap: ${p.pGraduate.pct.toFixed(1)}% of pump.fun launches graduate (${kOfN({ k: p.pGraduate.graduated, n: p.pGraduate.eligible })}).`}</p>
         </section>
       )}
       <Faq title="About Launchpads" items={faq} />
-      <footer className="src">Data by CoinGecko API · daily random sample of new launches · see Method.</footer>
     </div>
   );
 }

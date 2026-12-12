@@ -7,6 +7,7 @@ import { tipAt } from "@/lib/chart-tip";
 import { Tooltip } from "@/components/Tooltip";
 import { binShort } from "@/lib/bin-label";
 import { useChartTable } from "@/components/ChartTable";
+import { ticksTo } from "@/lib/time-axis";
 
 /*
  * Survival page parts after Design's "SP Survival" (5 December 2026): the look is Design's, every number ours.
@@ -16,10 +17,8 @@ type Point = { hours: number; survival: number; atRisk: number; backing?: { aliv
 export type DCurve = { launchpad: string; pools: number; everAlivePct: number; points: Point[]; aliveSoFar?: Record<number, number> };
 
 /* the time axis: logarithmic and fixed from 1 h to the chosen range (24 h, 3 d or 7 d; default 7 d), whatever the data
- * reach (5–6 December 2026) */
-const TICKS: Array<[number, string]> = [[1, "1h"], [3, "3h"], [6, "6h"], [12, "12h"], [24, "1d"], [72, "3d"], [168, "7d"]];
-/* marked points; the line itself runs through every hour the curve has (each with MIN_ALIVE alive, lib/core/best.ts) */
-const MARKS = [1, 6, 24, 72, 168];
+ * reach (5–6 December 2026); ticks at nearly equal gaps (lib/time-axis.ts, 12 December 2026). The filled dots at
+ * 1 h, 6 h, 1 d, 3 d and 7 d were only markers and went on 12 December 2026; the ring at a line's end stays. */
 const RANGES: Array<[number, string]> = [[24, "24H"], [72, "3D"], [168, "7D"]];
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 const name = (id: string) => launchpadName(id);
@@ -31,9 +30,9 @@ function RangeButton({ on, disabled, label, onClick }: { on: boolean; disabled: 
   return disabled ? <Tooltip text="not enough data yet">{button}</Tooltip> : button;
 }
 
-/** Curves by launchpad: a line through every hour with MIN_ALIVE alive, marks at 1 h, 6 h, 1 d, 3 d, 7 d, a ring at the end.
- * The card's head (title, "i", n) comes from the page; the switches sit on its right, the sentence below it. */
-export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]; head: React.ReactNode; lead?: string | null; right?: React.ReactNode }) {
+/** Curves by launchpad: a line through every hour with MIN_ALIVE alive, a ring at the end. The card's head (title, "i",
+ * n) comes from the page; the switches sit on its right, the sentence below it, for the chosen range (leads by hours). */
+export function SurvivalCurves({ curves, head, leads, right }: { curves: DCurve[]; head: React.ReactNode; leads?: Record<number, string | null>; right?: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1100);
   const [END, setEnd] = useState(168);
@@ -62,7 +61,8 @@ export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]
   const hx = hover !== null ? hoverHours[hover] ?? null : null;
   /* the furthest hour any launchpad reaches (MIN_ALIVE alive): 3D needs a point past 24 h; 7D is the default, fixed axis */
   const reach = Math.max(0, ...curves.flatMap((c) => c.points.filter((p) => p.hours >= 1).map((p) => p.hours)));
-  const xTicks = TICKS.filter(([h]) => h <= END);
+  const xTicks = ticksTo(END);
+  const lead = leads?.[END] ?? null;
   return (
     <>
       <div className="dz-block-head">
@@ -88,7 +88,6 @@ export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]
             return (
               <g key={c.launchpad}>
                 {p.length > 1 && <path d={p.map((q, i) => `${i ? "L" : "M"}${x(q.hours)},${y(Math.min(1, value(c, q)))}`).join("")} fill="none" stroke={col} strokeWidth={2} strokeLinejoin="round" />}
-                {p.filter((q) => MARKS.includes(q.hours) && q !== last).map((q) => <circle key={q.hours} cx={x(q.hours)} cy={y(Math.min(1, value(c, q)))} r={3.5} fill={col} />)}
                 {/* the end: a ring (a launchpad with a single point is a dot in a ring) */}
                 <circle cx={x(last.hours)} cy={y(Math.min(1, value(c, last)))} r={5} fill="var(--panel)" stroke={col} strokeWidth={2} />
                 {p.length === 1 && <circle cx={x(last.hours)} cy={y(Math.min(1, value(c, last)))} r={2} fill={col} />}
@@ -100,20 +99,22 @@ export function SurvivalCurves({ curves, head, lead, right }: { curves: DCurve[]
         {hx !== null && (
           <div className="chart-tip" style={tipAt(x(hx) / width, 10)}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>{hrs(hx)} after launch</div>
-            {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = line(c).at(-1)!; return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><LaunchpadLabel id={c.launchpad} name={name(c.launchpad)} size={12} /><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : hx > last.hours ? `observed so far: to ${hrs(last.hours)}` : "–"}</span></div>); })}
+            {shown.map((c) => { const p = c.points.find((q) => q.hours === hx); const last = line(c).at(-1)!; return (<div key={c.launchpad} style={{ display: "flex", gap: 12, justifyContent: "space-between" }}><LaunchpadLabel id={c.launchpad} name={name(c.launchpad)} size={12} /><span>{p ? `${pct(Math.min(1, value(c, p)))} · ${p.backing?.alive ?? p.atRisk} alive` : hx > last.hours ? `Fewer than ${MIN_ALIVE} alive past ${hrs(last.hours)} so far` : "–"}</span></div>); })}
           </div>
         )}
       </div>
-      <div className="dz-chips">
+      {/* centred on the plot area, not the card (12 December 2026); a disabled chip explains itself in the app's tooltip */}
+      <div className="dz-chips" style={{ justifyContent: "center", paddingLeft: pad.l, paddingRight: pad.r }}>
         {curves.map((c) => {
           const none = !line(c).length;
-          return (
-            <button key={c.launchpad} className="dz-chip" data-off={none || hidden.includes(c.launchpad)} disabled={none} title={none ? `Fewer than ${MIN_ALIVE} sampled tokens alive at 1 h yet (${c.aliveSoFar?.[1] ?? 0} so far)` : undefined}
+          const chip = (
+            <button key={c.launchpad} className="dz-chip" data-off={none || hidden.includes(c.launchpad)} disabled={none}
               onClick={() => setHidden((h) => (h.includes(c.launchpad) ? h.filter((v) => v !== c.launchpad) : [...h, c.launchpad]))} aria-pressed={!hidden.includes(c.launchpad)}>
               <span style={{ width: 12, height: 3, borderRadius: 2, background: launchpadColor(c.launchpad) }} />
               <LaunchpadMark id={c.launchpad} size={13} /><b>{name(c.launchpad)}</b><span className="mono">n={c.pools.toLocaleString("en-US")}</span>
             </button>
           );
+          return none ? <Tooltip key={c.launchpad} text={`Fewer than ${MIN_ALIVE} sampled tokens alive at 1 h yet (${c.aliveSoFar?.[1] ?? 0} so far)`}>{chip}</Tooltip> : chip;
         })}
       </div>
     </>
@@ -147,7 +148,7 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
       {lead && <p className="dz-lead">{lead}</p>}
       {table ? (
         <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
-          <thead><tr><th>Time of death</th><th>{cumulative ? "Dead by then" : "Share of deaths"}</th><th>Tokens</th></tr></thead>
+          <thead><tr><th>Time of death</th><th style={{ textAlign: "right" }}>{cumulative ? "Dead by then" : "Share of deaths"}</th><th>Tokens</th></tr></thead>
           <tbody>{vals.map((v) => (
             <tr key={v.label} style={{ cursor: "default" }}><td>{v.label}</td><td style={{ textAlign: "right" }}>{v.tooFew ? "too few yet" : v.belowFloor ? "below the floor" : `${(v.v * 100).toFixed(1)}%`}</td><td>{v.k.toLocaleString("en-US")}</td></tr>
           ))}</tbody>

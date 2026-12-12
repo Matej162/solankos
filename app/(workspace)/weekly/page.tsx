@@ -248,14 +248,13 @@ export default async function WeeklyPage() {
         <ShareOnX post={xPost} posts={posts} />
       </section>
       <Faq title="About Weekly report" items={[
-        { q: "Which week is this?", a: <p>{`The last 7 closed UTC days before the day the newest capture window ends: tokens launched ${range}. The report is composed again every day, and the market is read at the end of that week, never live.`}</p> },
+        { q: "Which week is this?", a: <p>{`The last closed calendar week, Monday to Sunday (UTC), before the day the newest capture window ends: tokens launched ${range}. A new week appears on the Monday after it closes; the market is read at the end of that week, never live.`}</p> },
         { q: "What does a partial week mean?", a: <p>{`The daily capture samples the 24 hours before each run. This week it was captured on ${c.capturedDays ?? "–"} of the 7 days (${Math.round(c.capturedHours ?? 0)} h of capture windows), so every survival number describes only those hours. A week is whole once the capture ran on all 7 days.`}</p> },
         { q: "Why is there no week-over-week change?", a: <p>Every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own yet. Changes appear once two whole weeks of daily capture exist.</p> },
         { q: "Why is no launchpad named the best of the week?", a: <p>{`A week is too short for that: a share of tokens ever alive mostly measures how many tokens a launchpad lets trade in the first minutes. The table shows what lasts instead: alive at 24 h, and how many 24 h survivors reach day 7, each only with at least ${MIN_ALIVE} tokens behind it.`}</p> },
         { q: "Can I post the thread?", a: <p>Yes: every post is built from the numbers on this page, with the data sources named. Copy a post or the whole thread.</p> },
         { q: "Where does the data come from?", a: <p>New launches come from our daily random sample (CoinGecko on-chain, weighted by launches, PumpSwap left out); market data from the CoinGecko API at the week&apos;s end; SOL ETF flows from SoSoValue.</p> },
       ]} />
-      <footer className="src">Daily random sample of new launches ({defLabel(def)}, weighted by launches) · market by CoinGecko API at the week&apos;s end · SOL ETF by SoSoValue.</footer>
     </div>
   );
 }

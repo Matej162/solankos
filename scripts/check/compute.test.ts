@@ -14,6 +14,7 @@ import { gatedQuantile } from "../pulse/workspace.ts";
 import { dexName, isStablePair, launchOf, poolsShowMarket } from "../../lib/core/pools.ts";
 import { windowSpans } from "../pulse/cache.ts";
 import { sumFlow, sumHourly, tradersSummary, volumeHalfLife } from "../../lib/core/token-metrics.ts";
+import { lastMonday } from "../../lib/core/week.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
 let passed = 0;
@@ -381,4 +382,11 @@ test("token report v2: volume half-life, flow sums, top traders", () => {
   assert.deepEqual([tr.n, tr.inProfit, tr.exited], [3, 2, 1]);
   assert.deepEqual(tr.rows.map((r) => r.holds), [0.25, 0, 1]);
 });
+await test("weekly: the last closed Monday–Sunday week (UTC) before the capture day", () => {
+  const sec = (iso: string) => Date.parse(iso) / 1000;
+  assert.equal(lastMonday(Date.parse("2026-12-12T18:30:00Z")), sec("2026-12-07T00:00:00Z")); // Saturday → week 30 Nov–6 Dec
+  assert.equal(lastMonday(Date.parse("2026-12-13T23:59:00Z")), sec("2026-12-07T00:00:00Z")); // Sunday: its week is not closed
+  assert.equal(lastMonday(Date.parse("2026-12-14T18:17:00Z")), sec("2026-12-14T00:00:00Z")); // Monday → week 7–13 Dec
+});
+
 console.log(`compute tests: ${passed} passed`);

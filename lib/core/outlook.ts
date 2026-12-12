@@ -65,3 +65,9 @@ export function outlook(ageHours: number, pairs: Pairs | undefined, aliveByHour:
 
 /** "5 h", "2 days", "launch": a grid hour in words. */
 export const gridLabel = (h: number) => (h === 0 ? "launch" : h < 48 ? `${h} h` : `${h / 24} days`);
+
+/* 12 December 2026 (Matej): the interval is not visible text any more, only in an "i" or a tooltip, in plain words */
+/** "5 of 10" */
+export const kOfN = (c: { k: number; n: number }) => `${c.k.toLocaleString("en-US")} of ${c.n.toLocaleString("en-US")}`;
+/** "With this sample size, the true rate is likely between 24% and 76%." */
+export const ciText = (c: { low: number; high: number }, digits = 0) => `With this sample size, the true rate is likely between ${c.low.toFixed(digits)}% and ${c.high.toFixed(digits)}%.`;
