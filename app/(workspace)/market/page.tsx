@@ -11,6 +11,7 @@ import { Info } from "@/components/Tooltip";
 import { asOf, defFrom, memeMovers, overview, sampleText, siteUrl } from "@/lib/server/overview";
 import { insightFor, INSIGHT_ORDER, NO_REPEAT_DAYS } from "@/lib/core/insight";
 import { defLabel } from "@/lib/core/survival-rules";
+import { MIN_ALIVE } from "@/lib/core/best";
 
 export const metadata: Metadata = { title: "Market" };
 export const revalidate = 300;
@@ -27,11 +28,13 @@ export default async function MarketPage() {
   const cohort = o.pulse?.cohort ?? null;
   const insightList = o.pulse?.insights ?? [];
   const insight = insightFor(insightList, o.insightPicks);
-  const degenDays = o.degen?.dailyDays ?? 0;
-  const minDays = o.degen?.minDays ?? 14;
-  const firstDaily = o.degen?.windows?.[0]?.window.split("|")[1];
-  const indexFrom = firstDaily ? new Date(Date.parse(firstDaily) + (minDays - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : null;
   const latestWindow = o.degen?.windows?.at(-1);
+  /* Degen Index parts (12 December 2026, Matej): no "first value" date, the index itself comes after the hackathon. The
+   * two shares are the ones the daily job already computes per capture window (degenComponents), taken from the latest
+   * window that has them: its tokens were read 24 h after launch or later. */
+  const lastWith = (key: "alive24hShare" | "graduationShare") => [...(o.degen?.windows ?? [])].reverse().find((w) => w[key] !== null) ?? null;
+  const w24 = lastWith("alive24hShare"), wGrad = lastWith("graduationShare");
+  const winDay = (w: { window: string } | null) => (w ? new Date(w.window.split("|")[1]).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
   /* the card's sentence, its n, the attribution and a link to the page with the data (8 December 2026) */
   const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solana Pulse ${siteUrl()}/` : "";
   const howPicked = `One of ${insightList.length} facts that pass their rules today (of ${INSIGHT_ORDER.length} kinds), a different one each day and none repeated within ${NO_REPEAT_DAYS} days; the same for every visitor.`;
@@ -92,12 +95,12 @@ export default async function MarketPage() {
             </div>
 
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Degen Index</h3>{degenDays < minDays && indexFrom && <span className="kpi-sub">first value {indexFrom}</span>}</div>
+              <div className="section-head" style={{ justifyContent: "space-between" }}><h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Degen Index</h3></div>
               {latestWindow && (
                 <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "6px 12px", fontSize: 13 }}>
                   <span style={{ color: "var(--text2)", display: "inline-flex", alignItems: "center", gap: 6 }}>Launches indexed, latest capture<Info text="New launches CoinGecko indexed in our latest daily capture window (pages × 20, PumpSwap left out): the input of the Degen Index. The average over all daily captures is on Highlights (Daily memecoin launches) and in the League table." /></span><b>{latestWindow.launches.toLocaleString("en-US")}</b>
-                  <span style={{ color: "var(--text2)" }}>Alive at 24 h ({defLabel(def)}, sample)</span><b>{latestWindow.alive24hShare !== null ? `${(latestWindow.alive24hShare * 100).toFixed(1)}%` : "–"}</b>
-                  <span style={{ color: "var(--text2)" }}>Graduated</span><b>{latestWindow.graduationShare !== null ? `${(latestWindow.graduationShare * 100).toFixed(1)}%` : "pending"}</b>
+                  <span style={{ color: "var(--text2)", display: "inline-flex", alignItems: "center", gap: 6 }}>Alive at 24 h ({defLabel(def)})<Info text={w24 ? `Share of the tokens sampled in the capture window of ${winDay(w24)} (the latest with tokens read 24 h after launch or later and at least ${MIN_ALIVE} alive then) still alive 24 h after launch, ${defLabel(def)} definition, weighted by launches; the same lifetime rule as on Survival.` : "No capture window has tokens read 24 h after launch yet."} /></span><b>{w24 ? `${(w24.alive24hShare! * 100).toFixed(1)}%` : "–"}</b>
+                  <span style={{ color: "var(--text2)", display: "inline-flex", alignItems: "center", gap: 6 }}>Graduated<Info text={wGrad ? `Share of the tokens sampled in the capture window of ${winDay(wGrad)} that had graduated, by their status read 24 h after launch or later, weighted by launches.` : "No capture window has a graduation status read 24 h after launch yet."} /></span><b>{wGrad ? `${(wGrad.graduationShare! * 100).toFixed(1)}% of sampled` : "–"}</b>
                 </div>
               )}
             </div>
@@ -141,7 +144,7 @@ export default async function MarketPage() {
       <Faq title="About Market" items={[
         { q: "What is meme dominance?", a: <p>The market cap of CoinGecko&apos;s “Solana Meme” category divided by SOL&apos;s market cap. Stablecoin dominance is USDC + USDT issued on Solana divided by SOL&apos;s market cap.</p> },
         { q: "Why is part of the memecoin chart dashed?", a: <p>{o.recon ? `Before our daily record started, the history is rebuilt from today's top ${o.recon.top} memecoins (${o.recon.date}; they were ${o.recon.coveragePct}% of the category that day), so it understates the past. From ${o.measuredFrom ?? "the first daily record"} the line is the category's own daily value.` : "Before our daily record started, the history is rebuilt from today's largest memecoins and understates the past."}</p> },
-        { q: "What is the Degen Index?", a: <p>{`A daily score of launch activity, first-hour buying and survival, each ranked against the last 30 days. It needs ${minDays} days of daily data and we have ${degenDays}${indexFrom ? `; the first value appears on ${indexFrom}` : ""}. Until then the page shows its parts.`}</p> },
+        { q: "What is the Degen Index?", a: <p>A planned daily score of launch activity and survival. The combined score is not published yet; the card shows its parts: launches indexed in the latest capture, the share alive at 24 h and the share that graduated, each from the latest capture window that has it.</p> },
         { q: "What is “sampled today”?", a: <p>{cohort ? `Our random sample of new launches over every capture window of the last ~24 h (every launchpad except PumpSwap): ${sampleText(cohort)}, counting tokens at least an hour old. The share alive at 1 h is weighted by launches per launchpad.` : "Our latest daily random sample of new launches; none yet."}</p> },
         { q: "Where does the data come from?", a: <p>Market data from the CoinGecko API (prices, categories, on-chain supply), SOL ETF flows from SoSoValue, and survival figures from our own daily sample.</p> },
       ]} />

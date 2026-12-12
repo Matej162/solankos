@@ -7,6 +7,7 @@ import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { SurvivalChart, type Curve } from "./SurvivalChart";
 import { Info } from "./Tooltip";
 import { MIN_ALIVE } from "@/lib/core/best";
+import { reaches7d } from "@/lib/time-axis";
 
 type Row = {
   launchpad: string; sampled: number; launchesPerDay: number | null; everAlivePct: number; medianAliveHours: number | null;
@@ -75,7 +76,7 @@ export function League({ rows, curves, all, indexed }: { rows: Row[]; curves: Cu
         <div className="panel-pad" style={{ border: "1px solid var(--line)", borderRadius: "var(--radius-md)", display: "flex", flexDirection: "column", gap: 8 }}>
           <span className="lp-chart-head"><b>{launchpadName(sel)} vs all launches (weighted)</b><Info text="Opens on the launchpad whose curve differs most from all launches; pump.fun is about nine tenths of the weight, so its line is nearly the all-launches line. Click a row to switch." /></span>
           {curve && curve.points.some((q) => q.hours >= 1 && q.atRisk >= MIN_ALIVE)
-            ? <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} />
+            ? <SurvivalChart curves={[curve, { ...all, launchpad: "all" }]} height={260} allow7d={reaches7d(curves, MIN_ALIVE)} />
             : <p className="section-note" style={{ margin: 0, padding: "28px 0", textAlign: "center" }}>{`No curve for ${launchpadName(sel)} yet: fewer than ${MIN_ALIVE} of its ${(curve?.pools ?? rows.find((r) => r.launchpad === sel)?.sampled ?? 0).toLocaleString("en-US")} sampled tokens were alive at 1 h. Click another row.`}</p>}
         </div>
       )}

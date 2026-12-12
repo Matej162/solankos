@@ -43,9 +43,10 @@ const KEEP_HEADERS = /ratelimit|rate-limit|credit|x-cg|retry-after|cache|age/i;
 
 /**
  * One GET; the response is saved to out/<name>.json when a name is given. With pacing on, a 429, a 5xx or a dropped
- * connection is tried again up to three times with a growing wait; every attempt counts as a call.
+ * connection is tried again up to three times with a growing wait; every attempt counts as a call. timeoutMs: how long
+ * one attempt may take (30 s unless given; 12 December 2026, market.ts gives tokens/multi 60 s).
  */
-export async function cg(path: string, params: Record<string, string | number | boolean | undefined> = {}, name?: string): Promise<CgResult> {
+export async function cg(path: string, params: Record<string, string | number | boolean | undefined> = {}, name?: string, timeoutMs = 30_000): Promise<CgResult> {
   const url = new URL(BASE + path);
   for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
   const retries = pacing.minIntervalMs > 0 ? 3 : 0;
@@ -55,7 +56,7 @@ export async function cg(path: string, params: Record<string, string | number | 
     lastCallAt = Date.now();
     await pacing.onCall?.(path);
     try {
-      const result = await once(url, name);
+      const result = await once(url, name, timeoutMs);
       if ((result.status === 429 || result.status >= 500) && attempt < retries) {
         await sleep(2_000 * 2 ** attempt);
         continue;
@@ -68,10 +69,10 @@ export async function cg(path: string, params: Record<string, string | number | 
   }
 }
 
-async function once(url: URL, name?: string): Promise<CgResult> {
+async function once(url: URL, name?: string, timeoutMs = 30_000): Promise<CgResult> {
   const started = Date.now();
   calls += 1;
-  const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": apiKey() }, signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": apiKey() }, signal: AbortSignal.timeout(timeoutMs) });
   const text = await response.text();
   let body: unknown = text;
   try {

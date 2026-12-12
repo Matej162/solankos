@@ -127,6 +127,7 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
 
   let fetched = 0;
   let note = "";
+  const skipped: string[] = [];
   /* Pools read but not yet written; written 25 at a time in one transaction (round trips to a remote database). */
   const batch: Array<{ address: string; pools: string[]; observedAt: string; complete: boolean; pages: number; rows: unknown[][] }> = [];
   const writeBatch = async () => {
@@ -145,7 +146,17 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       const pools = [pool.address, ...(pool.migrated && pool.migrated !== pool.address ? [pool.migrated] : [])];
       const observedAt = new Date().toISOString();
       const reads = [];
-      for (const address of pools) reads.push(await fetchPool(address, maxPages));
+      /* 12 December 2026 (11 December: one pool's HTTP 500 stopped the run at 6,722 of 7,629): a server error on one pool
+       * (after cg's own retries) skips that pool, which stays due for the next run; it is logged and the run goes on. */
+      try {
+        for (const address of pools) reads.push(await fetchPool(address, maxPages));
+      } catch (error) {
+        const message = (error as Error).message;
+        if (!/^ohlcv 5\d\d /.test(message)) throw error;
+        skipped.push(pool.address);
+        console.log(`lifetimes: skipped ${pool.address}: ${message}`);
+        continue;
+      }
       /* Minutes of both pools summed per minute (a minute can have trades in both, around the migration). */
       /* Volume summed per minute; the price from the pool with more volume that minute. */
       const merged = new Map<number, { volume: number; top: number; open: number | null; high: number | null; close: number | null }>();
@@ -171,10 +182,10 @@ if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/pulse/lifetimes.ts"))
       if (fetched % 200 === 0) console.log(`lifetimes: ${fetched} of ${due.length}`);
     }
     await writeBatch();
-    note = `pools=${fetched} of ${due.length}`;
+    note = `pools=${fetched} of ${due.length}${skipped.length ? ` · skipped after a server error: ${skipped.length}` : ""}`;
   } catch (error) {
     await writeBatch();
-    note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}`;
+    note = `stopped after ${fetched} of ${due.length}: ${(error as Error).message}${skipped.length ? ` · skipped after a server error: ${skipped.length}` : ""}`;
   }
   const reasons = ["new", "graduated", "young", "alive", "deadCheck"].map((reason) => `${reason} ${counts[reason] ?? 0}`).join(", ");
   note += ` (${reasons}; resurrections: ${resurrected} of ${checked} dead pools checked had a new real trade, ${aliveAgain} alive again)`;

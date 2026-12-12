@@ -9,3 +9,10 @@ export const TIME_TICKS: Array<[number, string]> = [[1, "1h"], [3, "3h"], [8, "8
 export const TIME_RANGES = [24, 72, 168];
 export const ticksTo = (end: number) => TIME_TICKS.filter(([h]) => h <= end);
 export const rangeFor = (lastHour: number) => TIME_RANGES.find((r) => r >= lastHour) ?? 168;
+
+/**
+ * 12 December 2026 (Matej): the 7D range (button and axis to 7 d) appears only once some launchpad has at least
+ * `minAlive` tokens alive and observed at 7 d; until then the axis ends at 3 d and has no "7d" label.
+ */
+export const reaches7d = (curves: Array<{ points: Array<{ hours: number; atRisk: number }> }>, minAlive: number) =>
+  curves.some((c) => c.points.some((p) => p.hours === 168 && p.atRisk >= minAlive));

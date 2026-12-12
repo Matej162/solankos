@@ -35,6 +35,10 @@ const put = (key: string, value: unknown, source: string) => {
   if (number !== null && Number.isFinite(number)) rows.push([day, key, number, source, takenAt, 0]);
 };
 let note = "";
+const COLUMNS = ["day", "key", "value", "source", "taken_at", "reconstructed"];
+/* 12 December 2026 (after 11 December, when tokens/multi timed out and nothing was kept): whatever was read is stored,
+ * even when the second call fails; that call gets 60 s an attempt instead of 30 s. No extra call. */
+const store = async () => { if (rows.length) await db.insertMany("market_snapshots", COLUMNS, rows, updateAll(COLUMNS, ["day", "key"])); };
 try {
   const categories = await cg("/coins/categories");
   if (categories.status !== 200) throw new Error(`categories ${categories.status}`);
@@ -43,18 +47,19 @@ try {
     put(`category:${c.id}:change_24h`, c.market_cap_change_24h, "coins/categories");
     put(`category:${c.id}:volume_24h`, c.volume_24h, "coins/categories");
   }
-  const tokens = await cg(`/onchain/networks/solana/tokens/multi/${Object.values(MINTS).join(",")}`);
+  const tokens = await cg(`/onchain/networks/solana/tokens/multi/${Object.values(MINTS).join(",")}`, {}, undefined, 60_000);
   if (tokens.status !== 200) throw new Error(`tokens/multi ${tokens.status}`);
   const byMint = new Map(((tokens.body as { data?: Array<{ attributes: Record<string, any> }> }).data ?? []).map((t) => [t.attributes.address, t.attributes]));
   for (const symbol of ["USDC", "USDT"]) {
     const a = byMint.get(MINTS[symbol]);
     if (a) put(`stable:${symbol}:supply_solana`, a.normalized_total_supply ?? Number(a.total_supply) / 10 ** Number(a.decimals), "onchain tokens/multi");
   }
-  const COLUMNS = ["day", "key", "value", "source", "taken_at", "reconstructed"];
-  await db.insertMany("market_snapshots", COLUMNS, rows, updateAll(COLUMNS, ["day", "key"]));
+  await store();
   note = `values=${rows.length}`;
 } catch (error) {
   note = `stopped: ${(error as Error).message}`;
+  /* keep the values read before the failure (the categories when tokens/multi fails) */
+  try { await store(); if (rows.length) note += ` · kept ${rows.length} values read before`; } catch (e) { note += ` · could not keep them: ${(e as Error).message}`; }
   if (!(error instanceof BudgetExhausted)) process.exitCode = 1;
 }
 await finishRun(db, runId, callCount(), note);

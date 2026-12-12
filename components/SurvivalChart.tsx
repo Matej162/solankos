@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { tipAt } from "@/lib/chart-tip";
-import { rangeFor, ticksTo } from "@/lib/time-axis";
+import { rangeFor, reaches7d, ticksTo } from "@/lib/time-axis";
 
 export type CurvePoint = { hours: number; survival: number; atRisk: number };
 export type Curve = { launchpad: string; pools: number; everAlivePct: number; points: CurvePoint[] };
@@ -17,7 +17,7 @@ const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100)
  * MIN_ALIVE tokens alive and observed (lib/core/best.ts), so a curve ends at its last such hour. Legend with sample sizes, crosshair tooltip with every
  * series, and a table view (required: some series colours are under 3:1 on the light surface).
  */
-export function SurvivalChart({ curves, mode = "launched", height = 340, marker }: { curves: Curve[]; mode?: "launched" | "alive"; height?: number; marker?: { hours: number; label: string } }) {
+export function SurvivalChart({ curves, mode = "launched", height = 340, marker, allow7d }: { curves: Curve[]; mode?: "launched" | "alive"; height?: number; marker?: { hours: number; label: string }; allow7d?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   const [hover, setHover] = useState<number | null>(null);
@@ -35,11 +35,13 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
   const shown = curves.filter((c) => !hidden.includes(c.launchpad));
   const ok = (p: CurvePoint | undefined): p is CurvePoint => !!p && p.atRisk >= MIN_ALIVE;
   const drawn = (c: Curve) => c.points.filter((p) => p.hours >= 1 && ok(p));
+  const shownPts = (c: Curve) => drawn(c).filter((p) => p.hours <= END);
   /* the axis runs to the range (1 d, 3 d or 7 d) that holds the last drawn point, with the ticks of the Survival page
    * (lib/time-axis.ts, 12 December 2026) */
-  const END = rangeFor(Math.max(1, ...curves.flatMap((c) => drawn(c).map((p) => p.hours))));
+  /* 7 d only once a launchpad has MIN_ALIVE alive at 7 d (allow7d from the page, which sees every launchpad; else these curves) */
+  const END = Math.min(rangeFor(Math.max(1, ...curves.flatMap((c) => drawn(c).map((p) => p.hours)))), (allow7d ?? reaches7d(curves, MIN_ALIVE)) ? 168 : 72);
   const hours = useMemo(() => [...new Set(curves.flatMap((c) => c.points.map((p) => p.hours)))].filter((h) => h >= 1 && h <= END).sort((a, b) => a - b), [curves, END]);
-  const max = Math.max(0.02, ...shown.flatMap((c) => drawn(c).map((p) => Math.min(1, value(c, p)))));
+  const max = Math.max(0.02, ...shown.flatMap((c) => shownPts(c).map((p) => Math.min(1, value(c, p)))));
   /* Round tick steps: 1, 2, 5 or 10 percentage points, four or five gridlines. */
   const step = [0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.25].find((s) => max / s <= 5) ?? 0.25;
   const top = Math.min(1, Math.ceil(max / step) * step);
@@ -80,7 +82,7 @@ export function SurvivalChart({ curves, mode = "launched", height = 340, marker 
             {ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 8} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
             {ticksTo(END).map(([h, l]) => (<text key={h} className="chart-axis" x={x(h)} y={height - 6} textAnchor={h === 1 ? "start" : h === END ? "end" : "middle"}>{l}</text>))}
             {shown.map((c) => {
-              const pts = drawn(c);
+              const pts = shownPts(c);
               /* one point: a dot with a ring, so a curve with a single age still shows (9 December 2026) */
               if (pts.length === 1) return <circle key={c.launchpad} cx={x(pts[0].hours)} cy={y(Math.min(1, value(c, pts[0])))} r={5} fill="var(--panel)" stroke={launchpadColor(c.launchpad)} strokeWidth={2.5} />;
               if (pts.length < 2) return null;

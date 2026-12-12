@@ -29,17 +29,16 @@ export const num = (v: number) => Math.round(v).toLocaleString("en-US");
 /* shares: one decimal under 10 % and over 90 %, whole between ("98%", "2.2%", "99.4%") */
 export const share = (v: number) => (v < 10 || v > 90 ? `${v.toFixed(1).replace(/\.0$/, "")}%` : `${Math.round(v)}%`);
 /** "1 in N new tokens doubled …" (2× first, 10× after it), under the Odds page's rule: "1 in N" only from
- * LOTTERY_RULE.minHitsForPoint tokens up; fewer: the count and "at best about". */
+ * LOTTERY_RULE.minHitsForPoint tokens up; fewer: "k of n" as in the app (12 December 2026: no "at best about 1 in N"). */
 export function oddsPost(measured: number, r2: Reach | undefined, r10: Reach | undefined) {
   if (!measured || !r2) return null;
   const tail = "weighted by launches, peaks before graduation, PumpSwap not counted";
   const two = r2.k >= LOTTERY_RULE.minHitsForPoint
     ? `1 in ${num(r2.oneIn!)} new tokens doubled from their price at minutes 5–15, before graduation (${num(r2.k)} of ${num(measured)} measured, ${tail}).`
-    : r2.k ? `${num(r2.k)} of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation: at best about 1 in ${num(r2.oneInLow!)} (${tail}).`
-    : `None of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation (at best 1 in ${num(r2.oneInLow!)}, ${tail}).`;
-  const ten = !r10 ? "" : r10.k >= LOTTERY_RULE.minHitsForPoint ? ` 10×: 1 in ${num(r10.oneIn!)} (${r10.k} tokens).`
-    : r10.k ? ` 10×: ${r10.k} token${r10.k > 1 ? "s" : ""}, at best about 1 in ${num(r10.oneInLow!)}.`
-    : ` 10×: none (at best 1 in ${num(r10.oneInLow!)}).`;
+    : r2.k ? `${num(r2.k)} of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation (${tail}).`
+    : `0 of ${num(measured)} measured new tokens doubled from their price at minutes 5–15, before graduation (${tail}).`;
+  const ten = !r10 ? "" : r10.k >= LOTTERY_RULE.minHitsForPoint ? ` 10×: 1 in ${num(r10.oneIn!)} (${num(r10.k)} of ${num(r10.n)}).`
+    : ` 10×: ${num(r10.k)} of ${num(r10.n)}.`;
   return two + ten;
 }
 

@@ -218,7 +218,7 @@ for (const def of ["strict", "default"] as Def[]) {
   add(`${def}: median lifetime, ever alive (KM, h; "–" under ${MIN_ALIVE} alive at it)`, s?.killZone.all.deathQuartilesAmongAlive[1], med, "h");
   if (def === "strict") {
     /* the Survival cards say how many tokens there are so far when a number is not shown */
-    for (const [h, label] of [[24, "Alive at 24 h"], [168, "Alive at 7 d"]] as const) {
+    for (const [h, label] of [[24, "Alive at 24 h"], [72, "Alive at 3 d"]] as const) {
       const n = aliveCount(items, h);
       if (n < MIN_ALIVE) expect.push({ path: "/survival", what: `${label}: too few (${n})`, must: [`too few tokens observed this long yet (${n} so far)`], mustNot: [] });
     }
@@ -444,11 +444,11 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
       if (week.length) {
         const doubled = "doubled from their price at minutes 5–15, before graduation";
         if (s2.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 2×: point estimate", must: [`1 in ${big(100 / s2.pct)} new tokens ${doubled}`], mustNot: [] });
-        else if (s2.k) expect.push({ path: "/weekly", what: `weekly 2×: ${s2.k} token(s), no point estimate`, must: [`${s2.k} of ${big(week.length)} measured new tokens ${doubled}: at best about 1 in ${big(100 / s2.high)}`], mustNot: [] });
-        else expect.push({ path: "/weekly", what: "weekly 2×: none", must: [`None of ${big(week.length)} measured new tokens ${doubled}`], mustNot: [] });
-        if (s.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 10×: point estimate", must: [`10×: 1 in ${big(100 / s.pct)} (${s.k} tokens)`], mustNot: [] });
-        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`10×: ${s.k} token${s.k > 1 ? "s" : ""}, at best about 1 in ${big(100 / s.high)}`], mustNot: [] });
-        else expect.push({ path: "/weekly", what: "weekly 10×: none", must: [`10×: none (at best 1 in ${big(100 / s.high)})`], mustNot: [] });
+        else if (s2.k) expect.push({ path: "/weekly", what: `weekly 2×: ${s2.k} token(s), no point estimate`, must: [`${s2.k} of ${big(week.length)} measured new tokens ${doubled} (`], mustNot: [] });
+        else expect.push({ path: "/weekly", what: "weekly 2×: none", must: [`0 of ${big(week.length)} measured new tokens ${doubled}`], mustNot: [] });
+        if (s.k >= MIN_POINT) expect.push({ path: "/weekly", what: "weekly 10×: point estimate", must: [`10×: 1 in ${big(100 / s.pct)} (${big(s.k)} of ${big(week.length)})`], mustNot: [] });
+        else if (s.k) expect.push({ path: "/weekly", what: `weekly 10×: ${s.k} token(s), no point estimate`, must: [`10×: ${big(s.k)} of ${big(week.length)}.`], mustNot: [] });
+        else expect.push({ path: "/weekly", what: "weekly 10×: none", must: [`10×: 0 of ${big(week.length)}.`], mustNot: [] });
       }
     }
   }

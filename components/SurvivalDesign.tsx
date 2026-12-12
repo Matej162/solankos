@@ -7,7 +7,7 @@ import { tipAt } from "@/lib/chart-tip";
 import { Tooltip } from "@/components/Tooltip";
 import { binShort } from "@/lib/bin-label";
 import { useChartTable } from "@/components/ChartTable";
-import { ticksTo } from "@/lib/time-axis";
+import { reaches7d, ticksTo } from "@/lib/time-axis";
 
 /*
  * Survival page parts after Design's "SP Survival" (5 December 2026): the look is Design's, every number ours.
@@ -35,7 +35,9 @@ function RangeButton({ on, disabled, label, onClick }: { on: boolean; disabled: 
 export function SurvivalCurves({ curves, head, leads, right }: { curves: DCurve[]; head: React.ReactNode; leads?: Record<number, string | null>; right?: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1100);
-  const [END, setEnd] = useState(168);
+  /* 7D only once a launchpad has MIN_ALIVE alive at 7 d (12 December 2026); the chart opens on the longest range shown */
+  const show7 = reaches7d(curves, MIN_ALIVE);
+  const [END, setEnd] = useState(() => (show7 ? 168 : curves.some((c) => c.points.some((p) => p.hours > 24)) ? 72 : 24));
   const [mode, setMode] = useState<"launched" | "alive">("launched");
   const [hover, setHover] = useState<number | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -70,7 +72,7 @@ export function SurvivalCurves({ curves, head, leads, right }: { curves: DCurve[
         <span className="dz-head-right">
           <span className="dz-seg"><button data-on={mode === "launched"} onClick={() => setMode("launched")}>% of launched</button><button data-on={mode === "alive"} onClick={() => setMode("alive")}>% of ever alive</button></span>
           <span className="dz-seg" role="group" aria-label="Time range">
-            {RANGES.map(([h, l]) => <RangeButton key={h} label={l} on={END === h} disabled={h === 72 && reach <= 24} onClick={() => { setEnd(h); setHover(null); }} />)}
+            {RANGES.filter(([h]) => h !== 168 || show7).map(([h, l]) => <RangeButton key={h} label={l} on={END === h} disabled={h === 72 && reach <= 24} onClick={() => { setEnd(h); setHover(null); }} />)}
           </span>
           {right}
         </span>
