@@ -1,7 +1,7 @@
 import { useId } from "react";
 
-/** The Solana Pulse mark (13 December 2026, Matej: "Pulse tile" from design/Solana Pulse Logos): a dark pulse cut
- * into a purple-to-green tile. The same drawing as app/icon.svg; the gradient id is per instance, as the sidebar
+/** The Solankos mark (13 December 2026, Matej: "Survival bars" from design/Solana Pulse Logos): four bars shrinking
+ * fast to almost nothing, cut into a purple-to-green tile. The same drawing as app/icon.svg; the gradient id is per instance, as the sidebar
  * and the phone header show the mark at once. */
 export function LogoMark({ size = 22 }: { size?: number }) {
   const id = `spg-${useId().replace(/:/g, "")}`;
@@ -14,7 +14,7 @@ export function LogoMark({ size = 22 }: { size?: number }) {
         </linearGradient>
       </defs>
       <rect x="2" y="2" width="28" height="28" rx="8" fill={`url(#${id})`} />
-      <polyline points="6,17 9.5,17 12,8 15.5,24 18,13.5 19.8,17 26,17" fill="none" stroke="#0b0b0f" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      {[[7.5, 8, 16], [12.5, 14, 10], [17.5, 19, 5], [22.5, 21.6, 2.4]].map(([x, y, h]) => <rect key={x} x={x} y={y} width="3.4" height={h} rx="1.2" fill="#0b0b0f" />)}
     </svg>
   );
 }

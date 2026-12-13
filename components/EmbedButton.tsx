@@ -7,7 +7,7 @@ export function EmbedButton({ path, title }: { path: string; title: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const src = typeof window === "undefined" ? path : `${window.location.origin}${path}`;
-  const code = `<iframe src="${src}" title="${title} · Solana Pulse" width="100%" height="380" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
+  const code = `<iframe src="${src}" title="${title} · Solankos" width="100%" height="380" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
   return (
     <div className="embed-btn" style={{ position: "relative" }}>
       <button className="btn" style={{ height: 28, fontSize: 12, padding: "0 10px" }} onClick={() => { setOpen(!open); setCopied(false); }} aria-expanded={open}><IconEmbed size={14} /> Embed</button>

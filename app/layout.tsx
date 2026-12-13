@@ -9,9 +9,10 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono"
 export const metadata: Metadata = {
   /* absolute URLs for the shared-link cards (PULSE_SITE_URL, as in "Share on X") */
   metadataBase: new URL((process.env.PULSE_SITE_URL || "https://solana-pulse-five.vercel.app").replace(/\/$/, "")),
-  openGraph: { siteName: "Solana Pulse", type: "website" },
-  title: { default: "Solana Pulse", template: "%s · Solana Pulse" },
-  description: "How long new Solana tokens survive, by launchpad, with the Solana market around them. Data by CoinGecko API.",
+  applicationName: "Solankos",
+  openGraph: { siteName: "Solankos", type: "website" },
+  title: { default: "Solankos · memecoin survival, measured", template: "%s · Solankos" },
+  description: "Solankos, memecoin survival, measured: how long new Solana tokens survive, by launchpad, with the Solana market around them. Data by CoinGecko API.",
 };
 
 /** The theme comes from a cookie so the server renders the right colours (no flash). Dark by default. */

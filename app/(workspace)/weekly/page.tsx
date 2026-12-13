@@ -17,7 +17,7 @@ import { defLabel } from "@/lib/core/survival-rules";
 export const metadata: Metadata = {
   title: "Weekly report",
   /* the shared link's card (8 December 2026): the week's title and three numbers, drawn by app/api/og/weekly */
-  openGraph: { title: "Solana Pulse weekly report", images: [{ url: "/api/og/weekly", width: 1200, height: 630 }] },
+  openGraph: { title: "Solankos weekly report", images: [{ url: "/api/og/weekly", width: 1200, height: 630 }] },
   twitter: { card: "summary_large_image", images: ["/api/og/weekly"] },
 };
 export const revalidate = 1800;
@@ -69,7 +69,7 @@ export default async function WeeklyPage() {
     `Solana memecoins, ${range}:`,
     never !== null ? `${share(never)} of new tokens never got a real market (n=${num(c.sampled)}, ${defLabel(def)}).` : null,
     median !== null ? `Median lifetime: ${hrs(median)}.` : null,
-    `Data by CoinGecko API, via Solana Pulse ${siteUrl()}/weekly`,
+    `Data by CoinGecko API, via Solankos ${siteUrl()}/weekly`,
   ].filter(Boolean).join(" ");
 
   /* the X thread (kept from before; 8 December 2026: no "best launchpad" post, the odds post starts with 2×) */
@@ -80,9 +80,9 @@ export default async function WeeklyPage() {
     market: solNow && solThen ? `SOL ${signed(pctChange(solNow, solThen))} on the week to $${solNow.toFixed(2)} at the close of ${d(new Date(end - 86_400_000).toISOString())}${memeNow && memeThenPoint ? `; Solana memecoins ${signed(pctChange(memeNow, memeThenPoint.v))}${memeThenPoint.reconstructed ? " (top 50, reconstructed)" : ""}` : ""}${domNow !== null ? (domThen !== null ? `; meme dominance ${domThen.toFixed(1)}% → ${domNow.toFixed(1)}% of SOL` : `; meme dominance ${domNow.toFixed(1)}% of SOL`) : ""}.` : null,
   };
   const posts = [
-    `Solana Pulse weekly, ${range}${capturedText ? ` · ${capturedText}` : ""}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
+    `Solankos weekly, ${range}${capturedText ? ` · ${capturedText}` : ""}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
     lines.pulse, lines.death, lines.odds, lines.market,
-    `Data by @coingecko API. Method and live curves on Solana Pulse.`,
+    `Data by @coingecko API. Method and live curves on Solankos.`,
   ].filter((x): x is string => !!x);
 
   /* launches per day: weekend purple, weekdays grey; the tallest day sets the scale */

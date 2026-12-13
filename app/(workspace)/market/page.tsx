@@ -36,7 +36,7 @@ export default async function MarketPage() {
   const w24 = lastWith("alive24hShare"), wGrad = lastWith("graduationShare");
   const winDay = (w: { window: string } | null) => (w ? new Date(w.window.split("|")[1]).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
   /* the card's sentence, its n, the attribution and a link to the page with the data (8 December 2026) */
-  const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solana Pulse ${siteUrl()}/` : "";
+  const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solankos ${siteUrl()}/` : "";
   const howPicked = `One of ${insightList.length} facts that pass their rules today (of ${INSIGHT_ORDER.length} kinds), a different one each day and none repeated within ${NO_REPEAT_DAYS} days; the same for every visitor.`;
 
   return (

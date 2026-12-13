@@ -21,6 +21,7 @@ import { fmtHours, type SurvivalData } from "@/lib/server/survival";
 export const revalidate = 300;
 /* the shared link's card: today's Insight of the day (app/api/og/insight, 8 December 2026) */
 export const metadata: Metadata = {
+  title: { absolute: "Solankos · memecoin survival, measured" },
   openGraph: { images: [{ url: "/api/og/insight", width: 1200, height: 630 }] },
   twitter: { card: "summary_large_image", images: ["/api/og/insight"] },
 };
@@ -144,7 +145,7 @@ export default async function OverviewPage() {
         <div className="ov-ring" aria-hidden />
         <div className="ov-hero-inner">
           <div className="ov-hero-main">
-            <span className="ov-eyebrow">Solana Pulse · memecoin survival, measured</span>
+            <span className="ov-eyebrow">Solankos · memecoin survival, measured</span>
             <h1 className="ov-title">How long does a memecoin <span className="sol-text">really live?</span></h1>
             <p className="ov-sub">Paste any Solana token. We compare it with {surv ? n(surv.pools) : "the"} tokens from the same launchpad at the same age, and show how many of them were still trading later.</p>
             <CheckToken hero button="Open token report" />

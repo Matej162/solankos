@@ -1183,7 +1183,7 @@ console.log(above.length ? `\n1 h above ever alive: ${above.join("; ")}\n` : "\n
 if (above.length) process.exitCode = 1;
 
 /* ---------- News (8 December 2026): no sample headlines, the Pulse today box, every news link in a new tab ---------- */
-expect.push({ path: "/news", what: "news: Design layout, no sample headlines", must: ["What moved Solana today", "Pulse today", "Daily briefing", "Solana news", "CoinGecko insights", "news-hero"], mustNot: ["Sample headlines", "SAMPLE HEADLINES", "In Pulse data", "Read at ", "SOL ETF net flow"] });
+expect.push({ path: "/news", what: "news: Design layout, no sample headlines", must: ["What moved Solana today", "Solankos today", "Daily briefing", "Solana news", "CoinGecko insights", "news-hero"], mustNot: ["Sample headlines", "SAMPLE HEADLINES", "In Pulse data", "Read at ", "SOL ETF net flow"] });
 /* 13 December 2026 (Matej): SOL ETF out of the story: not in the sidebar, the Overview or News; /etf goes to the Overview,
  * whose ETF card made way for "Does buying late pay?" (the data and the daily step stay, checked below) */
 expect.push({ path: "/", what: "Overview: no SOL ETF, the buying-late card", must: ["Does buying late pay?", "Open odds"], mustNot: ['href="/etf"', "SOL ETF", "SoSoValue"] });
@@ -1295,7 +1295,7 @@ expect.push({ path: "/etf", what: "/etf goes to the Overview", must: ["How long 
     const it = list.find((i) => i.id === shown);
     if (it) {
       const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/'/g, "&#x27;").replace(/"/g, "&quot;");
-      expect.push({ path: "/market", def, what: `insight of the day (${def}): ${it.id}`, must: [esc(it.highlight), esc(it.text), esc(`text=${encodeURIComponent(`${it.highlight} ${it.text}${it.n ? ` (${it.n})` : ""}. Data by CoinGecko API, via Solana Pulse `)}`)], mustNot: it.link && it.link !== "/" ? [`${encodeURIComponent(it.link)}"`] : [] });
+      expect.push({ path: "/market", def, what: `insight of the day (${def}): ${it.id}`, must: [esc(it.highlight), esc(it.text), esc(`text=${encodeURIComponent(`${it.highlight} ${it.text}${it.n ? ` (${it.n})` : ""}. Data by CoinGecko API, via Solankos `)}`)], mustNot: it.link && it.link !== "/" ? [`${encodeURIComponent(it.link)}"`] : [] });
       /* "Share on X" links to the landing page, whose shared card is today's insight (8 December 2026) */
     }
   }

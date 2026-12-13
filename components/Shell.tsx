@@ -112,7 +112,7 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
         {/* Open: logo and wordmark, with "Hide sidebar" at the right. Collapsed: only the logo, which turns into the panel
             icon on hover with "Show sidebar"; a click opens. Which one shows is CSS, so the server render matches. */}
         <div className="sidebar-head">
-          <Link href="/" className="brand head-open"><LogoMark /><span className="brand-text">Solana Pulse</span></Link>
+          <Link href="/" className="brand head-open"><LogoMark /><span className="brand-text">Solankos</span></Link>
           <button className="side-btn head-open hide-btn" onClick={toggle} aria-label="Hide sidebar"><IconPanel /><span className="side-tip" aria-hidden>Hide sidebar</span></button>
           {/* phone drawer only (CSS): close */}
           <button className="side-btn close-btn" onClick={() => setOpen(false)} aria-label="Close menu"><IconClose size={18} /></button>
@@ -132,13 +132,13 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
           {/* open sidebar: the settings stand at the foot; collapsed: behind the gear (CSS decides, so the server render matches) */}
           <div className="settings-block">
             <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined} onClick={() => setOpen(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setOpen(false); }}>What is Solana Pulse?</button></div>
+            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined} onClick={() => setOpen(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setOpen(false); }}>What is Solankos?</button></div>
           </div>
           <button className="nav-item settings-gear" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
           {menu && (
             <div className="menu" role="menu">
               <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-              <div className="foot-links"><Link href="/method" onClick={() => setMenu(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solana Pulse?</button></div>
+              <div className="foot-links"><Link href="/method" onClick={() => setMenu(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solankos?</button></div>
             </div>
           )}
           <a className="sidebar-foot-text powered" href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">Powered by CoinGecko</a>
@@ -147,14 +147,14 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
       <div className="main">
         <div className="mobile-bar">
           <button className="icon-btn" onClick={() => setOpen(true)} aria-label="Menu"><IconMenu /></button>
-          <span className="brand"><LogoMark /><span className="brand-text">Solana Pulse</span></span>
+          <span className="brand"><LogoMark /><span className="brand-text">Solankos</span></span>
         </div>
         {children}
       </div>
       {intro && (
         <div className="modal-wrap" role="dialog" aria-modal="true" aria-labelledby="intro-title" onClick={closeIntro}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2 id="intro-title">What is Solana Pulse</h2>
+            <h2 id="intro-title">What is Solankos</h2>
             <p>We follow a random sample of new Solana tokens from every launchpad, every day, and measure how long each one keeps a real market.</p>
             <p>The survival curves, odds and launchpad comparisons come from that sample; the market around it from CoinGecko.</p>
             <p>Every number shows its sample size. How we measure is on the Method page.</p>

@@ -84,7 +84,7 @@ export function AreaChart({ points, height = 300, format = fmtUsd, label, tipLab
           </g>
         ))}
         {geo.xTicks.map((t, i) => (<text key={i} className="chart-axis" x={geo.x(t)} y={height - 6} textAnchor={i === 0 ? "start" : i === geo.xTicks.length - 1 ? "end" : "middle"}>{fmtDate(t, geo.span)}</text>))}
-        <text className="chart-watermark" x={(width - pad.r + pad.l) / 2} y={height / 2} textAnchor="middle">solana pulse</text>
+        <text className="chart-watermark" x={(width - pad.r + pad.l) / 2} y={height / 2} textAnchor="middle">solankos</text>
         <path d={geo.area} fill="var(--spark-fill)" />
         {geo.reconPath && <path d={geo.reconPath} fill="none" stroke="var(--spark)" strokeWidth={2} strokeDasharray="5 4" opacity={0.85} />}
         {geo.measuredPath && <path d={geo.measuredPath} fill="none" stroke="var(--spark)" strokeWidth={2} />}

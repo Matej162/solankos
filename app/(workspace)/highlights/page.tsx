@@ -95,7 +95,7 @@ export default async function HighlightsPage() {
 
       {h && (
         <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <div className="section-head"><h2 className="section-title">Pulse highlights</h2><Info text={`From our random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in today's sample (every capture window of the last ~24 h), and the fastest death in it. n=${h.cohortSize.toLocaleString("en-US")} in today's sample, ${h.sampled.toLocaleString("en-US")} sampled in all, ${defLabel(def)} definition.`} /></div>
+          <div className="section-head"><h2 className="section-title">Solankos highlights</h2><Info text={`From our random sample of new launches (PumpSwap left out): the longest-living token, the launchpad with the best 1 h survival in today's sample (every capture window of the last ~24 h), and the fastest death in it. n=${h.cohortSize.toLocaleString("en-US")} in today's sample, ${h.sampled.toLocaleString("en-US")} sampled in all, ${defLabel(def)} definition.`} /></div>
           <div className="panel split">
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>

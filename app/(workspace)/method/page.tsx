@@ -29,7 +29,7 @@ export default async function MethodPage() {
   const usd = (v: number) => `${v.toLocaleString("en-US")} USD`;
   return (
     <div className="content dz">
-      <header className="page-head"><div><h1 className="page-title">Method</h1><p className="page-sub">How every number on Solana Pulse is defined and where it comes from. Open a question for the answer.</p></div></header>
+      <header className="page-head"><div><h1 className="page-title">Method</h1><p className="page-sub">How every number on Solankos is defined and where it comes from. Open a question for the answer.</p></div></header>
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <span className="kicker">At a glance</span>
         <div className="glance">

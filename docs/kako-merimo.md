@@ -1,6 +1,6 @@
 # Kako merimo
 
-Solana Pulse meri, kako dolgo novi žetoni na Solani ostanejo živi: koliko jih trguje še po eni uri, po enem dnevu, po
+Solankos meri, kako dolgo novi žetoni na Solani ostanejo živi: koliko jih trguje še po eni uri, po enem dnevu, po
 tednu, in kako se to razlikuje med launchpadi. Data by CoinGecko API.
 
 ## Vzorec

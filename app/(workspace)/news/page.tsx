@@ -39,7 +39,7 @@ export default async function NewsPage() {
         }
         aside={
           <div className="news-pulse">
-            <div className="news-pulse-head"><span>Pulse today</span><a href="/market">Market →</a></div>
+            <div className="news-pulse-head"><span>Solankos today</span><a href="/market">Market →</a></div>
             {rows.map(([k, v]) => (<div key={k} className="news-pulse-row"><span>{k}</span><b>{v}</b></div>))}
           </div>
         }

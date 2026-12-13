@@ -1,9 +1,9 @@
 /**
  * The shared-link card (Open Graph, 1200×630; 8 December 2026): dark, the Solana gradient on top, a kicker, a title,
- * up to three numbers and "Solana Pulse". Drawn by next/og from numbers we already have (no API call).
+ * up to three numbers and "Solankos". Drawn by next/og from numbers we already have (no API call).
  */
-/* the logo mark (13 December 2026, Matej: "Pulse tile"), the same drawing as app/icon.svg */
-const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="29" x2="29" y2="3"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#g)"/><polyline points="6,17 9.5,17 12,8 15.5,24 18,13.5 19.8,17 26,17" fill="none" stroke="#0b0b0f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>').toString("base64")}`;
+/* the logo mark (13 December 2026, Matej: "Survival bars"), the same drawing as app/icon.svg */
+const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="29" x2="29" y2="3"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#g)"/><rect x="7.5" y="8" width="3.4" height="16" rx="1.2" fill="#0b0b0f"/><rect x="12.5" y="14" width="3.4" height="10" rx="1.2" fill="#0b0b0f"/><rect x="17.5" y="19" width="3.4" height="5" rx="1.2" fill="#0b0b0f"/><rect x="22.5" y="21.6" width="3.4" height="2.4" rx="1.2" fill="#0b0b0f"/></svg>').toString("base64")}`;
 
 export type CardNumber = { value: string; label: string };
 
@@ -30,7 +30,8 @@ export function OgCard({ kicker, hero, title, numbers, foot }: { kicker: string;
         <span style={{ display: "flex", alignItems: "center", gap: 14, color: "#f4f4f6", fontSize: 30, fontWeight: 700 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain img */}
           <img src={LOGO} width={40} height={40} alt="" />
-          Solana Pulse
+          Solankos
+          <span style={{ fontSize: 22, fontWeight: 400, color: "#8a8a96", marginLeft: 4 }}>memecoin survival, measured</span>
         </span>
         <span>{foot}</span>
       </div>
@@ -61,7 +62,8 @@ export function OgToken({ sym, name, place, age, status, graduated, sentence }: 
         <span style={{ display: "flex", alignItems: "center", gap: 14, color: "#f4f4f6", fontSize: 30, fontWeight: 700 }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain img */}
           <img src={LOGO} width={40} height={40} alt="" />
-          Solana Pulse
+          Solankos
+          <span style={{ fontSize: 22, fontWeight: 400, color: "#8a8a96", marginLeft: 4 }}>memecoin survival, measured</span>
         </span>
         <span>Data by CoinGecko API</span>
       </div>

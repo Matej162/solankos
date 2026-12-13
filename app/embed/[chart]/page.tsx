@@ -17,7 +17,7 @@ export default async function EmbedPage({ params }: { params: Promise<{ chart: s
     if (!d) notFound();
     return (
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8, minHeight: "100vh", background: "var(--panel)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="section-title" style={{ fontSize: 14.5 }}>Survival of new Solana tokens by launchpad <span className="kicker">loose · sample n={d.pools}</span></span><a href="/survival" target="_blank" rel="noopener" className="kicker" style={{ textTransform: "none" }}>solana pulse ↗</a></div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="section-title" style={{ fontSize: 14.5 }}>Survival of new Solana tokens by launchpad <span className="kicker">loose · sample n={d.pools}</span></span><a href="/survival" target="_blank" rel="noopener" className="kicker" style={{ textTransform: "none" }}>Solankos ↗</a></div>
         {curvesSentence(d) && <p className="section-note" style={{ margin: 0 }}>{curvesSentence(d)}</p>}
         <SurvivalChart curves={d.curves} height={260} />
         <span className="kpi-sub">Data by CoinGecko API · Kaplan–Meier on a daily random sample</span>
@@ -31,7 +31,7 @@ export default async function EmbedPage({ params }: { params: Promise<{ chart: s
     <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8, minHeight: "100vh", background: "var(--panel)" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
         <span className="section-title" style={{ fontSize: 14.5 }}>{title}</span>
-        <a href="/" target="_blank" rel="noopener" className="kicker" style={{ textTransform: "none" }}>solana pulse ↗</a>
+        <a href="/" target="_blank" rel="noopener" className="kicker" style={{ textTransform: "none" }}>Solankos ↗</a>
       </div>
       {note && <p className="section-note" style={{ margin: 0 }}>{note}</p>}
       {chart === "sol-price" ? <SolPriceChart initial={o.solPoints} /> : <AreaChart points={o.memeSeries} label={title} tipLabel="Market cap" height={260} />}

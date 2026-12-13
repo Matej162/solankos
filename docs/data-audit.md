@@ -1,4 +1,4 @@
-# Revizija podatkov Solana Pulse
+# Revizija podatkov Solankos
 
 Stanje 4. 12. 2026, drugi krog: **samo dnevni zajemi** in **pravilo najmanj 5 živih** (prej istega dne: utež po straneh
 in pravilo za »best launchpad«; pred tem 3. 12.). Lokalna baza (`data/pulse.sqlite`) ima 3.266 poolov: 1.240 iz enkratne

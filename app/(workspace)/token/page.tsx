@@ -50,7 +50,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   return {
     title: `$${card.sym} · Token report`,
     description: card.sentence,
-    openGraph: { title: `$${card.sym}: ${card.status} · Solana Pulse token report`, description: card.sentence, images: [{ url: image, width: 1200, height: 630 }] },
+    openGraph: { title: `$${card.sym}: ${card.status} · Solankos token report`, description: card.sentence, images: [{ url: image, width: 1200, height: 630 }] },
     twitter: { card: "summary_large_image", images: [image] },
   };
 }
@@ -265,7 +265,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     f24.buyers + f24.sellers > 0 ? (f24.buyers >= f24.sellers ? `Buyers outnumber sellers ${int(f24.buyers)} to ${int(f24.sellers)} over 24 h.` : `Sellers outnumber buyers ${int(f24.sellers)} to ${int(f24.buyers)} over 24 h.`) : "No trades in the last 24 h.",
     pk && pk.fromPeak !== null && pk.fromPeak < -0.005 ? `The price is ${Math.round(-pk.fromPeak * 100)}% below its ${pk.source === "ath" ? "all-time high" : pk.source === "launch" ? "peak since launch" : "highest hourly close we can read"} of ${priceText(pk.price)} (${day(pk.at)}).` : "",
   ].filter(Boolean).join(" ");
-  const share = `$${sym}: ${statusWord} by the ${defLabel(def)} definition. ${hl.kind === "halving" ? `Hourly volume halves every ${hlText(hl.hours)}. ` : ""}Data by CoinGecko API, via Solana Pulse`;
+  const share = `$${sym}: ${statusWord} by the ${defLabel(def)} definition. ${hl.kind === "halving" ? `Hourly volume halves every ${hlText(hl.hours)}. ` : ""}Data by CoinGecko API, via Solankos`;
   const holdersChange = v.holders && v.holders.chart.length > 1 ? { pct: v.holders.chart.at(-1)!.n / v.holders.chart[0].n - 1, days: Math.round((v.holders.chart.at(-1)!.t - v.holders.chart[0].t) / 86_400) } : null;
   const authority = (x: unknown) => (x === "no" || x === null ? "none" : x === "yes" ? "active" : null);
   const mint = authority(v.mint), freeze = authority(v.freeze);
@@ -483,7 +483,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           </table></div>
       </section>
       <Faq title="About Token report" items={faq} />
-      <footer className="src">{`Data: CoinGecko on-chain API (token, pools, Token Info, holders chart, top traders, minute and hourly OHLCV)${v.peak?.source === "ath" ? " and the coin's all-time high" : ""} · status and cohort by Solana Pulse · read live, ${v.calls} CoinGecko calls · not financial advice.`}</footer>
+      <footer className="src">{`Data: CoinGecko on-chain API (token, pools, Token Info, holders chart, top traders, minute and hourly OHLCV)${v.peak?.source === "ath" ? " and the coin's all-time high" : ""} · status and cohort by Solankos · read live, ${v.calls} CoinGecko calls · not financial advice.`}</footer>
     </div>
   );
 }

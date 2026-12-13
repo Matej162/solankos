@@ -130,7 +130,7 @@ button { font: inherit; color: inherit; }
 .nav-divider { height: 1px; background: var(--line); margin: 10px 6px; }
 .sidebar[data-collapsed="true"] .nav-section { display: none; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; }
-/* the logo (13 December 2026, Matej): the "Pulse tile" mark and the wordmark as in design/Solana Pulse Logos */
+/* the logo (13 December 2026, Matej): the "Survival bars" mark and the "Solankos" wordmark as in design/Solana Pulse Logos */
 .brand-mark { flex: 0 0 22px; width: 22px; height: 22px; display: block; }
 .brand-text { color: var(--text); letter-spacing: -0.02em; }
 .icon-btn {
