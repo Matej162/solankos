@@ -428,9 +428,16 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     add(`ladder ${lp}: after graduation, graduates`, row?.after?.measured ?? 0, lp === "pumpswap" ? 0 : set.after.length, "");
     for (const x of [2, 10]) add(`ladder ${lp} after graduation ${x}×: k`, row?.after?.reached?.find((y: { multiple: number }) => y.multiple === x)?.k ?? 0, lp === "pumpswap" ? 0 : share(set.after.map((i) => ({ hit: i.m >= x, w: 1 }))).k, "");
     for (const x of [2, 10, 100, 1000]) add(`ladder ${lp} ${x}×: k`, row?.reached?.find((y: { multiple: number }) => y.multiple === x)?.k ?? 0, share(set.map((i) => ({ hit: i.m >= x, w: 1 }))).k, "");
+    /* the cell (13 December 2026, Matej): on top "1 in N" from 5 tokens, else "k of n", "none of n" at 0; below always k of n */
+    for (const x of [2, 10, 100, 1000]) {
+      const c = share(set.map((i) => ({ hit: i.m >= x, w: 1 })));
+      const top = c.k >= 5 ? `1 in ${big(100 / c.pct)}` : c.k ? `${big(c.k)} of ${big(set.length)}` : `none of ${big(set.length)}`;
+      expect.push({ path: "/odds", def: "strict", what: `ladder cell ${lp} ${x}×`, must: [`>${top}</b>`, `<span class="mono">${big(c.k)} of ${big(set.length)}</span>`], mustNot: [] });
+    }
   }
-  /* the lower part of Odds (12 December 2026): three tabs, then a closed "More" that holds launch hour, after graduation, developer share */
-  expect.push({ path: "/odds", what: "tabs and More", must: ["Does buying late pay?", "What goes with survival?", "Which launchpad?", "More: launch hour, after graduation, developer share", "<h3>Launch hour</h3>"], mustNot: ["Lottery ladder by launchpad", "base: first price on the new pool"] });
+  /* the lower part of Odds (12 December 2026): tabs, then a closed "More" that holds launch hour, after graduation,
+   * developer share; 13 December 2026 (Matej): the ladder by launchpad is back above the tabs, "Which launchpad?" gone */
+  expect.push({ path: "/odds", what: "ladder, two tabs and More", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "More: launch hour, after graduation, developer share", "<h3>Launch hour</h3>"], mustNot: ["Which launchpad?", "doubles most often"] });
   /* Weekly: the last closed Monday–Sunday week (UTC) before the day the newest capture window ends (as the Weekly page) */
   {
     const recentEnd = recentKeys(measured).end;

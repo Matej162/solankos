@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { OddsTabs } from "@/components/OddsTabs";
-import { type Chasing, type LotteryRow, type PoolLiquidity, type Reach, type Traits } from "@/components/OddsDesign";
+import { Ladder, type Chasing, type LotteryRow, type PoolLiquidity, type Reach, type Traits } from "@/components/OddsDesign";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
@@ -88,7 +88,9 @@ export default async function OddsPage() {
         <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
           {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
         </div>
-        <p className="dz-lead" style={{ margin: 0, padding: "12px 16px 14px", borderTop: "1px solid var(--line)" }}>{ladderLead}<Info text={ladderInfo} /></p>
+        {/* the ladder by launchpad back under the cards (13 December 2026, Matej), as before the tabs */}
+        <Ladder rows={[all, ...rows]} lead={ladderLead} leadInfo={ladderInfo} liquidity={d.newPoolLiquidity}
+          head={<><h3>Lottery ladder by launchpad</h3><Info text={`Each cell: on top “1 in N” from ${LOTTERY_RULE.minHitsForPoint} tokens that reached that multiple of their price at minutes 5–15, else the count; below, k of n: how many measured tokens (k) of how many (n) got there. Hover a cell for the likely range. Plain cell: none got there. The “1 in N” of All launches is weighted by launches; k of n are plain counts.`} /><span className="mono">{`n=${n(all.measured)}`}</span></>} />
       </div>
 
       <OddsTabs chasing={d.chasing} chasingLaunches={d.chasingLaunches} traits={d.traits} rows={rows} def={def}

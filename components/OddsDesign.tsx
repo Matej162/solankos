@@ -25,19 +25,19 @@ const pc = (v: number) => (v === 0 ? `${v.toFixed(0)}%` : v < 0.995 ? `${v.toFix
 const LEVEL: Record<number, string> = { 2: "var(--odds-2)", 10: "var(--odds-10)", 100: "var(--odds-100)", 1000: "var(--odds-100)" };
 
 /**
- * What a ladder cell shows (the table on a wide screen, the cards on a phone share it). 12 December 2026 (Matej): every
- * cell in one notation, "k of n", so the columns do not look measured differently; "about 1 in N" (from 5 tokens) and
- * the interval in plain words are in the cell's tooltip. The 1 IN N / % switch went with it.
+ * What a ladder cell shows (the table on a wide screen, the cards on a phone share it). 13 December 2026 (Matej): one
+ * notation in every cell: on top "1 in N" from 5 tokens, else "k of n", "none of n" at 0 (lotteryText); below always
+ * "k of n"; the interval and "at best 1 in N" only in the tooltip.
  */
 function cellOf(r: Reach, weighted: boolean) {
   const c = lotteryText(r, true);
-  if (c.kind === "empty") return { kind: "empty", main: "–", tip: "No measured tokens yet.", style: undefined };
-  return { kind: c.kind, main: `${big(r.k)} of ${big(r.n)}`, tip: lotteryTip(r, weighted), style: c.kind === "none" ? undefined : { background: `color-mix(in oklch, ${LEVEL[r.multiple]} ${c.kind === "point" ? 100 : 45}%, transparent)` } };
+  if (c.kind === "empty") return { kind: "empty", main: "–", sub: "", tip: "No measured tokens yet.", style: undefined };
+  return { kind: c.kind, main: c.main, sub: `${big(r.k)} of ${big(r.n)}`, tip: lotteryTip(r, weighted), style: c.kind === "none" ? undefined : { background: `color-mix(in oklch, ${LEVEL[r.multiple]} ${c.kind === "point" ? 100 : 45}%, transparent)` } };
 }
 
 function Cell({ r, weighted }: { r: Reach; weighted: boolean }) {
   const c = cellOf(r, weighted);
-  return <td className="od-cell" data-kind={c.kind} style={c.style}><Tooltip text={c.tip}><b tabIndex={0}>{c.main}</b></Tooltip></td>;
+  return <td className="od-cell" data-kind={c.kind} style={c.style}><Tooltip text={c.tip}><b tabIndex={0}>{c.main}</b></Tooltip>{c.sub && <span className="mono">{c.sub}</span>}</td>;
 }
 
 /** A phone's ladder (9 December 2026): one card per launchpad, a row per level, "after graduation" as a card inside. */
@@ -50,7 +50,7 @@ function LadderCard({ title, mark, n, reached, weighted, sub, empty }: { title: 
         return (
           <div key={r.multiple} className="od-card-row">
             <span className="od-card-level">{`${r.multiple.toLocaleString("en-US")}×`}</span>
-            <span className="od-cell od-card-cell" data-kind={c.kind} style={c.style}><Tooltip text={c.tip}><b tabIndex={0}>{c.main}</b></Tooltip></span>
+            <span className="od-cell od-card-cell" data-kind={c.kind} style={c.style}><Tooltip text={c.tip}><b tabIndex={0}>{c.main}</b></Tooltip>{c.sub && <span className="mono">{c.sub}</span>}</span>
           </div>
         );
       })}

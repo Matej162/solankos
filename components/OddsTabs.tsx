@@ -4,15 +4,13 @@ import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { Info, Tooltip } from "@/components/Tooltip";
 import { LaunchHour } from "@/components/OddsParts";
 import { GT_SCORE_TEXT, gapText, noGapText, traitCompare, traitOneBand, TRAIT_RULE, type TraitBand } from "@/lib/core/odds";
-import { wilsonCI } from "@/lib/core/outlook";
 import { pcOf } from "@/lib/core/insight";
 import { fmtLiquidity } from "@/lib/core/liquidity";
-import { launchpadName } from "@/lib/launchpads";
 import { defLabel } from "@/lib/core/survival-rules";
-import type { Chasing, LotteryRow, PoolLiquidity, Reach, Traits } from "@/components/OddsDesign";
+import type { Chasing, LotteryRow, PoolLiquidity, Traits } from "@/components/OddsDesign";
 
 /*
- * The lower part of Odds (12 December 2026, Matej; structure proposed in the report of 12 December): three tabs, each
+ * The lower part of Odds (12 December 2026, Matej; structure proposed in the report of 12 December): tabs (two since 13 December), each
  * one sentence + one chart + an "i" with its base, then a closed "More". Every number comes from the existing cache
  * (chasing, traits, lottery, launch hour); the sentences are built from it, nothing is typed in by hand.
  */
@@ -27,8 +25,9 @@ const MIN_LOWER_FOR_RATIO = 2 * TRAIT_RULE.minBestAlive;
 const ratioOk = (gap: number | null, lowerK: number) => gap !== null && lowerK >= MIN_LOWER_FOR_RATIO;
 const about = (gap: number) => `about ${gap >= 1.95 ? Math.round(gap) : gapText(gap).replace("×", "")}×`;
 
-type Tab = "late" | "traits" | "launchpad";
-const TABS: Array<[Tab, string, string]> = [["late", "Does buying late pay?", "Buying late"], ["traits", "What goes with survival?", "Survival traits"], ["launchpad", "Which launchpad?", "Launchpads"]];
+/* "Which launchpad?" went on 13 December 2026 (Matej): the ladder by launchpad above the tabs answers it */
+type Tab = "late" | "traits";
+const TABS: Array<[Tab, string, string]> = [["late", "Does buying late pay?", "Buying late"], ["traits", "What goes with survival?", "Survival traits"]];
 
 /** One horizontal bar: label, bar on a shared scale, share, "k of n" (the trait rows' look). */
 function Bar({ label, pct, k, n, max, best, tip }: { label: React.ReactNode; pct: number; k: number; n: number; max: number; best?: boolean; tip?: React.ReactNode }) {
@@ -114,29 +113,6 @@ function TraitsTab({ traits, def }: { traits: Traits; def: string }) {
   );
 }
 
-/* ---------- 3) Which launchpad? (2× by launchpad; 10×, 100×, 1,000× in the tooltip) ---------- */
-function LaunchpadTab({ rows }: { rows: LotteryRow[] }) {
-  const two = (l: LotteryRow) => l.reached.find((r) => r.multiple === 2)!;
-  const list = rows.filter((l) => l.measured > 0).map((l) => ({ l, r: two(l), ci: wilsonCI(two(l).k, two(l).n) })).sort((a, b) => b.r.k / b.r.n - a.r.k / a.r.n);
-  const max = Math.max(...list.map((x) => (x.r.k / x.r.n) * 100), 0.1) * 1.08;
-  /* "clearly beats" (12 December 2026): the top launchpad's 95% interval lies above every other one's; the 2× shares
-   * carry no capture-window weight, so the best-launchpad rule (lib/core/best.ts) cannot be checked here */
-  const top = list[0];
-  const clear = top && top.r.k >= TRAIT_RULE.minBestAlive && list.slice(1).every((x) => top.ci.low > x.ci.high);
-  const lead = !list.length ? "No measured launches yet." : clear
-    ? `${launchpadName(top.l.launchpads[0])} doubles most often: ${pc((top.r.k / top.r.n) * 100)} of its tokens reached 2×, clearly more than any other launchpad.`
-    : "No launchpad clearly beats the others at 2×.";
-  const tip = (l: LotteryRow) => l.reached.filter((r) => r.multiple !== 2).map((r: Reach) => `${r.multiple.toLocaleString("en-US")}×: ${kOfN(r.k, r.n)}`).join(" · ");
-  return (
-    <>
-      <p className="dz-lead">{lead}<Info text="Each bar: the share of a launchpad's measured tokens that reached 2× their price in minutes 5–15, counting only peaks before graduation; k of n beside it. Measured: still traded in minutes 5–15. Plain counts, not weighted. “Clearly” means the top launchpad's 95% interval lies above every other one's. Hover the counts for 10×, 100× and 1,000×." /></p>
-      <div className="od-tab-chart">
-        {list.map(({ l, r }) => <Bar key={l.launchpads[0]} label={<LaunchpadLabel id={l.launchpads[0]} size={13} />} pct={(r.k / r.n) * 100} k={r.k} n={r.n} max={max} best={clear && l === top.l} tip={tip(l)} />)}
-      </div>
-    </>
-  );
-}
-
 /* ---------- More (closed): launch hour, after graduation, developer share, doubles at graduation ---------- */
 type HourData = Parameters<typeof LaunchHour>[0]["data"];
 const MIN_AFTER = 10;
@@ -198,7 +174,6 @@ export function OddsTabs({ chasing, chasingLaunches, traits, rows, hours, def, l
       <div role="tabpanel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {tab === "late" && chasing && <Late data={chasing} launches={chasingLaunches} />}
         {tab === "traits" && <TraitsTab traits={traits} def={def} />}
-        {tab === "launchpad" && <LaunchpadTab rows={rows} />}
       </div>
       <More hours={hours} def={def} rows={rows} liquidity={liquidity} traits={traits} doubles={doubles} />
     </section>
