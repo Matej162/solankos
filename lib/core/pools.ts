@@ -46,9 +46,16 @@ export const LAUNCHPAD_DEXES = new Set(["pump-fun", "letsbonk-fun", "raydium-lau
  * top pool, and the page shows no age.
  */
 type LaunchPool = { address: string; dex: string; createdAt: number };
+/* A launchpad pool created at most this long after the oldest top pool is still the launch (13 December 2026, MUMU):
+ * CoinGecko can give a token's pools the same creation second (a Meteora DBC token that graduated at once had its DBC,
+ * DAMM v2 and PumpSwap pools all at 12:23:50), and the list order then decided. A launchpad pool is where the token was
+ * made, so a graduation or later pool never comes before it; only an indexing tie can. */
+export const LAUNCH_TIE_SECONDS = 900;
 export function launchOf<P extends LaunchPool>(pools: P[], address: string, completedAt: number | null, migratedPool: string | null = null) {
   const earliest = (list: P[]) => list.reduce((a, b) => (b.createdAt < a.createdAt ? b : a));
-  const oldest = earliest(pools);
+  const first = earliest(pools);
+  const pads = pools.filter((p) => LAUNCHPAD_DEXES.has(p.dex) && p.createdAt <= first.createdAt + LAUNCH_TIE_SECONDS);
+  const oldest = pads.length ? earliest(pads) : first;
   const swaps = pools.filter((p) => p.dex === "pumpswap");
   const graduated = swaps.length > 0 && (oldest.dex === "pump-fun" || address.endsWith("pump"));
   if (graduated) {

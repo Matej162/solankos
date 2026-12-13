@@ -13,7 +13,7 @@ import { cached } from "@/lib/server/db";
 import { MIN_ALIVE, observedFor } from "@/lib/core/best";
 import { ciText, countsText, gridLabel, kOfN, shareOf } from "@/lib/core/outlook";
 import { per100, type TraitBand } from "@/lib/core/odds";
-import { devBand, devPatternClear, earlyBand, gtBand, momentumBand, socialsBand, traitRow, type TraitRow } from "@/lib/core/token-traits";
+import { launchTraitRows, type TraitRow } from "@/lib/core/token-traits";
 import type { Chasing, LotteryRow, Traits } from "@/components/OddsDesign";
 import { defFrom, siteUrl } from "@/lib/server/overview";
 import { signCard, type TokenCard } from "@/lib/server/og-sign";
@@ -170,7 +170,9 @@ function derive(r: Report, odds: Odds, def: "strict" | "default") {
   const daySentence = dayOk ? `${fromWords}, ${per100({ k: dl!.k!, n: dl!.n! })} were still alive ${toWords}.` : `${fromWords}: too few tokens observed this long yet.`;
   const dayInfo = dl ? `This token is ${hrs(r.launch.ageHours)} old; the curve is read on whole hours, from ${gridLabel(dl.from)}. It has a point every hour to 24 h and then every day${dl.to !== null && dl.to - dl.from !== 24 ? `, so a day after ${gridLabel(dl.from)} is read at ${gridLabel(dl.to)}` : ""}. k of n: of the sampled ${cohortName} alive at ${gridLabel(dl.from)} that were read long enough to reach the later age, how many were still alive then${dayOk ? `: ${kOfN({ k: dl.k!, n: dl.n! })}. ${ciText(shareOf(dl.k!, dl.n!))}` : "."}` : "";
   const beyondKn = (x: { hours: number; k: number; n: number } | null, who: string) => (x ? `in our sample, ${kOfN(x)} ${who} were still alive at ${gridLabel(x.hours)}` : "we have no tokens observed that long yet");
-  const beyondSentence = (pastCurve || (!hasCohort && !r.graduated && known && r.launch.ageHours >= 168 && r.launch.launchpadId))
+  /* not for a dead or never alive token whose launchpad we know (13 December 2026): it is on our curves, whatever its age */
+  const beyondSentence = known && !s.alive ? null
+    : (pastCurve || (!hasCohort && !r.graduated && known && r.launch.ageHours >= 168 && r.launch.launchpadId))
     ? `Older than our curves reach: ${beyondKn(r.beyond.own ?? r.beyond.all, r.beyond.own ? cohortName : "tokens")}.`
     : !hasCohort && !r.graduated && !r.wasGraduated ? `Outside our curves, which follow new launches on the launchpads we sample: ${beyondKn(r.beyond.all, "tokens")}.` : null;
 
@@ -189,14 +191,7 @@ function derive(r: Report, odds: Odds, def: "strict" | "default") {
   const lt = r.launchTraits;
   const first24 = r.launch.ageHours < 24;
   const bandsOf = (id: string) => (odds?.traits.traits.find((t) => t.id === id)?.bands ?? []) as TraitBand[];
-  const MOM: Record<string, string> = { "Under 1×": "below its first trade", "1–2×": "up 1–2×", "2–5×": "already up 2–5×", "Over 5×": "already up over 5×" };
-  const traitRows: TraitRow[] = inCurve && r.launch.launchpadId === "pump-fun" && odds ? [
-    first24 && lt.gt !== null ? traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}` }) : null,
-    traitRow({ id: "socials", name: "Socials", value: lt.socials === "xweb" ? "an X account or a website" : "no website, X, Telegram or Discord", band: socialsBand(lt.socials), bands: bandsOf("socials"), outcome: "ever had a real market", label: (b) => (b === "Has X or website" ? "with X or a website" : "with no socials") }),
-    lt.early !== null ? traitRow({ id: "early", name: "Early trading", value: `traded in ${lt.early} of its first 15 minutes`, band: earlyBand(lt.early), bands: bandsOf("early"), compare: ["0–2 min", "10–15 min"], outcome: "were still trading a day later", label: (b) => `traded in ${b.replace(" min", "")} of the first 15 minutes` }) : null,
-    first24 && lt.devShare !== null ? traitRow({ id: "dev", name: "Developer share", value: lt.devShare === 0 ? "the developer holds nothing" : `the developer holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, band: devBand(lt.devShare, lt.hasDeveloper), bands: bandsOf("dev"), outcome: "ever had a real market", label: (b) => `developer held ${b === "Over 5%" ? "over 5%" : b === "0%" ? "nothing" : "up to 5%"}`, clear: devPatternClear(bandsOf("dev")) }) : null,
-    lt.momentum !== null && odds.chasing ? traitRow({ id: "momentum", name: "Momentum", value: `at minutes 5–15 its price was ${lt.momentum.toFixed(1)}× its first trade`, band: momentumBand(lt.momentum), bands: odds.chasing.bands as TraitBand[], compare: ["2–5×", "Under 1×"], outcome: "doubled again", label: (b) => MOM[b] ?? b }) : null,
-  ].filter((x): x is TraitRow => x !== null) : [];
+  const traitRows: TraitRow[] = inCurve && r.launch.launchpadId === "pump-fun" && odds ? launchTraitRows(lt, r.launch.ageHours, bandsOf, (odds.chasing?.bands as TraitBand[] | undefined) ?? null) : [];
   const MARK = { better: "✓", worse: "✗", none: "·" } as const;
   const MARK_WORDS = { better: "the better group on Odds", worse: "the worse group on Odds", none: "no clear difference" } as const;
 
@@ -214,7 +209,7 @@ function derive(r: Report, odds: Odds, def: "strict" | "default") {
 
   /* Status, its reason, and one sentence from the live numbers only */
   const statusWord: "Alive" | "Dead" | "Never alive" = s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive";
-  return { lp, cohortName, s, v, sym, known, young, hasCohort, utc, day, origin, int, ol, dl, inCurve, pastCurve, dayOk, fromWords, toWords, daySentence, dayInfo, beyondKn, beyondSentence, MIN_AFTER, gradRow, g2, g10, gradSentence, lt, first24, bandsOf, MOM, traitRows, MARK, MARK_WORDS, cohortHead, statusWord };
+  return { lp, cohortName, s, v, sym, known, young, hasCohort, utc, day, origin, int, ol, dl, inCurve, pastCurve, dayOk, fromWords, toWords, daySentence, dayInfo, beyondKn, beyondSentence, MIN_AFTER, gradRow, g2, g10, gradSentence, lt, first24, bandsOf, traitRows, MARK, MARK_WORDS, cohortHead, statusWord };
 }
 
 /* the card's text: the page's own sentences (derive), the one the report leads with */
@@ -248,7 +243,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const { r, odds } = got;
   if ("error" in r) return <Search def={def} message={r.error} />;
 
-  const { lp, cohortName, s, v, sym, known, young, hasCohort, utc, day, origin, int, ol, dl, inCurve, pastCurve, dayOk, fromWords, toWords, daySentence, dayInfo, beyondKn, beyondSentence, MIN_AFTER, gradRow, g2, g10, gradSentence, lt, first24, bandsOf, MOM, traitRows, MARK, MARK_WORDS, cohortHead, statusWord } = derive(r, odds, def);
+  const { lp, cohortName, s, v, sym, known, young, hasCohort, utc, day, origin, int, ol, dl, inCurve, pastCurve, dayOk, fromWords, toWords, daySentence, dayInfo, beyondKn, beyondSentence, MIN_AFTER, gradRow, g2, g10, gradSentence, lt, first24, bandsOf, traitRows, MARK, MARK_WORDS, cohortHead, statusWord } = derive(r, odds, def);
   const why = !known
     ? (s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade ${utc(s.lastRealAt)}` : "no 24 h window met the definition")
     : s.byPools ? "its pools traded in the last 24 h" : s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition";

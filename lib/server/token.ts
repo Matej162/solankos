@@ -1,9 +1,12 @@
 import { lotteryEntry, lotteryMultiple } from "../core/odds";
 import { CURVE_HOURS, gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
 import { DEFINITIONS, lifetime, tradedMinutes, type Minute } from "../core/survival-rules";
-import { socialsOf } from "../core/token-traits";
+import { launchTraitRows, socialsOf, type LaunchTraits } from "../core/token-traits";
+import { fate, type FateCurve } from "../core/fate";
+import { liquidityByLaunchpad } from "../core/liquidity";
+import type { TraitBand } from "../core/odds";
 import { launchOf, poolsShowMarket } from "../core/pools";
-import { fromPeak, sumFlow, sumHourly, tradersSummary, volumeHalfLife, type Trader } from "../core/token-metrics";
+import { fromPeak, holderShares, sumFlow, sumHourly, tradersSummary, volumeHalfLife, type Trader } from "../core/token-metrics";
 import { cached } from "./db";
 import { cg, cgFresh } from "./coingecko";
 import type { Def } from "./overview";
@@ -155,7 +158,16 @@ export async function tokenReport(address: string, def: Def) {
   };
   const cohortAtDeath = !life.censored ? at(Math.max(1, life.hours)) : null;
 
-  return {
+  /* A graduate of any launchpad (13 December 2026, Token report v3): pump.fun as before (launchOf), and a token of
+   * another launchpad whose Token Info says its curve completed and names the pool it moved to (Meteora DBC → DAMM v2
+   * …). Its launch stays the launchpad pool: the curves follow it from there, its new pool included (lifetimes.ts). */
+  const migrated = (details?.migrated_destination_pool_address as string | undefined) ?? null;
+  const graduation = found.graduated
+    ? { launchpad: "pump-fun", at: completedAt, newPool: found.known ? launch.address : migrated, liquidity: null as number | null }
+    : found.known && details?.completed && migrated ? { launchpad: launch.dex, at: completedAt, newPool: migrated, liquidity: null as number | null } : null;
+  if (graduation) graduation.liquidity = pools.find((p) => p.address === graduation.newPool)?.reserve ?? null;
+
+  const report = {
     address, def,
     name: String(t.name ?? i.name ?? ""), symbol: String(t.symbol ?? i.symbol ?? ""), image: (i.image_url as string) ?? null,
     priceUsd: t.price_usd ? Number(t.price_usd) : null, fdvUsd: t.fdv_usd ? Number(t.fdv_usd) : null, coingeckoId: (i.coingecko_coin_id as string) ?? null,
@@ -225,12 +237,37 @@ export async function tokenReport(address: string, def: Def) {
         holders: holders?.count ? {
           count: Number(holders.count),
           chart: chart.map(([d, n]) => ({ t: Date.parse(d) / 1000, n: Number(n) })),
-          dist: dist ? [["Top 10", dist.top_10], ["11–20", dist["11_20"]], ["21–40", dist["21_40"]], ["Rest", dist.rest]].filter(([, v]) => v !== undefined && v !== null).map(([l, v]) => ({ label: l as string, pct: Number(v) })) : [],
+          dist: holderShares(dist),
         } : null,
         mint: i.mint_authority ?? null, freeze: i.freeze_authority ?? null,
         liquidity: t.total_reserve_in_usd ? Number(t.total_reserve_in_usd) : pools.reduce((a, p) => a + p.reserve, 0),
         traders: topTraders?.data?.attributes?.traders?.length ? tradersSummary(topTraders.data.attributes.traders) : null,
       };
     })(),
+  };
+
+  /* fate (lib/core/fate.ts): the cache's Odds and Graduation theater, no CoinGecko call */
+  const [odds, league] = await Promise.all([
+    cached<{ traits?: { traits: Array<{ id: string; bands: TraitBand[] }> }; chasing?: { bands: TraitBand[] }; lottery?: Array<{ launchpads: string[]; after?: { measured: number; reached: Array<{ multiple: number; k: number; n: number }> } }> }>(`odds:${def}`),
+    cached<{ dots: Array<{ launchpad: string; dex: string | null; reserve: number | null }> }>(`league:${def}`),
+  ]);
+  const fateLaunchpad = graduation?.launchpad ?? (found.known ? launch.dex : null);
+  const lpCurve = fateLaunchpad ? (surv?.curves.find((c) => c.launchpad === fateLaunchpad) as FateCurve | undefined) ?? null : null;
+  const bandsOf = (id: string) => odds?.traits?.traits.find((t) => t.id === id)?.bands ?? [];
+  const v = report.v2;
+  return {
+    ...report,
+    fate: fate({
+      launch: { known: found.known, launchpad: found.known ? launch.dex : null, createdAt: launch.createdAt, ageHours, oldestAt },
+      status: { alive: life.censored, everAlive: life.everAlive, lifetimeHours: life.hours },
+      graduation,
+      curve: graduation || launchpadId ? lpCurve : null,
+      allPlain: surv?.all?.plain ?? null,
+      traits: launchRead && odds?.traits && launch.dex === "pump-fun" ? launchTraitRows(launchTraits as LaunchTraits, ageHours, bandsOf, odds.chasing?.bands ?? null) : [],
+      traitsLaunchpad: "pump-fun",
+      signals: { halfLife: v.halfLife, holders: v.holders?.chart ?? [], flow24: v.flow.h24, traders: v.traders ? { n: v.traders.n, exited: v.traders.exited } : null },
+      graduates: fateLaunchpad && league?.dots ? liquidityByLaunchpad(league.dots)[fateLaunchpad] ?? null : null,
+      afterGraduation: fateLaunchpad ? odds?.lottery?.find((l) => l.launchpads.length === 1 && l.launchpads[0] === fateLaunchpad)?.after ?? null : null,
+    }),
   };
 }

@@ -13,7 +13,7 @@ import { insightFor, INSIGHT_ORDER, pickInsight, planPicks } from "../../lib/cor
 import { gatedQuantile } from "../pulse/workspace.ts";
 import { dexName, isStablePair, launchOf, poolsShowMarket } from "../../lib/core/pools.ts";
 import { windowSpans } from "../pulse/cache.ts";
-import { sumFlow, sumHourly, tradersSummary, volumeHalfLife } from "../../lib/core/token-metrics.ts";
+import { holderShares, sumFlow, sumHourly, tradersSummary, volumeHalfLife } from "../../lib/core/token-metrics.ts";
 import { lastMonday } from "../../lib/core/week.ts";
 
 /** Tests of the calculations every page shows (no API calls). Run by `npm run check`. */
@@ -387,6 +387,24 @@ await test("weekly: the last closed Monday–Sunday week (UTC) before the captur
   assert.equal(lastMonday(Date.parse("2026-12-12T18:30:00Z")), sec("2026-12-07T00:00:00Z")); // Saturday → week 30 Nov–6 Dec
   assert.equal(lastMonday(Date.parse("2026-12-13T23:59:00Z")), sec("2026-12-07T00:00:00Z")); // Sunday: its week is not closed
   assert.equal(lastMonday(Date.parse("2026-12-14T18:17:00Z")), sec("2026-12-14T00:00:00Z")); // Monday → week 7–13 Dec
+});
+
+await test("launchOf: a launchpad pool tied with its graduation pools is the launch (MUMU, 13 December 2026)", () => {
+  const t = Date.parse("2026-12-11T12:23:50Z") / 1000;
+  const mumu = launchOf([{ address: "damm", dex: "meteora-damm-v2", createdAt: t }, { address: "swap", dex: "pumpswap", createdAt: t }, { address: "dbc", dex: "meteora-dbc", createdAt: t }], "AWdksxBHP4Shwwm6VA6TuzLtYS1sGLwBofQAKdaPXZE1", t, "damm");
+  assert.deepEqual([mumu.known, mumu.graduated, mumu.pool.address, mumu.at], [true, false, "dbc", t]);
+  /* a launchpad pool far later than the oldest pool is a re-index date, not the launch */
+  const old = launchOf([{ address: "r", dex: "raydium", createdAt: t - 86_400 }, { address: "d", dex: "meteora-dbc", createdAt: t }], "X", null);
+  assert.deepEqual([old.known, old.pool.address], [false, "r"]);
+});
+
+await test("holderShares: within 0–100, no negative zero, adds up to 100", () => {
+  assert.deepEqual(holderShares({ top_10: "100.0001", "11_20": "0.0", "21_40": null, rest: "-0.0001" }), [{ label: "Top 10", pct: 100 }]);
+  const a = holderShares({ top_10: "60", "11_20": "10", "21_40": null, rest: "20" });
+  assert.deepEqual(a.map((x) => [x.label, x.pct]), [["Top 10", 60], ["11–20", 10], ["Rest", 30]]);
+  const b = holderShares({ top_10: "70", "11_20": "20", "21_40": "15", rest: "-5" });
+  assert.ok(Math.abs(b.reduce((s, x) => s + x.pct, 0) - 100) < 1e-9 && b.every((x) => x.pct >= 0) && !b.some((x) => x.label === "Rest"));
+  assert.deepEqual(holderShares(undefined), []);
 });
 
 console.log(`compute tests: ${passed} passed`);

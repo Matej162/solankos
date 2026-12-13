@@ -7,7 +7,7 @@ import { resolve } from "node:path";
  *   types      tsc on the web app and on the daily jobs
  *   lint       ESLint on app/, components/, lib/
  *   tests      calculations (lifetime, Kaplan–Meier, Wilson, lottery rule, ETF "not published") and the storage layer
- *              on SQLite and Postgres (pglite)
+ *              on SQLite and Postgres (pglite); Token report fate (lib/core/fate.test.ts)
  *   sources    no secrets or private folders in git (files and history); no hard-coded numeric claims in page text;
  *              cached insights match the data they come from
  *   build      next build into .next-check (separate from the dev server's .next, so `npm run dev` can keep running)
@@ -25,6 +25,7 @@ const steps: Array<[string, string[], Record<string, string>?]> = [
   ["types: jobs", [bin("typescript/bin/tsc"), "--noEmit", "--allowImportingTsExtensions", "--module", "nodenext", "--target", "es2023", "--types", "node", "--skipLibCheck", "scripts/pulse/*.ts", "scripts/check/*.ts"]],
   ["lint", [bin("eslint/bin/eslint.js"), "app", "components", "lib"]],
   ["tests: calculations", [bin("tsx/dist/cli.mjs"), "scripts/check/compute.test.ts"]],
+  ["tests: fate", [bin("tsx/dist/cli.mjs"), "lib/core/fate.test.ts"]],
   ["tests: storage", [bin("tsx/dist/cli.mjs"), "scripts/pulse/store.test.ts"]],
   ["sources: repo", [bin("tsx/dist/cli.mjs"), "scripts/check/sources.ts", "repo"]],
   ["sources: insights", [bin("tsx/dist/cli.mjs"), "scripts/check/sources.ts", "insights"]],

@@ -79,3 +79,24 @@ export const fromPeak = (price: number, peak: number) => (peak > 0 ? price / pea
 
 /** A token price: 2 decimals from $1, 4 from $0.01, else 3 significant digits. */
 export const priceText = (v: number) => (v >= 1 ? `$${v.toFixed(2)}` : v >= 0.01 ? `$${v.toFixed(4)}` : `$${v.toPrecision(3)}`);
+
+/**
+ * Holder distribution for the Holders card (13 December 2026, MUMU): CoinGecko gives top 10, 11–20, 21–40 and the rest in
+ * percent, sometimes a hair past the edges ("100.0001" and "-0.0001": the card read "Rest -0.0%"), and leaves out 21–40
+ * for small tokens, so the parts did not add up to 100. Each part is kept within 0–100; the rest is then what the shown
+ * parts leave of 100 (with 21–40 missing, it holds those wallets too, which it is: everyone outside the shown groups).
+ * A part under 0.05% is dropped (it would read 0.0%). Parts that still pass 100 are scaled down to 100.
+ */
+export function holderShares(dist: Record<string, string | number | null | undefined> | undefined) {
+  if (!dist) return [];
+  const clamp = (v: number) => Math.min(100, Math.max(0, v));
+  const num = (v: unknown) => (v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? null : clamp(Number(v)));
+  const named = ([["Top 10", dist.top_10], ["11–20", dist["11_20"]], ["21–40", dist["21_40"]]] as const)
+    .map(([label, v]) => ({ label, pct: num(v) })).filter((x): x is { label: "Top 10" | "11–20" | "21–40"; pct: number } => x.pct !== null);
+  if (!named.length) return [];
+  const sum = named.reduce((a, x) => a + x.pct, 0);
+  const parts: Array<{ label: string; pct: number }> = sum > 100 ? named.map((x) => ({ label: x.label, pct: (x.pct * 100) / sum })) : [...named];
+  const rest = 100 - parts.reduce((a, x) => a + x.pct, 0);
+  parts.push({ label: "Rest", pct: Math.max(0, rest) });
+  return parts.filter((x) => x.pct >= 0.05);
+}

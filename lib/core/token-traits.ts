@@ -57,3 +57,22 @@ export function traitRow(o: { id: string; name: string; value: string; band: str
         : c.gap === null ? "no clear difference by the Odds rule" : undefined;
   return { id: o.id, name: o.name, value: o.value, band: o.label(b.label), share: counted ? per100(b) : `${b.k.toLocaleString("en-US")} of ${b.n.toLocaleString("en-US")}`, outcome: o.outcome, other, mark, note };
 }
+
+/** The report's launch traits (lib/server/token.ts launchTraits), read from this report's own Token Info and minute candles. */
+export type LaunchTraits = { gt: number | null; devShare: number | null; hasDeveloper: boolean; socials: Socials | null; early: number | null; momentum: number | null };
+const MOM: Record<string, string> = { "Under 1×": "below its first trade", "1–2×": "up 1–2×", "2–5×": "already up 2–5×", "Over 5×": "already up over 5×" };
+/**
+ * "How tokens like this one did" (13 December 2026, moved here from the page so the page and lib/core/fate.ts share it):
+ * one row per launch trait in the Odds bands of pump.fun tokens. GT Score and developer share only in a token's first
+ * 24 h (Odds measured them near launch; both change later).
+ */
+export function launchTraitRows(lt: LaunchTraits, ageHours: number, bandsOf: (id: string) => TraitBand[], chasingBands: TraitBand[] | null): TraitRow[] {
+  const first24 = ageHours < 24;
+  return [
+    first24 && lt.gt !== null ? traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}` }) : null,
+    traitRow({ id: "socials", name: "Socials", value: lt.socials === "xweb" ? "an X account or a website" : "no website, X, Telegram or Discord", band: socialsBand(lt.socials), bands: bandsOf("socials"), outcome: "ever had a real market", label: (b) => (b === "Has X or website" ? "with X or a website" : "with no socials") }),
+    lt.early !== null ? traitRow({ id: "early", name: "Early trading", value: `traded in ${lt.early} of its first 15 minutes`, band: earlyBand(lt.early), bands: bandsOf("early"), compare: ["0–2 min", "10–15 min"], outcome: "were still trading a day later", label: (b) => `traded in ${b.replace(" min", "")} of the first 15 minutes` }) : null,
+    first24 && lt.devShare !== null ? traitRow({ id: "dev", name: "Developer share", value: lt.devShare === 0 ? "the developer holds nothing" : `the developer holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, band: devBand(lt.devShare, lt.hasDeveloper), bands: bandsOf("dev"), outcome: "ever had a real market", label: (b) => `developer held ${b === "Over 5%" ? "over 5%" : b === "0%" ? "nothing" : "up to 5%"}`, clear: devPatternClear(bandsOf("dev")) }) : null,
+    lt.momentum !== null && chasingBands ? traitRow({ id: "momentum", name: "Momentum", value: `at minutes 5–15 its price was ${lt.momentum.toFixed(1)}× its first trade`, band: momentumBand(lt.momentum), bands: chasingBands, compare: ["2–5×", "Under 1×"], outcome: "doubled again", label: (b) => MOM[b] ?? b }) : null,
+  ].filter((x): x is TraitRow => x !== null);
+}
