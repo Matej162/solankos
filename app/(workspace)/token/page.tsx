@@ -305,7 +305,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(share)}&url=${encodeURIComponent(`${siteUrl()}/token?address=${r.address}`)}`} target="_blank" rel="noopener">Share on X</a>
+          <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(share)}&url=${encodeURIComponent(`${siteUrl()}/token?address=${r.address}&def=${def}`)}`} target="_blank" rel="noopener">Share on X</a>
           <CopyButton text={r.address} />
         </div>
       </header>

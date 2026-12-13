@@ -13,18 +13,18 @@ export default async function EmbedPage({ params }: { params: Promise<{ chart: s
   const { chart } = await params;
   if (!["sol-price", "memecoins", "survival"].includes(chart)) notFound();
   if (chart === "survival") {
-    const d = await survival("strict");
+    const d = await survival("default");
     if (!d) notFound();
     return (
       <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8, minHeight: "100vh", background: "var(--panel)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="section-title" style={{ fontSize: 14.5 }}>Survival of new Solana tokens by launchpad <span className="kicker">strict · sample n={d.pools}</span></span><a href="/survival" target="_blank" rel="noopener" className="kicker" style={{ textTransform: "none" }}>solana pulse ↗</a></div>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span className="section-title" style={{ fontSize: 14.5 }}>Survival of new Solana tokens by launchpad <span className="kicker">loose · sample n={d.pools}</span></span><a href="/survival" target="_blank" rel="noopener" className="kicker" style={{ textTransform: "none" }}>solana pulse ↗</a></div>
         {curvesSentence(d) && <p className="section-note" style={{ margin: 0 }}>{curvesSentence(d)}</p>}
         <SurvivalChart curves={d.curves} height={260} />
         <span className="kpi-sub">Data by CoinGecko API · Kaplan–Meier on a daily random sample</span>
       </div>
     );
   }
-  const o = await overview("strict");
+  const o = await overview("default");
   const title = chart === "sol-price" ? "SOL Price" : "Solana Memecoins Market Cap";
   const note = chart === "sol-price" ? solSentence(o.solPoints) : memeSentence(o.memeSeries);
   return (

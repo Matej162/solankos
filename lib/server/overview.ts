@@ -136,9 +136,10 @@ export function asOf(movers: Array<{ updated: string | null }>) {
 }
 export type Mover = Awaited<ReturnType<typeof memeMovers>>[number];
 
-/** The definition chosen on analysis pages (cookie), strict by default as in the design. */
+/** The definition chosen on analysis pages (cookie), Loose by default (13 December 2026, Matej; before: strict). */
 export function defFrom(value: string | undefined): Def {
-  return value === "default" ? "default" : "strict";
+  /* no choice yet (a first visit, a judge, a link preview bot): Loose (13 December 2026, Matej) */
+  return value === "strict" ? "strict" : "default";
 }
 
 /** The site's address in shared posts: PULSE_SITE_URL (e.g. https://pulse.coinlee.app later), else the Vercel address. */

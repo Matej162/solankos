@@ -97,7 +97,13 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
   const intro = !introSeen || introAgain;
   const toggle = () => storage.set("pulse_sidebar", collapsed ? "open" : "collapsed");
   const chooseTheme = (t: "dark" | "light") => { setTheme(t); applyTheme(t); };
-  const chooseDef = (d: Def) => { setCookie("pulse_def", d); router.refresh(); };
+  /* a shared link's ?def= (proxy.ts) leaves the address: drop it, or it would set the old choice again */
+  const chooseDef = (d: Def) => {
+    setCookie("pulse_def", d);
+    const u = new URL(window.location.href);
+    if (u.searchParams.has("def")) { u.searchParams.delete("def"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); }
+    router.refresh();
+  };
   const closeIntro = () => { setIntroAgain(false); storage.set("pulse_intro_seen", "1"); };
   return (
     <div className="shell">
