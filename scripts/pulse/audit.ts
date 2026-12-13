@@ -1342,7 +1342,8 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       "dead young jelq": "2ZxSEvE7uUkfcXtm5Fofx2nDoN1vdv5ZJNMqHtirLaSj", "never alive MAPLE": "CH4jaTQSrYkrAV99V2taD7bqyXbV1RUMAinxmgLPt9gk",
     };
     /* v2 layout (9 December 2026): every card always there, in this order; the status word once (the Status KPI) */
-    const ORDER = [/Price and volume, last 7 days/, /Buy \/ sell pressure/, />Holders</, />Liquidity</, />Top (?:\d+ )?traders?</, />Pools</];
+    /* v3 (13 December 2026): Details in this order; price and buy / sell side by side (a one-line module when empty) */
+    const ORDER = [/>Price and volume/, /Buy \/ sell pressure/, />Holders</, />Liquidity</, />Top (?:\d+ )?traders?</, />Pools</];
     /* Token report v2 (9 December 2026), checked independently on the same live page:
      * - volume half-life: the base-token top pools by 24 h volume (the first, plus any with >= 5% of the total, at most
      *   2), their hourly candles added up by hour, the last 72 complete hours with trades; a least-squares slope of
@@ -1381,40 +1382,44 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const oldestDex = String(oldest?.relationships?.dex?.data?.id ?? "");
       const isGrad = own.some((p) => p.relationships?.dex?.data?.id === "pumpswap") && (oldestDex === "pump-fun" || address.endsWith("pump"));
       const ageKnown = isGrad ? !!(lpd?.completed && lpd?.completed_at) : ["pump-fun", "letsbonk-fun", "raydium-launchlab", "meteora-dbc", "bags-fm", "moonit"].includes(oldestDex);
-      const status = html.match(/kpi-value (?:up|down)">([^<]+)</)?.[1] ?? "no status";
+      /* Token report v3 (13 December 2026): the fate card says the status (data-status) and the state (data-state) */
+      const status = html.match(/class="fc" data-state="[A-Z_]+" data-status="([^"]+)"/)?.[1] ?? "no status";
+      const state = html.match(/class="fc" data-state="([A-Z_]+)"/)?.[1] ?? "none";
       const bad = active && status === "Dead";
       if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
-      /* launch not known → "Oldest pool: …" under the title, no age in hours (9 December 2026: a header line, not a card) */
-      const ageCard = /tk2-origin">Oldest pool: \d/.test(html) ? "Oldest pool" : /old · launched |graduated \d|Launched \d/.test(html) ? "Age" : "none";
-      /* the cohort card only with a cohort (young, not graduated, a sampled launchpad); otherwise one origin line */
-      const cohortCard = html.includes("tk2-cohort-head"), originLine = html.includes('class="tk2-origin"');
+      /* launch not known → the chip under the name says "oldest pool …", no age in hours; known → "… old" */
+      const chip = html.match(/tk3-chip-t">([^<]+)</)?.[1] ?? "";
+      const ageCard = /^oldest pool \d/.test(chip) ? "Oldest pool" : / old$/.test(chip) ? "Age" : isGrad && /graduated$/.test(chip) ? "Graduated" : "none";
+      /* the fate state against what the pools say: a graduate is D; a live token with no launch we can place is E; a
+       * young live token of a sampled launchpad is A or E (past its curve's end); never "Outside our curves" */
       const youngSampled = ageKnown && !isGrad && Date.now() - Date.parse(oldest?.attributes.pool_created_at ?? "") < 168 * 3_600_000;
-      if (cohortCard === originLine || youngSampled !== cohortCard || html.includes("tk2-cohort-line")) wrong.push(`${name}: cohort card ${cohortCard}, origin line ${originLine}, young on a sampled launchpad ${youngSampled}`);
-      /* 13 December 2026 (Matej): a live young token on a sampled launchpad gets "Will it survive another day?" with its
-       * small print; a token without a cohort (old, unknown launch, unsampled) gets one sentence and no trait list */
-      const survives = html.includes("Will it survive another day?"), small = html.includes("What happened to similar tokens in our sample. Not a forecast.");
-      const oneLine = /tk2-beyond"><p[^>]*>(Older than our curves reach|Outside our curves)/.test(html);
-      if (cohortCard && status === "Alive" && !survives) wrong.push(`${name}: live with a cohort but no "Will it survive another day?"`);
-      if (survives && /were still alive (a day later|at \d)/.test(html) && !small) wrong.push(`${name}: day-later sentence without "Not a forecast."`);
-      if (!cohortCard && !isGrad && !oneLine) wrong.push(`${name}: no cohort and no one-sentence block`);
-      if (!cohortCard && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list without a cohort`);
-      const badAge = ageKnown ? ageCard !== "Age" : ageCard !== "Oldest pool" || /last real trade at \d/.test(html);
+      if (isGrad && ageKnown && state !== "GRADUATED") wrong.push(`${name}: graduated, but the fate card is ${state}`);
+      if (!ageKnown && status === "Alive" && !isGrad && state !== "ESTABLISHED") wrong.push(`${name}: no launch to place and alive, but the fate card is ${state}`);
+      if (youngSampled && status === "Alive" && !["ALIVE_YOUNG", "ESTABLISHED", "GRADUATED"].includes(state)) wrong.push(`${name}: young and alive on a sampled launchpad, but the fate card is ${state}`);
+      if (/Outside our curves|Older than our curves reach/.test(html)) wrong.push(`${name}: still says "Outside our curves"`);
+      const small = html.includes("What happened to similar tokens in our sample. Not a forecast.");
+      if (state !== "none" && !small) wrong.push(`${name}: fate card without "Not a forecast."`);
+      if (state !== "ALIVE_YOUNG" && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside state A`);
+      if (state === "ALIVE_YOUNG" && !html.includes("live, not measured against outcomes")) wrong.push(`${name}: live signals without their label`);
+      const badAge = ageKnown ? !["Age", "Graduated"].includes(ageCard) : !(ageCard === "Oldest pool" || (isGrad && ageCard === "Graduated")) || /last real trade \d/.test(html);
       if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
-      /* buys and sells: the page's four windows against the pools' own counts, read after the page */
+      /* buys and sells: the page's four windows against the pools' own counts, read after the page (no trade in 24 h: one line) */
       const sums = Object.fromEntries(["m5", "h1", "h6", "h24"].map((w) => [w, own.reduce((a, p) => ({ buys: a.buys + Number(p.attributes.transactions?.[w]?.buys ?? 0), sells: a.sells + Number(p.attributes.transactions?.[w]?.sells ?? 0) }), { buys: 0, sells: 0 })]));
       const pageBuys = [...html.matchAll(/>([\d,]+) buys</g)].map((m) => Number(m[1].replace(/,/g, "")));
       const pageSells = [...html.matchAll(/>([\d,]+) sells</g)].map((m) => Number(m[1].replace(/,/g, "")));
       const near = (a: number, b: number) => Math.abs(a - b) <= 5 + 0.03 * Math.max(a, b);
-      const flowOk = pageBuys.length === 4 && pageSells.length === 4 && [2, 3].every((k) => near(pageBuys[k], sums[["m5", "h1", "h6", "h24"][k]].buys) && near(pageSells[k], sums[["m5", "h1", "h6", "h24"][k]].sells));
+      const flowLine = html.includes("No buys or sells in the last 24 hours in its top pools.");
+      const flowOk = flowLine ? sums.h24.buys + sums.h24.sells <= 5 : pageBuys.length === 4 && pageSells.length === 4 && [2, 3].every((k) => near(pageBuys[k], sums[["m5", "h1", "h6", "h24"][k]].buys) && near(pageSells[k], sums[["m5", "h1", "h6", "h24"][k]].sells));
       if (!flowOk) wrong.push(`${name}: buy/sell on the page ${pageBuys.join("/")} buys, ${pageSells.join("/")} sells; pools now 6 h ${sums.h6.buys}/${sums.h6.sells}, 24 h ${sums.h24.buys}/${sums.h24.sells}`);
-      /* half-life, fitted here again on the same pools' hourly candles */
+      /* half-life, fitted here again on the same pools' hourly candles; on the page only in the live signals (state A) */
       const vol = own.map((p) => ({ p, v: Number(p.attributes.volume_usd?.h24 ?? 0) })).sort((a, b) => b.v - a.v);
       const total = vol.reduce((a, x) => a + x.v, 0);
       const hp = vol.filter((x, k) => k === 0 || x.v >= 0.05 * total).slice(0, 2);
       const lists = await Promise.all(hp.map(async (x) => ((await cg(`/onchain/networks/solana/pools/${x.p.attributes.address}/ohlcv/hour`, { aggregate: 1, limit: 168, currency: "usd" })).body as { data?: { attributes?: { ohlcv_list?: number[][] } } } | null)?.data?.attributes?.ohlcv_list ?? []));
       const mine = fitHalfLife(lists);
-      const onPage = shown((html.match(/Volume half-life[\s\S]*?kpi-value">([^<]+)</)?.[1] ?? "none").trim());
-      const hlOk = typeof mine === "number" ? typeof onPage === "number" && Math.abs(onPage - mine) <= Math.max(1, 0.1 * mine) : onPage === mine;
+      const sig = html.match(/fc-sig-v"[^>]*>(Half-life ([\d.]+) (h|d)|Rising|Too little trading)</);
+      const onPage = !sig ? "none" : sig[2] ? Number(sig[2]) * (sig[3] === "d" ? 24 : 1) : sig[1] === "Rising" ? "Volume growing" : sig[1];
+      const hlOk = state !== "ALIVE_YOUNG" ? true : typeof mine === "number" ? typeof onPage === "number" && Math.abs(onPage - mine) <= Math.max(1, 0.1 * mine) : onPage === mine;
       if (!hlOk) wrong.push(`${name}: half-life on the page "${onPage}", fitted here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}`);
       /* holder distribution adds up to ~100% */
       const dist = [...html.matchAll(/>(Top 10|11–20|21–40|Rest) ([\d.]+)%</g)].map((m) => Number(m[2]));
@@ -1423,20 +1428,20 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const distOk = dist.length === 0 || Math.abs(distSum - 100) <= 0.5;
       if (!distOk) wrong.push(`${name}: holder distribution adds up to ${distSum.toFixed(2)}% (${dist.length} parts)`);
       const calls = Number(html.match(/read live, (\d+) CoinGecko calls/)?.[1] ?? NaN);
-      /* layout: all cards, in order; one status word in a KPI; the cohort's big text is never the status */
+      if (!(calls <= 10)) wrong.push(`${name}: ${calls} CoinGecko calls for one report (target 6–10)`);
+      /* layout: every module, in order (a module with no data is one line); the status word once, on the fate card */
       const at = ORDER.map((h) => html.search(h));
-      if (at.some((i) => i < 0) || at.some((i, k) => k > 0 && i < at[k - 1])) wrong.push(`${name}: cards missing or out of order (${ORDER.map((h, k) => `${h.source}@${at[k]}`).join(", ")})`);
-      const statusValues = [...html.matchAll(/kpi-value (?:up|down)">(Alive|Dead|Never alive)</g)].length;
-      if (statusValues !== 1 || html.includes("tk2-status-line") || /tk2-big">(Alive|Dead|Never alive)</.test(html)) wrong.push(`${name}: status shown ${statusValues} times in KPIs or repeated in the cohort card`);
-      /* no trade in 72 h → "No recent trades"; none in 24 h → "– 24h" in the header */
-      const traded72 = lists.some((l) => l.some((c) => c[0] >= Date.now() / 1000 - 72 * 3600 && c[5] > 0));
-      if (!traded72 && !html.includes(">No recent trades<")) wrong.push(`${name}: no trade in 72 h but From peak is not "No recent trades"`);
+      if (at.some((i) => i < 0) || at.some((i, k) => k > 0 && i < at[k - 1])) wrong.push(`${name}: modules missing or out of order (${ORDER.map((h, k) => `${h.source}@${at[k]}`).join(", ")})`);
+      if ([...html.matchAll(/data-status="(Alive|Dead|Never alive)"/g)].length !== 1) wrong.push(`${name}: status not shown once on the fate card`);
+      /* none in 24 h → "– 24h" in the header */
       if (sums.h24.buys + sums.h24.sells === 0 && !html.includes(">– 24h<")) wrong.push(`${name}: no trade in 24 h but the header shows a 24 h change`);
-      /* clean-up (9 December 2026): captions only in the "i"; mint / freeze only as a warning; pool rows link out */
+      /* captions only in the "i"; mint / freeze only as a warning; pool rows link out */
       for (const caption of [">top pools added up<", ">top pools · live<", "held by the largest wallets<", ">Mint: none<", ">Freeze: none<", "hourly · price:"]) if (html.includes(caption)) wrong.push(`${name}: still shows "${caption.replace(/[<>]/g, "")}"`);
       const authority = (x: unknown) => x === "yes";
       if (authority(info?.data?.attributes?.mint_authority) !== html.includes(">Mint authority active<") || authority(info?.data?.attributes?.freeze_authority) !== html.includes(">Freeze authority active<")) wrong.push(`${name}: mint/freeze warning does not match Token Info (${info?.data?.attributes?.mint_authority}/${info?.data?.attributes?.freeze_authority})`);
-      const poolRows = (html.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? []).at(-1)?.match(/<tr/g)?.length ?? 0;
+      /* one pool: a one-line module with one GeckoTerminal link; more: a table, a link per row */
+      const onePool = /<b>Pools<\/b>/.test(html);
+      const poolRows = onePool ? 1 : (html.match(/<table class="table tk2-pools"[\s\S]*?<\/table>/)?.[0].match(/<tbody>[\s\S]*?<\/tbody>/)?.[0].match(/<tr/g)?.length ?? 0);
       const poolLinks = (html.match(/href="https:\/\/www\.geckoterminal\.com\/solana\/pools\/[1-9A-HJ-NP-Za-km-z]{32,44}" target="_blank"/g) ?? []).length;
       if (poolRows === 0 || poolLinks !== poolRows) wrong.push(`${name}: ${poolRows} pool rows but ${poolLinks} GeckoTerminal links`);
       /* ALL on the chart: one call through /api/token/candles (BONK only) */
@@ -1446,7 +1451,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
         if (n < 2) wrong.push(`BONK: ALL daily candles: HTTP ${res.status}, ${n} points`);
         else console.log(`  BONK ALL: ${n} daily candles`);
       }
-      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}"; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), shows "${ageCard}"; half-life page "${onPage}", here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}; 24 h buys/sells page ${pageBuys[3]}/${pageSells[3]}, pools ${sums.h24.buys}/${sums.h24.sells}; holders ${dist.length ? `${distSum.toFixed(2)}%` : "no distribution"}; ${calls} calls${bad || badAge || !flowOk || !hlOk || !distOk ? " → WRONG" : ""}`);
+      console.log(`  ${name}: pools ${active ? `active (${active.attributes.name})` : "not active by the bar"}, page "${status}", fate ${state}; launch ${ageKnown ? "known" : "not known"} (${oldestDex}${isGrad ? ", graduated" : ""}), shows "${ageCard}"; half-life page "${onPage}", here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}; 24 h buys/sells page ${pageBuys[3]}/${pageSells[3]}, pools ${sums.h24.buys}/${sums.h24.sells}; holders ${dist.length ? `${distSum.toFixed(2)}%` : "no distribution"}; ${calls} calls${bad || badAge || !flowOk || !hlOk || !distOk ? " → WRONG" : ""}`);
     }
     if (wrong.length) { console.log(`TOKEN REPORT WRONG: ${wrong.join("; ")}`); process.exitCode = 1; }
     /* phone layout (9 December 2026): at 360 and 390 px no page scrolls sideways, in any state (switches, "i" open,

@@ -163,9 +163,30 @@ export async function tokenReport(address: string, def: Def) {
    * …). Its launch stays the launchpad pool: the curves follow it from there, its new pool included (lifetimes.ts). */
   const migrated = (details?.migrated_destination_pool_address as string | undefined) ?? null;
   const graduation = found.graduated
-    ? { launchpad: "pump-fun", at: completedAt, newPool: found.known ? launch.address : migrated, liquidity: null as number | null }
-    : found.known && details?.completed && migrated ? { launchpad: launch.dex, at: completedAt, newPool: migrated, liquidity: null as number | null } : null;
-  if (graduation) graduation.liquidity = pools.find((p) => p.address === graduation.newPool)?.reserve ?? null;
+    ? { launchpad: "pump-fun", at: completedAt, newPool: found.known ? launch.address : migrated, newPoolDex: null as string | null, liquidity: null as number | null }
+    : found.known && details?.completed && migrated ? { launchpad: launch.dex, at: completedAt, newPool: migrated, newPoolDex: null as string | null, liquidity: null as number | null } : null;
+  if (graduation) {
+    const np = pools.find((p) => p.address === graduation.newPool);
+    graduation.liquidity = np?.reserve ?? null;
+    graduation.newPoolDex = np?.dex ?? (graduation.launchpad === "pump-fun" ? "pumpswap" : null);
+  }
+  /* Token report v3: how full the bonding curve is (Token Info launchpad_details.graduation_percentage, already read) */
+  /* only a share CoinGecko can mean (0–100 %): it sometimes gives a negative one for a curve that emptied */
+  const filledRaw = details && !details.completed && details.graduation_percentage !== undefined && details.graduation_percentage !== null ? Number(details.graduation_percentage) : null;
+  const curveFilled = filledRaw !== null && filledRaw >= 0 && filledRaw <= 100 ? filledRaw : null;
+  /* ALL for a token under 7 days (Token report v3): its own minute candles, already read, in 10-minute buckets (30 min
+   * past a day), when they reach back to launch; no call */
+  const bucket = ageHours <= 24 ? 600 : 1800;
+  const sinceLaunch = found.known && !graduated && complete && ageHours < 168 ? (() => {
+    const by = new Map<number, { t: number; close: number; volume: number; last: number }>();
+    for (const m of minutes) {
+      if (!(m.close && m.close > 0)) continue;
+      const b = Math.floor(m.t / bucket) * bucket, e = by.get(b);
+      if (!e) by.set(b, { t: b, close: m.close, volume: m.volume, last: m.t });
+      else { e.volume += m.volume; if (m.t > e.last) { e.close = m.close; e.last = m.t; } }
+    }
+    return { step: bucket, points: [...by.values()].sort((a, b) => a.t - b.t).map(({ t, close, volume }) => ({ t, close, volume })) };
+  })() : null;
 
   const report = {
     address, def,
@@ -192,7 +213,7 @@ export async function tokenReport(address: string, def: Def) {
     /* one launchpad only: plain counts (lib/core/outlook.ts); a token of an unsampled launchpad gets no outlook */
     outlook: curve && launchpadId && life.censored ? outlook(ageHours, curve.pairs, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
-    dayLater, beyond, launchTraits,
+    dayLater, beyond, launchTraits, curveFilled, sinceLaunch,
     /* graduated pump.fun token, with or without CoinGecko's graduation time (the page's graduate sentence) */
     wasGraduated: found.graduated,
     v2: (() => {
