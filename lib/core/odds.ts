@@ -144,4 +144,6 @@ export const gapText = (g: number) => `${g >= 9.95 ? g.toFixed(0) : g.toFixed(1)
  * Token Info (docs.coingecko.com/reference/token-info-contract-address: gt_score, "GeckoTerminal trust score", and
  * gt_score_details with pool, transaction, creation, info, holders). We read gt_score from Token Info at capture.
  */
+/** The GT Score in one or two sentences, for the tooltip on Odds (13 December 2026, Matej); the whole text is in Q&A. */
+export const GT_SCORE_SHORT = "GeckoTerminal's 0–100 health score for a pool (liquidity, activity, holder spread, rug checks). A health signal, not a forecast.";
 export const GT_SCORE_TEXT = "GT Score is GeckoTerminal's 0–100 score of a token's health in its pool, read from CoinGecko Token Info when we captured the token. According to CoinGecko it combines how active the pool is (liquidity, 24 h volume, holder count, unique traders) with how safe the token looks: supply concentration (top 10 holders and developer holdings; on Solana also cluster, sniper and bundler shares), rug-risk checks (honeypot, buy/sell tax, mint and freeze authority revoked, locked liquidity) and token info and socials (image, website, X, Telegram). Serious red flags pull the whole score down. GeckoTerminal does not publish the weights. It is a health signal, not a forecast.";

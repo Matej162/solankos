@@ -531,6 +531,23 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .od-details { margin-top: 4px; }
 .od-details summary { cursor: pointer; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
 /* Odds: three finding tabs + a closed "More" (12 December 2026); the strip never wraps, it scrolls on a phone */
+/* bars on a labelled axis (13 December 2026, Matej): label and "share · k of n" above each bar, ticks under them */
+.od-question { margin: 0; font: 600 15px/1.35 var(--font-geist), sans-serif; color: var(--text); text-wrap: pretty; }
+.od-hbars { display: flex; flex-direction: column; gap: 12px; }
+.od-hbar { display: flex; flex-direction: column; gap: 6px; }
+.od-hbar-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; color: var(--text2); }
+.od-hbar-val { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; }
+.od-hbar-val b { font: 600 13px/1 var(--font-geist), sans-serif; color: var(--text); }
+.od-hbar-val .mono { font-size: 10.5px; color: var(--dim); }
+.od-axis { position: relative; height: 14px; margin-top: -4px; border-top: 1px solid var(--line); }
+.od-axis span { position: absolute; top: 3px; transform: translateX(-50%); font: 400 10px/1 var(--font-geist-mono), monospace; color: var(--dim); white-space: nowrap; }
+.od-axis span[data-edge="start"] { transform: none; }
+.od-axis span[data-edge="end"] { transform: translateX(-100%); }
+.od-trait-blocks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 32px; }
+@media (min-width: 1100px) { .od-trait-blocks { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.od-trait-block { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--line); }
+.od-trait-blocks > .od-trait-block:first-child { border-top: 0; padding-top: 0; }
+@media (min-width: 1100px) { .od-trait-block { border-top: 0; padding-top: 0; } }
 .od-tabs { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); margin: -4px 0 14px; }
 .od-tabs::-webkit-scrollbar { display: none; }
 .od-tabs button { flex: 0 0 auto; white-space: nowrap; border: 0; background: transparent; color: var(--dim); padding: 9px 12px; margin-bottom: -1px; border-bottom: 2px solid transparent; font: 500 13px/1 var(--font-geist), sans-serif; cursor: pointer; }
@@ -538,16 +555,10 @@ html[data-theme="dark"] .shell:has(.dz), html[data-theme="dark"] .shell:has(.ov)
 .od-tabs button[data-on="true"] { color: var(--text); border-bottom-color: var(--acc); }
 .od-tab-short { display: none; }
 .od-tab-chart { display: flex; flex-direction: column; gap: 10px; }
-.od-tab-list { list-style: none; margin: 4px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-.od-tab-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.od-tab-list li .mono { font-size: 11.5px; color: var(--text2); }
-.od-band[data-wide] { grid-template-columns: 170px minmax(0, 1fr) 54px 110px; }
-.od-more { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 @media (max-width: 640px) {
   .od-tab-long { display: none; }
   .od-tab-short { display: inline; }
   .od-tabs button { padding: 9px 10px; font-size: 12.5px; }
-  .od-band[data-wide] { grid-template-columns: 96px minmax(0, 1fr) 44px 78px; gap: 8px; font-size: 12px; }
 }
 .content.dz .page-title { font: 600 26px/1.15 var(--font-geist), sans-serif; letter-spacing: -0.02em; }
 .content.dz .page-sub { font-size: 14px; }

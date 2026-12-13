@@ -437,7 +437,10 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   }
   /* the lower part of Odds (12 December 2026): tabs, then a closed "More" that holds launch hour, after graduation,
    * developer share; 13 December 2026 (Matej): the ladder by launchpad is back above the tabs, "Which launchpad?" gone */
-  expect.push({ path: "/odds", what: "ladder, two tabs and More", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "More: launch hour, after graduation, developer share", "<h3>Launch hour</h3>"], mustNot: ["Which launchpad?", "doubles most often"] });
+  /* 13 December 2026 (Matej): no "More"; Launch hour, After graduation and Developer wallet share are cards under the
+   * tabs; the buying-late tab opens with a question and plain band names; bars stand on a labelled axis; the whole GT
+   * Score text is in the Q&A */
+  expect.push({ path: "/odds", what: "ladder, two tabs, cards under them", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "You buy at minutes 5–15. Does the price you pay double later?", "<h3>Launch hour</h3>", "<h3>Developer wallet share</h3>", 'class="od-axis"', "What is the GT Score?", "Momentum, not advice."], mustNot: ["Which launchpad?", "More: launch hour", "2–5× above first price", "below first price<"] });
   /* Weekly: the last closed Monday–Sunday week (UTC) before the day the newest capture window ends (as the Weekly page) */
   {
     const recentEnd = recentKeys(measured).end;
@@ -599,7 +602,9 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const pcOf = (v: number) => (v === 0 ? "0%" : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
     const ratio = gap !== null && lo.k >= 10 ? ` (about ${gap >= 1.95 ? Math.round(gap) : gap.toFixed(1)}× as often)` : "";
     void gapOf;
-    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: tab sentence${ratio ? " with ratio" : ""}`, must: [ok && hi.k >= 5 ? `pump.fun tokens already 2–5× above their first price doubled again ${pcOf(up.pct)} of the time; tokens below it, ${pcOf(down.pct)}${ratio}.` : "No clear difference yet between pump.fun tokens"], mustNot: ratio ? [] : ["× as often)"] });
+    /* 13 December 2026: the better band first, so a reversed direction reads right */
+    const word = (b: typeof up) => (b === up ? "tokens already pumping" : "tokens already falling");
+    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: tab sentence${ratio ? " with ratio" : ""}`, must: [!ok ? "Too few tokens yet to compare how far the price had moved" : hi.k >= 5 ? `pump.fun ${word(hi)} doubled again ${pcOf(hi.pct)} of the time; ${word(lo)}, ${pcOf(lo.pct)}${ratio}.` : "No clear difference yet by how far the price had moved"], mustNot: ratio ? [] : ["× as often)"] });
   }
 }
 
@@ -693,7 +698,22 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
         if (label === "pump.fun") {
           const who = "pump.fun";
           /* 12 December 2026: the traits card left the page (GT Score tab, rendered on click); the strongest gap is still computed */
-          void who; void outOf; void pcOf; void outName; void strongest; void SWITCHED;
+          void who; void outOf; void outName; void strongest; void SWITCHED;
+          /* Developer wallet share card (13 December 2026): one sentence by the order of its bands */
+          const dev = bands.filter(([t]) => t === "dev").map(([, b, test]) => { const g = base.filter(test); const sh = shareOf(g); return { b, n: g.length, k: sh.k, pct: g.length ? sh.pct : 0 }; }).filter((x) => x.n >= 30);
+          const DEVP: Record<string, string> = { "0%": "held nothing", "0–5%": "held up to 5%", "Over 5%": "held over 5%" };
+          const p = dev.map((x) => x.pct);
+          const list = dev.map((x) => `${pcOf(x.pct)} when the developer ${DEVP[x.b]}`).join(", ");
+          const rising = p.every((v, i) => i === 0 || v > p[i - 1]), falling = p.every((v, i) => i === 0 || v < p[i - 1]);
+          const devText = dev.length < 2 ? "Too few tokens yet to compare developer shares"
+            : Math.max(...dev.map((x) => x.k)) < 5 ? "No clear pattern yet: no group has 5 tokens"
+            : (rising || falling) && Math.min(...dev.map((x) => x.k)) < 5 ? `No clear pattern yet: ${list}.`
+            : rising || falling ? `The more the developer held at launch, the ${rising ? "more" : "less"} often pump.fun tokens ever had a real market: ${list}.`
+            : dev.length < 3 ? `No clear pattern: ${list}.`
+            : [dev[0], dev[2]].every((x) => x.pct > dev[1].pct) || [dev[0], dev[2]].every((x) => x.pct < dev[1].pct)
+              ? `No clear pattern: tokens whose developer ${DEVP[dev[0].b]} and those whose developer ${DEVP[dev[2].b]} both did ${dev[0].pct > dev[1].pct ? "better" : "worse"} than ${dev[1].b}.`
+              : `No clear pattern: ${list}.`;
+          expect.push({ path: "/odds", def: "strict", what: "developer wallet share: sentence", must: [devText], mustNot: [] });
         }
       }
       /* insight candidates on pump.fun (TRAIT_RULE written again): bands of 30, sorted by share; GT Score needs 5 alive in
