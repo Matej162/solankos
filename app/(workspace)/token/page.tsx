@@ -309,7 +309,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
             <MiniCurve label="Share of the cohort still alive after the token's current age" height={190} xMax={ol.to - ol.from}
               points={[{ x: 0, y: 1, tip: `At ${gridLabel(ol.from)}: ${ol.aliveAtA.toLocaleString("en-US")} tokens alive` }, ...ol.forward.map((p) => ({ x: p.after, y: p.share, tip: `${later(p.after)} later (at ${gridLabel(p.hours)}): ${pct(p.share)} still alive · ${countsText(p)}` }))]}
               dots={[{ x: 0, label: `you are here · ${gridLabel(ol.from)}` }]}
-              xTicks={[{ x: 0, label: "now" }, ...ol.horizons.map((h) => ({ x: h.after, label: `+${h.after < 48 ? `${h.after}h` : `${+(h.after / 24).toFixed(1)}d`}` }))]} />
+              /* round labels (13 December 2026, Matej): now, +6h, +12h, +1d, +2d …, not the grid's +38h or +2.6d */
+              xTicks={[{ x: 0, label: "now" }, ...[...(ol.to - ol.from < 12 ? [1, 3] : []), 6, 12, 24, 48, 72, 96, 120, 144, 168].filter((h) => h <= ol.to - ol.from).map((h) => ({ x: h, label: `+${h < 24 ? `${h}h` : `${h / 24}d`}` }))]} />
           )}
           {ol?.kind !== "ok" && r.cohort && r.cohort.points.filter((p) => p.hours >= 1).length >= 2 && (
             <SurvivalChart curves={[{ launchpad: r.launch.launchpadId ?? "all", pools: r.cohort.pools, everAlivePct: r.cohort.everAlivePct, points: r.cohort.points }]} height={220}

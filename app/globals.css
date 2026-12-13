@@ -130,9 +130,9 @@ button { font: inherit; color: inherit; }
 .nav-divider { height: 1px; background: var(--line); margin: 10px 6px; }
 .sidebar[data-collapsed="true"] .nav-section { display: none; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; white-space: nowrap; overflow: hidden; }
-.brand-mark { flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(from 200deg, var(--sol-purple), var(--sol-green), var(--sol-purple)); position: relative; }
-.brand-mark::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--bg); }
-.brand-text { background: var(--sol-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* the logo (13 December 2026, Matej): the "Pulse tile" mark and the wordmark as in design/Solana Pulse Logos */
+.brand-mark { flex: 0 0 22px; width: 22px; height: 22px; display: block; }
+.brand-text { color: var(--text); letter-spacing: -0.02em; }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: 0 0 30px;
   border-radius: var(--radius-sm); border: 1px solid var(--line); background: transparent; cursor: pointer; color: var(--muted);

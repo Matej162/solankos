@@ -1,5 +1,6 @@
 "use client";
 import { Tooltip } from "./Tooltip";
+import { LogoMark } from "./LogoMark";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -105,12 +106,12 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
         {/* Open: logo and wordmark, with "Hide sidebar" at the right. Collapsed: only the logo, which turns into the panel
             icon on hover with "Show sidebar"; a click opens. Which one shows is CSS, so the server render matches. */}
         <div className="sidebar-head">
-          <Link href="/" className="brand head-open"><span className="brand-mark" /><span className="brand-text">solana pulse</span></Link>
+          <Link href="/" className="brand head-open"><LogoMark /><span className="brand-text">Solana Pulse</span></Link>
           <button className="side-btn head-open hide-btn" onClick={toggle} aria-label="Hide sidebar"><IconPanel /><span className="side-tip" aria-hidden>Hide sidebar</span></button>
           {/* phone drawer only (CSS): close */}
           <button className="side-btn close-btn" onClick={() => setOpen(false)} aria-label="Close menu"><IconClose size={18} /></button>
           <button className="logo-toggle head-collapsed" onClick={toggle} aria-label="Show sidebar">
-            <span className="brand-mark" /><span className="logo-panel"><IconPanel /></span>
+            <LogoMark /><span className="logo-panel"><IconPanel /></span>
             <span className="side-tip" aria-hidden>Show sidebar</span>
           </button>
         </div>
@@ -140,7 +141,7 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
       <div className="main">
         <div className="mobile-bar">
           <button className="icon-btn" onClick={() => setOpen(true)} aria-label="Menu"><IconMenu /></button>
-          <span className="brand"><span className="brand-mark" /><span className="brand-text">solana pulse</span></span>
+          <span className="brand"><LogoMark /><span className="brand-text">Solana Pulse</span></span>
         </div>
         {children}
       </div>

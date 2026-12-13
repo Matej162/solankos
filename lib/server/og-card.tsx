@@ -2,6 +2,9 @@
  * The shared-link card (Open Graph, 1200×630; 8 December 2026): dark, the Solana gradient on top, a kicker, a title,
  * up to three numbers and "Solana Pulse". Drawn by next/og from numbers we already have (no API call).
  */
+/* the logo mark (13 December 2026, Matej: "Pulse tile"), the same drawing as app/icon.svg */
+const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32"><defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="3" y1="29" x2="29" y2="3"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs><rect x="2" y="2" width="28" height="28" rx="8" fill="url(#g)"/><polyline points="6,17 9.5,17 12,8 15.5,24 18,13.5 19.8,17 26,17" fill="none" stroke="#0b0b0f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>').toString("base64")}`;
+
 export type CardNumber = { value: string; label: string };
 
 export function OgCard({ kicker, hero, title, numbers, foot }: { kicker: string; hero?: string; title: string; numbers: CardNumber[]; foot: string }) {
@@ -25,7 +28,8 @@ export function OgCard({ kicker, hero, title, numbers, foot }: { kicker: string;
       )}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 22, color: "#8a8a96" }}>
         <span style={{ display: "flex", alignItems: "center", gap: 14, color: "#f4f4f6", fontSize: 30, fontWeight: 700 }}>
-          <span style={{ width: 30, height: 30, borderRadius: 15, display: "flex", background: "linear-gradient(135deg, #9945ff, #14f195)" }} />
+          {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain img */}
+          <img src={LOGO} width={40} height={40} alt="" />
           Solana Pulse
         </span>
         <span>{foot}</span>
