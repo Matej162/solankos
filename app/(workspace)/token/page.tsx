@@ -15,15 +15,45 @@ import { ciText, countsText, gridLabel, kOfN, shareOf } from "@/lib/core/outlook
 import { per100, type TraitBand } from "@/lib/core/odds";
 import { devBand, devPatternClear, earlyBand, gtBand, momentumBand, socialsBand, traitRow, type TraitRow } from "@/lib/core/token-traits";
 import type { Chasing, LotteryRow, Traits } from "@/components/OddsDesign";
-import { defFrom } from "@/lib/server/overview";
-import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
+import { defFrom, siteUrl } from "@/lib/server/overview";
+import { signCard, type TokenCard } from "@/lib/server/og-sign";
+import { cache } from "react";
+import { allowReport, mintFromCoin, tokenReport, type TokenReport } from "@/lib/server/token";
+type Report = Exclude<TokenReport, { error: string }>;
 import { launchpadName } from "@/lib/launchpads";
 import { dexName } from "@/lib/core/pools";
 import { DEFINITIONS, defLabel } from "@/lib/core/survival-rules";
 import { FLOW_WINDOWS, HALF_LIFE_MIN_POINTS, priceText } from "@/lib/core/token-metrics";
 import { HoldersLine, PriceVolume } from "@/components/TokenCharts";
 
-export const metadata: Metadata = { title: "Token report" };
+/* One live read per request (13 December 2026): generateMetadata (the shared-link card) and the page share it, and
+ * the per-IP limit counts it once. */
+const load = cache(async (address: string, def: "strict" | "default", ip: string) => {
+  if (!allowReport(ip)) return null;
+  const [r, odds] = await Promise.all([tokenReport(address, def), cached<{ traits: Traits; chasing?: Chasing; lottery?: LotteryRow[] }>(`odds:${def}`)]);
+  return { r, odds };
+});
+const clientIp = async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+
+/* The shared-link card (13 December 2026, Matej): name, launchpad, age, status and the report's main sentence, drawn
+ * by app/api/og/token from the signed text in its URL, so the image costs no CoinGecko call. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ address?: string; coin?: string }> }): Promise<Metadata> {
+  const plain: Metadata = { title: "Token report" };
+  const sp = await searchParams;
+  const address = sp.address?.trim() || (sp.coin ? await mintFromCoin(sp.coin) : null);
+  if (!address) return plain;
+  const def = defFrom((await cookies()).get("pulse_def")?.value);
+  const got = await load(address, def, await clientIp());
+  if (!got || "error" in got.r) return plain;
+  const card = cardOf(got.r, derive(got.r, got.odds, def));
+  const image = `/api/og/token?${signCard(card)}`;
+  return {
+    title: `$${card.sym} · Token report`,
+    description: card.sentence,
+    openGraph: { title: `$${card.sym}: ${card.status} · Solana Pulse token report`, description: card.sentence, images: [{ url: image, width: 1200, height: 630 }] },
+    twitter: { card: "summary_large_image", images: [image] },
+  };
+}
 export const dynamic = "force-dynamic";
 
 const hrs = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
@@ -105,20 +135,10 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
   );
 }
 
-export default async function TokenPage({ searchParams }: { searchParams: Promise<{ address?: string; coin?: string }> }) {
-  const sp = await searchParams;
-  const def = defFrom((await cookies()).get("pulse_def")?.value);
-  let address = sp.address?.trim();
-  if (!address && sp.coin) {
-    address = (await mintFromCoin(sp.coin)) ?? undefined;
-    if (!address) return <Search def={def} message="This coin has no Solana token address on CoinGecko." />;
-  }
-  if (!address) return <Search def={def} />;
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!allowReport(ip)) return <Search def={def} message="Too many reports from this address in 10 minutes. Try again shortly." />;
-  const [r, odds] = await Promise.all([tokenReport(address, def), cached<{ traits: Traits; chasing?: Chasing; lottery?: LotteryRow[] }>(`odds:${def}`)]);
-  if ("error" in r) return <Search def={def} message={r.error} />;
-
+/* What the page and its shared-link card (generateMetadata, app/api/og/token) both say about one report
+ * (13 December 2026): the same derivation, written once. */
+type Odds = { traits: Traits; chasing?: Chasing; lottery?: LotteryRow[] } | null;
+function derive(r: Report, odds: Odds, def: "strict" | "default") {
   const lp = r.launch.launchpadId ? launchpadName(r.launch.launchpadId) : null;
   const cohortName = lp ? `${lp} tokens` : "tokens of this launchpad";
   const s = r.status, v = r.v2;
@@ -193,7 +213,42 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       : { big: `Died at ${hrs(s.lifetimeHours)}`, text: `Its last real trade came ${hrs(s.lifetimeHours)} after launch${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.share)} of ${cohortName} were still alive at that age` : ""}.` };
 
   /* Status, its reason, and one sentence from the live numbers only */
-  const statusWord = s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive";
+  const statusWord: "Alive" | "Dead" | "Never alive" = s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive";
+  return { lp, cohortName, s, v, sym, known, young, hasCohort, utc, day, origin, int, ol, dl, inCurve, pastCurve, dayOk, fromWords, toWords, daySentence, dayInfo, beyondKn, beyondSentence, MIN_AFTER, gradRow, g2, g10, gradSentence, lt, first24, bandsOf, MOM, traitRows, MARK, MARK_WORDS, cohortHead, statusWord };
+}
+
+/* the card's text: the page's own sentences (derive), the one the report leads with */
+function cardOf(r: Report, d: ReturnType<typeof derive>): TokenCard {
+  const { s, sym, known, hasCohort, pastCurve, dl, daySentence, beyondSentence, gradSentence, cohortHead, statusWord, lp, cohortName, day } = d;
+  const sentence = r.wasGraduated && gradSentence ? gradSentence
+    : hasCohort
+      ? (s.alive ? (pastCurve ? beyondSentence ?? "" : dl ? daySentence : cohortHead.text)
+        : s.everAlive ? `Died at ${hrs(s.lifetimeHours)}${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.share)} of ${cohortName} were still alive at that age` : ""}.`
+          : `${cohortHead.big} ${cohortHead.text}`)
+      : beyondSentence ?? `$${sym} ${s.alive ? "is alive" : s.everAlive ? "is dead" : "never had a real market"}.`;
+  return {
+    sym, name: r.name && r.name.replace(/^\$+/, "") !== sym ? r.name : null,
+    place: r.wasGraduated ? "pump.fun → PumpSwap" : lp ?? dexName(r.launch.dex),
+    age: !known ? `oldest pool ${day(r.launch.oldestAt)}` : r.graduated ? `graduated ${hrs(r.launch.ageHours)} ago` : `${hrs(r.launch.ageHours)} old`,
+    status: statusWord, graduated: r.wasGraduated, sentence,
+  };
+}
+
+export default async function TokenPage({ searchParams }: { searchParams: Promise<{ address?: string; coin?: string }> }) {
+  const sp = await searchParams;
+  const def = defFrom((await cookies()).get("pulse_def")?.value);
+  let address = sp.address?.trim();
+  if (!address && sp.coin) {
+    address = (await mintFromCoin(sp.coin)) ?? undefined;
+    if (!address) return <Search def={def} message="This coin has no Solana token address on CoinGecko." />;
+  }
+  if (!address) return <Search def={def} />;
+  const got = await load(address, def, await clientIp());
+  if (!got) return <Search def={def} message="Too many reports from this address in 10 minutes. Try again shortly." />;
+  const { r, odds } = got;
+  if ("error" in r) return <Search def={def} message={r.error} />;
+
+  const { lp, cohortName, s, v, sym, known, young, hasCohort, utc, day, origin, int, ol, dl, inCurve, pastCurve, dayOk, fromWords, toWords, daySentence, dayInfo, beyondKn, beyondSentence, MIN_AFTER, gradRow, g2, g10, gradSentence, lt, first24, bandsOf, MOM, traitRows, MARK, MARK_WORDS, cohortHead, statusWord } = derive(r, odds, def);
   const why = !known
     ? (s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade ${utc(s.lastRealAt)}` : "no 24 h window met the definition")
     : s.byPools ? "its pools traded in the last 24 h" : s.alive ? "real trading in the last 6 h" : s.everAlive ? `last real trade at ${hrs(s.lifetimeHours)}` : "no 24 h window met the definition";
@@ -250,7 +305,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "flex-start" }}>
-          <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener">Share on X</a>
+          <a className="btn btn-sol" href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(share)}&url=${encodeURIComponent(`${siteUrl()}/token?address=${r.address}`)}`} target="_blank" rel="noopener">Share on X</a>
           <CopyButton text={r.address} />
         </div>
       </header>
