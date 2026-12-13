@@ -1180,7 +1180,11 @@ console.log(above.length ? `\n1 h above ever alive: ${above.join("; ")}\n` : "\n
 if (above.length) process.exitCode = 1;
 
 /* ---------- News (8 December 2026): no sample headlines, the Pulse today box, every news link in a new tab ---------- */
-expect.push({ path: "/news", what: "news: Design layout, no sample headlines", must: ["What moved Solana today", "Pulse today", "Daily briefing", "Solana news", "CoinGecko insights", "SOL ETF net flow", "news-hero"], mustNot: ["Sample headlines", "SAMPLE HEADLINES", "In Pulse data", "Read at "] });
+expect.push({ path: "/news", what: "news: Design layout, no sample headlines", must: ["What moved Solana today", "Pulse today", "Daily briefing", "Solana news", "CoinGecko insights", "news-hero"], mustNot: ["Sample headlines", "SAMPLE HEADLINES", "In Pulse data", "Read at ", "SOL ETF net flow"] });
+/* 13 December 2026 (Matej): SOL ETF out of the story: not in the sidebar, the Overview or News; /etf goes to the Overview,
+ * whose ETF card made way for "Does buying late pay?" (the data and the daily step stay, checked below) */
+expect.push({ path: "/", what: "Overview: no SOL ETF, the buying-late card", must: ["Does buying late pay?", "Open odds"], mustNot: ['href="/etf"', "SOL ETF", "SoSoValue"] });
+expect.push({ path: "/etf", what: "/etf goes to the Overview", must: ["How long does", "Does buying late pay?"], mustNot: ["Net flow · last day"] });
 {
   const argv = process.argv.slice(2);
   const base = argv.includes("--page") ? argv[argv.indexOf("--page") + 1] : null;
@@ -1227,7 +1231,8 @@ expect.push({ path: "/news", what: "news: Design layout, no sample headlines", m
   const lastDay = pub.at(-1)?.d;
   if (theirs.at(-1)?.date !== lastDay) { console.log(`SOL ETF WRONG: last published day on the page ${theirs.at(-1)?.date}, independent ${lastDay}`); process.exitCode = 1; }
   const dd = (x: string) => new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  if (lastDay) expect.push({ path: "/etf", what: `SOL ETF: last published day ${lastDay}, ${pub.length} published days`, must: [`Net flow · last day`, dd(lastDay), `${pub.length} published days`, `of ${pub.length} published days`], mustNot: ["all funds 0", "all funds reported 0", "days with flows"] });
+  /* the SOL ETF page left on 13 December 2026 (it goes to the Overview); the stored days are still checked above */
+  void dd;
   console.log(`SOL ETF: ${dates.length} stored days, ${pub.length} published (${pub.filter((x) => x.v === 0).length} without flows), last ${lastDay ?? "none"}`);
 }
 
@@ -1382,6 +1387,14 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const cohortCard = html.includes("tk2-cohort-head"), originLine = html.includes('class="tk2-origin"');
       const youngSampled = ageKnown && !isGrad && Date.now() - Date.parse(oldest?.attributes.pool_created_at ?? "") < 168 * 3_600_000;
       if (cohortCard === originLine || youngSampled !== cohortCard || html.includes("tk2-cohort-line")) wrong.push(`${name}: cohort card ${cohortCard}, origin line ${originLine}, young on a sampled launchpad ${youngSampled}`);
+      /* 13 December 2026 (Matej): a live young token on a sampled launchpad gets "Will it survive another day?" with its
+       * small print; a token without a cohort (old, unknown launch, unsampled) gets one sentence and no trait list */
+      const survives = html.includes("Will it survive another day?"), small = html.includes("What happened to similar tokens in our sample. Not a forecast.");
+      const oneLine = /tk2-beyond"><p[^>]*>(Older than our curves reach|Outside our curves)/.test(html);
+      if (cohortCard && status === "Alive" && !survives) wrong.push(`${name}: live with a cohort but no "Will it survive another day?"`);
+      if (survives && /were still alive (a day later|at \d)/.test(html) && !small) wrong.push(`${name}: day-later sentence without "Not a forecast."`);
+      if (!cohortCard && !isGrad && !oneLine) wrong.push(`${name}: no cohort and no one-sentence block`);
+      if (!cohortCard && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list without a cohort`);
       const badAge = ageKnown ? ageCard !== "Age" : ageCard !== "Oldest pool" || /last real trade at \d/.test(html);
       if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
       /* buys and sells: the page's four windows against the pools' own counts, read after the page */

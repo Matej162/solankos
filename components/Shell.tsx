@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { applyTheme, setCookie, storage } from "@/lib/client-prefs";
-import { IconBank, IconCalendar, IconChart, IconClose, IconCurve, IconDice, IconGrid, IconMenu, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
+import { IconCalendar, IconChart, IconClose, IconCurve, IconDice, IconGrid, IconMenu, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
 
 type Item = { href: string; label: string; icon: React.ReactNode };
 /* Every page has its own icon (3 December 2026): the dashboards, a divider, then the tools. */
@@ -15,7 +15,6 @@ const DASHBOARDS: Item[] = [
   { href: "/survival", label: "Survival", icon: <IconCurve /> },
   { href: "/odds", label: "Odds", icon: <IconDice /> },
   { href: "/launchpads", label: "Launchpads", icon: <IconRocket /> },
-  { href: "/etf", label: "SOL ETF", icon: <IconBank /> },
 ];
 const TOOLS: Item[] = [
   { href: "/token", label: "Token report", icon: <IconSearch /> },

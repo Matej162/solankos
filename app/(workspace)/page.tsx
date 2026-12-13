@@ -8,6 +8,8 @@ import { MiniBars } from "@/components/MiniCurve";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
+import { LateBrief } from "@/components/OddsTabs";
+import type { Chasing } from "@/components/OddsDesign";
 import { BEST_RULE_TEXT, MIN_ALIVE, TOO_FEW_LAUNCHPADS, bestOf, observedFor, tooFew } from "@/lib/core/best";
 import { lotteryText } from "@/lib/core/odds";
 import { ciText, gridLabel, kOfN, pairShare } from "@/lib/core/outlook";
@@ -30,17 +32,15 @@ export const metadata: Metadata = {
 
 type Share = { k: number; n: number; pct: number | null };
 type Reach = { multiple: number; k: number; n: number; oneIn: number | null; oneInLow: number | null; oneInHigh: number | null };
-type Odds = { lottery: Array<{ launchpads: string[]; measured: number; reached: Reach[] }> };
+type Odds = { lottery: Array<{ launchpads: string[]; measured: number; reached: Reach[] }>; chasing?: Chasing };
 type Life = { address: string | null; symbol: string; launchpad: string; hours: number; graduated?: boolean; image?: string | null };
 type Highlights = { floorMinutes: number; cohortSize: number; sampled: number; stillAlive: number; deathsInCohort: number; longest: Life | null; fastestDeath: Life | null; longestList?: Life[]; fastestList?: Life[] };
 type Week = { bestWhy?: string; from: string; to: string; capturedDays?: number; capturedHours?: number; sampled: number; everAlive: Share; alive1h: Share & { shown?: boolean }; medianLifeHours: number | null; bestLaunchpad: { launchpad: string; k: number; n: number; pct: number } | null };
-type Etf = { tickers: string[]; days: Array<{ date: string; total: { flow: { value: number | null; reason?: string } } }> };
 
 /* shares: one decimal under 10 %, whole above */
 const pct = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? "–" : v < 10 ? `${v.toFixed(1)}%` : `${Math.round(v)}%`);
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 const usd = (v: number | null | undefined) => (v === null || v === undefined ? "–" : Math.abs(v) >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : Math.abs(v) >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : `$${v.toFixed(2)}`);
-const flow = (v: number) => v === 0 ? "$0" : `${v < 0 ? "−" : "+"}$${Math.abs(v) >= 1e9 ? `${(Math.abs(v) / 1e9).toFixed(2)}B` : `${(Math.abs(v) / 1e6).toFixed(1)}M`}`;
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const change = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? <span className="ov-delta" style={{ color: "var(--dim)" }}>–</span> : <span className={`ov-delta ${v >= 0 ? "up" : "down"}`}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(1)}% 24h</span>);
 /* a pump.fun launch that graduated is named so; its age still runs from launch here */
@@ -50,9 +50,8 @@ const HORIZONS = [1, 3, 6, 12, 24, 48, 72, 168];
 const short = (h: number) => (h === 0 ? "launch" : h < 48 ? `${h}h` : `${h / 24}d`);
 /* kill-zone bin edges (scripts/pulse/workspace.ts BINS), for "red up to the median" as in the design */
 const BIN_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];
-/* Highlights card rows and the ETF card's bar height (12 December 2026): fill the card's height without growing it */
+/* Highlights card rows (12 December 2026): fill the card's height without growing it */
 const GAINERS = 7;
-const ETF_BARS_HEIGHT = 130;
 
 /** One Explore card: the whole card opens its page (stretched link); charts inside stay hoverable. */
 function Card({ href, kicker, action, info, grow = 1, basis = 300, children }: { href: string; kicker: string; action: string; info?: React.ReactNode; grow?: number; basis?: number; children: React.ReactNode }) {
@@ -67,9 +66,9 @@ function Card({ href, kicker, action, info, grow = 1, basis = 300, children }: {
 
 export default async function OverviewPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
-  const [o, movers, surv, odds, hl, wk, etf] = await Promise.all([
+  const [o, movers, surv, odds, hl, wk] = await Promise.all([
     overview(def), memeMovers(), cached<SurvivalData>(`survival:${def}`), cached<Odds>(`odds:${def}`),
-    cached<Highlights>(`highlights:${def}`), cached<{ current: Week }>(`weekly:${def}`), cached<{ tickers: string[]; days: Etf["days"] }>("etf"),
+    cached<Highlights>(`highlights:${def}`), cached<{ current: Week }>(`weekly:${def}`),
   ]);
   const defName = def === "strict" ? "Strict" : "Loose";
 
@@ -137,15 +136,7 @@ export default async function OverviewPage() {
   /* ---- Highlights: top gainers among the 150 most-traded memecoins (no token age: it would cost a call per coin) ---- */
   const gainers = movers.filter((m) => m.h24 !== null).sort((a, b) => b.h24! - a.h24!).slice(0, GAINERS);
 
-  /* ---- SOL ETF: the last 14 days of the record, gaps hatched ---- */
-  const etfDays = (etf?.days ?? []).slice(-14);
-  const published = etfDays.filter((d) => d.total.flow.value !== null);
-  const inflowDays = published.filter((d) => d.total.flow.value! > 0).length;
-  const gaps = etfDays.length - published.length;
-  const etfLead = etfDays.length ? `Spot SOL ETFs took net inflows on ${inflowDays} of the ${published.length} published days in the last ${etfDays.length}${gaps ? ` (${gaps} not published)` : ""}.` : "No ETF data yet.";
-
   const w = wk?.current ?? null;
-  const etfLast = o.etfLatest;
 
   return (
     <div className="content ov">
@@ -221,7 +212,6 @@ export default async function OverviewPage() {
       <section className="ov-strip" aria-label="Market">
         <Link href="/market#sol" className="ov-strip-cell"><span className="ov-strip-label">SOL price<span>→</span></span><b className="ov-strip-val"><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</b>{change(o.sol?.usd_24h_change)}</Link>
         <Link href="/market#memecoins" className="ov-strip-cell"><span className="ov-strip-label">Solana memecoins<span>→</span></span><b>{usd(o.meme?.market_cap)}</b>{change(o.meme?.market_cap_change_24h)}</Link>
-        <Link href="/etf" className="ov-strip-cell"><span className="ov-strip-label">SOL ETF net flow<span>→</span></span><b className={etfLast && etfLast.total.flow.value! > 0 ? "up" : etfLast && etfLast.total.flow.value! < 0 ? "down" : ""}>{etfLast ? flow(etfLast.total.flow.value!) : "–"}</b><span className="ov-delta" style={{ color: "var(--muted)" }}>{etfLast ? `${day(etfLast.date)} · SoSoValue` : "no published day"}</span></Link>
         <Link href="/market#stablecoins" className="ov-strip-cell"><span className="ov-strip-label">Stablecoins on Solana<span>→</span></span><b className="ov-strip-val"><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</b>{o.stableChange !== null ? change(o.stableChange) : <span className="ov-delta" style={{ color: "var(--muted)" }}>USDC + USDT on Solana</span>}</Link>
       </section>
 
@@ -293,14 +283,12 @@ export default async function OverviewPage() {
           </div>
         </Card>
 
-        <Card href="/etf" kicker="SOL ETF" action="Open ETFs" info={`Daily net flow of ${etf?.tickers.length ?? "–"} US spot SOL ETFs (SoSoValue) · hatched: not published.`}>
-          <p className="ex-lead">{etfLead}</p>
-          <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
-            <MiniBars signed height={ETF_BARS_HEIGHT} label="Daily net flows of US spot SOL ETFs"
-              bars={etfDays.map((d) => ({ key: d.date, v: d.total.flow.value, tip: `${day(d.date)}: ${d.total.flow.value === null ? "not published" : flow(d.total.flow.value)}` }))} />
-            <div className="mono ex-axis"><span>{etfDays[0] ? day(etfDays[0].date) : ""}</span><span>{etfDays.at(-1) ? day(etfDays.at(-1)!.date) : ""}</span></div>
-          </div>
-        </Card>
+        {/* 13 December 2026 (Matej): the SOL ETF card made way for the Odds finding "Does buying late pay?" */}
+        {odds?.chasing && (
+          <Card href="/odds" kicker="Does buying late pay?" action="Open odds" info={`You buy at minutes 5–15: did the price later double before graduation? pump.fun, n=${n(odds.chasing.measured)}. Momentum, not advice.`}>
+            <LateBrief data={odds.chasing} />
+          </Card>
+        )}
 
         <Card href="/weekly" kicker="Weekly report" action="Read report">
           <p className="ex-lead">{w ? `${day(w.from)}–${day(new Date(Date.parse(w.to) - 86_400_000).toISOString())}: ${n(w.sampled)} new tokens sampled, ${defName.toLowerCase()} definition.` : "No weekly data yet."}{w && w.capturedDays !== undefined && w.capturedDays < 7 && <span style={{ position: "relative", zIndex: 2, marginLeft: 6, verticalAlign: "middle" }}><Info text={`Partial week. Captured on ${w.capturedDays} of the 7 days (${Math.round(w.capturedHours ?? 0)} h of capture windows); the numbers describe only those hours.`} /></span>}</p>
@@ -322,7 +310,7 @@ export default async function OverviewPage() {
         { q: "Why do the kill zone and the curves stop early?", a: <p>{`A number needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.${hiddenBins > 0 ? ` The kill zone shows ages up to ${shownBins.at(-1)?.label} so far.` : ""}`}</p> },
         { q: "Why does the Launchpads card change what it shows?", a: <p>{`It shows the share alive at 24 h once at least one launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h; until then it shows the share that ever had a real market. A launchpad is named best only when at least two launchpads pass the rule (${BEST_RULE_TEXT}).`}</p> },
         { q: "Why is PumpSwap left out?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So new PumpSwap pools are neither counted as launches nor shown as a group of graduates; graduation is measured directly from the tokens we follow, on the Launchpads page.</p> },
-        { q: "Where does the data come from?", a: <p>Launch numbers come from our daily random sample of new tokens on each launchpad (CoinGecko on-chain pools and minute OHLCV), weighted by launches so each launchpad counts as much as it launches; PumpSwap is left out of them. Market numbers and movers come from the CoinGecko API, SOL ETF flows from SoSoValue.</p> },
+        { q: "Where does the data come from?", a: <p>Launch numbers come from our daily random sample of new tokens on each launchpad (CoinGecko on-chain pools and minute OHLCV), weighted by launches so each launchpad counts as much as it launches; PumpSwap is left out of them. Market numbers and movers come from the CoinGecko API.</p> },
       ]} />
 
       <Link href="/method" className="ov-method">

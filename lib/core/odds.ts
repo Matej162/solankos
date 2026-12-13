@@ -126,6 +126,25 @@ export function traitCompare(bands: TraitBand[], outcome: TraitOutcome) {
   return { shown, best, worst, gap, bestAlive: k(best), worstAlive: k(worst) };
 }
 
+/* two significant figures: 196 → 200, 1,176 → 1,200 */
+const sig2 = (v: number) => { const m = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / m) * m; };
+
+/**
+ * A share in plain counts (13 December 2026, Matej; Odds and the Token report): "12 in 100" from 9.5 %, "about 4 in 100"
+ * from 1 %, "about 1 in 190" under 1 %; with fewer than TRAIT_RULE.minBestAlive hits the plain count ("3 of 1,234"),
+ * with none "none of n". pct in percent; without it, k / n.
+ */
+export function per100(b: { k: number; n: number; pct?: number | null }) {
+  const big = (v: number) => Math.round(v).toLocaleString("en-US");
+  if (!b.n) return "–";
+  if (b.k === 0) return `none of ${big(b.n)}`;
+  if (b.k < TRAIT_RULE.minBestAlive) return `${big(b.k)} of ${big(b.n)}`;
+  const p = b.pct ?? (b.k / b.n) * 100;
+  if (p >= 9.5) return `${Math.round(p)} in 100`;
+  if (p >= 1) return `about ${Math.round(p)} in 100`;
+  return `about 1 in ${big(sig2(100 / p))}`;
+}
+
 /** The label when there is no "× gap": counts without a ratio. */
 export function noGapText(c: ReturnType<typeof traitCompare>, n: (v: number) => string, what = "alive") {
   if (c.gap !== null) return null;

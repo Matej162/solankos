@@ -1,6 +1,7 @@
-import { lotteryMultiple } from "../core/odds";
-import { gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
-import { DEFINITIONS, lifetime, type Minute } from "../core/survival-rules";
+import { lotteryEntry, lotteryMultiple } from "../core/odds";
+import { CURVE_HOURS, gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
+import { DEFINITIONS, lifetime, tradedMinutes, type Minute } from "../core/survival-rules";
+import { socialsOf } from "../core/token-traits";
 import { launchOf, poolsShowMarket } from "../core/pools";
 import { fromPeak, sumFlow, sumHourly, tradersSummary, volumeHalfLife, type Trader } from "../core/token-metrics";
 import { cached } from "./db";
@@ -127,6 +128,31 @@ export async function tokenReport(address: string, def: Def) {
     return kn && kn[0] >= 5 ? shareOf(kn[0], kn[1]) : null;
   };
   const cohortAtAge = at(ageHours);
+  /* "Will it survive another day?" (13 December 2026, Matej): of the launchpad's tokens alive at A (the grid hour at its
+   * age), how many were alive a day later. The curve's grid is hourly to 24 h, then daily, so B is A + 24 h where the
+   * grid has it (A = 0, 24, 48 h …) and otherwise the first grid hour after A + 24 h (A = 6 h → 2 days); the page names B.
+   * Plain counts of one launchpad, as the outlook (lib/core/outlook.ts). */
+  const dayFrom = gridHourAt(ageHours), dayTo = CURVE_HOURS.find((h) => h >= dayFrom + 24) ?? null;
+  const dayKn = curve && dayTo !== null ? curve.pairs?.[dayFrom]?.[dayTo] : undefined;
+  const dayLater = curve && launchpadId ? { from: dayFrom, to: dayTo, aliveAtA: Number(curve.aliveByHour?.[dayFrom] ?? 0), k: dayKn?.[0] ?? null, n: dayKn?.[1] ?? null } : null;
+  /* older than the curves, or no curve: the longest grid hour with tokens read that long (plain counts) */
+  const plainAt = (plain: Record<string | number, [number, number]> | undefined) => { for (const h of [168, 144, 120, 96, 72, 48, 24]) { const kn = plain?.[h]; if (kn && kn[1] > 0) return { hours: h, k: kn[0], n: kn[1] }; } return null; };
+  const beyond = { lastShown, own: curve ? plainAt(curve.plain) : null, all: plainAt(surv?.all?.plain) };
+  /* the token's launch traits in the Odds bands (lib/core/token-traits.ts), from this report's own reads: Token Info and
+   * the launch pool's minute candles (only when they reach back to launch), no extra call */
+  const launchRead = found.known && !graduated && reads[0]?.complete;
+  const firstTraded = launchRead ? minutes.filter((m) => m.volume > 0 && (m.open ?? 0) > 0).sort((a, b) => a.t - b.t)[0] : undefined;
+  const start = Math.floor(launch.createdAt / 60) * 60;
+  const entry = launchRead && ageHours >= 0.25 ? lotteryEntry(minutes, launch.createdAt) : null;
+  const launchTraits = {
+    gt: i.gt_score !== undefined && i.gt_score !== null ? Number(i.gt_score) : null,
+    devShare: i.developer_holding_percentage !== undefined && i.developer_holding_percentage !== null ? Number(i.developer_holding_percentage) : null,
+    hasDeveloper: !!i.developer_address,
+    socials: info?.data ? socialsOf(i) : null,
+    early: launchRead && ageHours >= 0.25 ? tradedMinutes(minutes, launch.createdAt) : null,
+    /* entry price (VWAP of minutes 5–15) against the open of the first traded minute, which must fall in the first 2 minutes */
+    momentum: entry !== null && firstTraded && firstTraded.t >= start && firstTraded.t < start + 120 ? entry / Number(firstTraded.open) : null,
+  };
   const cohortAtDeath = !life.censored ? at(Math.max(1, life.hours)) : null;
 
   return {
@@ -154,6 +180,7 @@ export async function tokenReport(address: string, def: Def) {
     /* one launchpad only: plain counts (lib/core/outlook.ts); a token of an unsampled launchpad gets no outlook */
     outlook: curve && launchpadId && life.censored ? outlook(ageHours, curve.pairs, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
+    dayLater, beyond, launchTraits,
     v2: (() => {
       const lists = hourly.map((h) => h?.data?.attributes?.ohlcv_list ?? []);
       const top = [...(lists[0] ?? [])].sort((a, b) => a[0] - b[0]);

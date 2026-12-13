@@ -11,7 +11,10 @@ import { SurvivalChart } from "@/components/SurvivalChart";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { MIN_ALIVE, observedFor } from "@/lib/core/best";
-import { ciText, countsText, gridLabel, kOfN } from "@/lib/core/outlook";
+import { ciText, countsText, gridLabel, kOfN, shareOf } from "@/lib/core/outlook";
+import { per100, type TraitBand } from "@/lib/core/odds";
+import { devBand, devPatternClear, earlyBand, gtBand, momentumBand, socialsBand, traitRow, type TraitRow } from "@/lib/core/token-traits";
+import type { Chasing, Traits } from "@/components/OddsDesign";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
 import { launchpadName } from "@/lib/launchpads";
@@ -31,6 +34,8 @@ const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9)
 const Empty = ({ text }: { text: string }) => <p className="tk2-empty">{text}</p>;
 
 /* "6 h later", "2 days later" */
+/* "With X or a website" at the start of a line */
+const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const later = (h: number) => (h < 48 ? `${h} h` : `${+(h / 24).toFixed(1)} days`);
 
 /* The start page (Matej, 8 December 2026): no calls, everything from the cache (scripts/pulse/cache.ts tokenStart) */
@@ -111,7 +116,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   if (!address) return <Search def={def} />;
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (!allowReport(ip)) return <Search def={def} message="Too many reports from this address in 10 minutes. Try again shortly." />;
-  const r = await tokenReport(address, def);
+  const [r, odds] = await Promise.all([tokenReport(address, def), cached<{ traits: Traits; chasing?: Chasing }>(`odds:${def}`)]);
   if ("error" in r) return <Search def={def} message={r.error} />;
 
   const lp = r.launch.launchpadId ? launchpadName(r.launch.launchpadId) : null;
@@ -132,8 +137,40 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const int = (n: number) => n.toLocaleString("en-US");
   /* the outlook (alive tokens only): S(A + h) / S(A) on the cohort's curve, A = the grid hour at its age */
   const ol = r.outlook;
-  const atA = (a: number) => (a === 0 ? `Of ${cohortName} that had a real market` : `Of ${cohortName} still alive at ${gridLabel(a)}`);
-  const ageNote = ol ? (Math.abs(r.launch.ageHours - ol.from) > 0.05 ? ` (this token: ${hrs(r.launch.ageHours)}; the curve is read on whole hours)` : "") : "";
+  /* "Will it survive another day?" (13 December 2026, Matej): for a live token on its launchpad's curve, of the tokens
+   * alive at its age (grid hour A) how many were alive a day later (lib/server/token.ts dayLater; B is named when the
+   * grid has no A + 24 h). Plain counts, written as on Odds (per100); with fewer than MIN_ALIVE alive at A, or no tokens
+   * observed that long, "too few". Older than the curve, or no curve: one sentence, no chart and no list. */
+  const dl = r.dayLater;
+  const inCurve = hasCohort && s.alive && !!dl && dl.from <= r.beyond.lastShown;
+  const pastCurve = hasCohort && s.alive && !inCurve;
+  const dayOk = !!dl && dl.aliveAtA >= MIN_ALIVE && dl.to !== null && !!dl.n && dl.k !== null;
+  const fromWords = dl ? (dl.from === 0 ? `Of ${cohortName} that had a real market` : `Of ${cohortName} still alive at ${gridLabel(dl.from)}`) : "";
+  const toWords = dl && dl.to !== null ? (dl.to - dl.from === 24 ? "a day later" : `at ${gridLabel(dl.to)}`) : "";
+  const daySentence = dayOk ? `${fromWords}, ${per100({ k: dl!.k!, n: dl!.n! })} were still alive ${toWords}.` : `${fromWords}: too few tokens observed this long yet.`;
+  const dayInfo = dl ? `This token is ${hrs(r.launch.ageHours)} old; the curve is read on whole hours, from ${gridLabel(dl.from)}. It has a point every hour to 24 h and then every day${dl.to !== null && dl.to - dl.from !== 24 ? `, so a day after ${gridLabel(dl.from)} is read at ${gridLabel(dl.to)}` : ""}. k of n: of the sampled ${cohortName} alive at ${gridLabel(dl.from)} that were read long enough to reach the later age, how many were still alive then${dayOk ? `: ${kOfN({ k: dl.k!, n: dl.n! })}. ${ciText(shareOf(dl.k!, dl.n!))}` : "."}` : "";
+  const beyondKn = (x: { hours: number; k: number; n: number } | null, who: string) => (x ? `in our sample, ${kOfN(x)} ${who} were still alive at ${gridLabel(x.hours)}` : "we have no tokens observed that long yet");
+  const beyondSentence = (pastCurve || (!hasCohort && !r.graduated && known && r.launch.ageHours >= 168 && r.launch.launchpadId))
+    ? `Older than our curves reach: ${beyondKn(r.beyond.own ?? r.beyond.all, r.beyond.own ? cohortName : "tokens")}.`
+    : !hasCohort && !r.graduated ? `Outside our curves, which follow new launches on the launchpads we sample: ${beyondKn(r.beyond.all, "tokens")}.` : null;
+
+  /* How tokens like this one did: its launch traits in the Odds bands (pump.fun only, as Odds), from this report's own
+   * reads. GT Score and developer share were measured on Odds within 24 h of launch and both change later, so they are
+   * left out for a token older than 24 h. */
+  const lt = r.launchTraits;
+  const first24 = r.launch.ageHours < 24;
+  const bandsOf = (id: string) => (odds?.traits.traits.find((t) => t.id === id)?.bands ?? []) as TraitBand[];
+  const MOM: Record<string, string> = { "Under 1×": "below its first trade", "1–2×": "up 1–2×", "2–5×": "already up 2–5×", "Over 5×": "already up over 5×" };
+  const traitRows: TraitRow[] = inCurve && r.launch.launchpadId === "pump-fun" && odds ? [
+    first24 && lt.gt !== null ? traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}` }) : null,
+    traitRow({ id: "socials", name: "Socials", value: lt.socials === "xweb" ? "an X account or a website" : "no website, X, Telegram or Discord", band: socialsBand(lt.socials), bands: bandsOf("socials"), outcome: "ever had a real market", label: (b) => (b === "Has X or website" ? "with X or a website" : "with no socials") }),
+    lt.early !== null ? traitRow({ id: "early", name: "Early trading", value: `traded in ${lt.early} of its first 15 minutes`, band: earlyBand(lt.early), bands: bandsOf("early"), compare: ["0–2 min", "10–15 min"], outcome: "were still trading a day later", label: (b) => `traded in ${b.replace(" min", "")} of the first 15 minutes` }) : null,
+    first24 && lt.devShare !== null ? traitRow({ id: "dev", name: "Developer share", value: lt.devShare === 0 ? "the developer holds nothing" : `the developer holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, band: devBand(lt.devShare, lt.hasDeveloper), bands: bandsOf("dev"), outcome: "ever had a real market", label: (b) => `developer held ${b === "Over 5%" ? "over 5%" : b === "0%" ? "nothing" : "up to 5%"}`, clear: devPatternClear(bandsOf("dev")) }) : null,
+    lt.momentum !== null && odds.chasing ? traitRow({ id: "momentum", name: "Momentum", value: `at minutes 5–15 its price was ${lt.momentum.toFixed(1)}× its first trade`, band: momentumBand(lt.momentum), bands: odds.chasing.bands as TraitBand[], compare: ["2–5×", "Under 1×"], outcome: "doubled again", label: (b) => MOM[b] ?? b }) : null,
+  ].filter((x): x is TraitRow => x !== null) : [];
+  const MARK = { better: "✓", worse: "✗", none: "·" } as const;
+  const MARK_WORDS = { better: "the better group on Odds", worse: "the worse group on Odds", none: "no clear difference" } as const;
+
   /* The cohort card does not repeat the status (the Status KPI has it, Matej, 9 December 2026): its big number is the
    * cohort's, or the age at death. */
   const cohortHead = !s.everAlive
@@ -141,10 +178,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       ? { big: `${(100 - r.cohort.everAlivePct).toFixed(0)}%`, text: `of sampled ${cohortName} never had a real market by the ${defLabel(def)} definition either.` }
       : { big: "–", text: "We don't sample this launchpad yet, so there is no cohort to compare with." })
     : s.alive
-      ? (ol?.kind === "ok"
-        ? { big: pct(ol.head.share), text: `${atA(ol.from)}${ageNote}, this many were still alive ${later(ol.to - ol.from)} later:` }
-        : ol?.kind === "tooFew"
-          ? { big: "–", text: `${atA(ol.from)}${ageNote}: too few tokens observed this long yet (${ol.k} alive at ${gridLabel(ol.at)} so far).` }
+      ? (pastCurve ? { big: "", text: beyondSentence ?? "" }
+        : dl ? { big: dayOk ? per100({ k: dl.k!, n: dl.n! }) : "–", text: daySentence }
           : { big: "–", text: lp ? `No ${cohortName} curve to compare with yet.` : "We don't sample this launchpad yet, so there is no cohort to compare with." })
       : { big: `Died at ${hrs(s.lifetimeHours)}`, text: `Its last real trade came ${hrs(s.lifetimeHours)} after launch${r.cohort?.atDeath ? `; ${pct(r.cohort.atDeath.share)} of ${cohortName} were still alive at that age` : ""}.` };
 
@@ -179,13 +214,13 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     { q: "What is the volume half-life?", a: <p>{`We add up the hourly volume of its top pools (${v.hourPools.join(", ")}) and fit a straight line through the logarithm of each of the last 72 complete hours that had trades (the hour still running is left out). If the line slopes down and at least 24 hours had trades, the half-life is how long hourly volume takes to halve at that pace. If it slopes up, the card says “Volume growing”. It describes the last three days, not the future.`}</p> },
     { q: "Where do buys, sells and holders come from?", a: <p>Buys, sells, buyers and sellers per window are CoinGecko&apos;s counts for each of its top pools, added up (a wallet that trades in two pools counts in both). Holders, their trend and the distribution come from CoinGecko Token Info and its holders chart. Top traders are CoinGecko&apos;s top 50 wallets by realized PnL, where CoinGecko has them; &ldquo;fully exited&rdquo; means no balance left.</p> },
     { q: "What is “from peak”?", a: <p>For a coin listed on CoinGecko, the current price against its all-time high. Otherwise against the highest hourly close of its top pool that we can read (up to about 41 days back; from launch for a young token). With no trade in the last 72 hours there is no current price to compare, so the card says so.</p> },
-    { q: "How is “X% were still alive later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours) that were read long enough after creation to reach the later age, the share that was still alive then: k of n, with a 95% Wilson interval on the same counts. One launchpad, so no weights. A later age is shown only with at least ${MIN_ALIVE} tokens alive.`}</p> },
+    { q: "How is “still alive a day later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours) that were read long enough after creation to reach a day later, how many were still alive then, as k of n (written “31 in 100” from ${MIN_ALIVE} tokens alive). The curve has a point every hour up to 24 h and every day after that, so for a token under a day old the later age is the next day on the curve, and the sentence names it. One launchpad, so no weights. With fewer than ${MIN_ALIVE} tokens alive at its age, or none observed that long, the report says there are too few.`}</p> },
     { q: "Why is there no cohort for a graduated pump.fun token?", a: <p>When a pump.fun token graduates it moves to a PumpSwap pool. Most new PumpSwap pools in our sample are not graduated pump.fun tokens, so they are no cohort of graduates. We don&apos;t have a reliable cohort for graduated tokens yet.</p> },
     { q: "Why is there no age for some tokens?", a: <p>The age counts from the launch pool. For old tokens that pool is often no longer among the top pools CoinGecko lists, and many old pools carry the date CoinGecko re-indexed them. So when the oldest top pool is not a launchpad&apos;s, the report shows that pool&apos;s date instead of an age. A graduated pump.fun token shows its graduation only when CoinGecko gives the graduation time.</p> },
     { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the survival curves. Buyers are not visible in candles, so the buyer condition is not checked here. A token whose own pools show the definition's volume and trades in the last 24 h, still trading at its hourly pace in the last 6 h, is never called dead.`}</p> },
     { q: "Is this a forecast?", a: <p>No. Every number is a record of what happened: this token&apos;s own trades, and what happened to tokens like it in our sample. Not financial advice.</p> },
     { q: "How fresh is the report?", a: <p>{`Read live: ${v.calls} CoinGecko calls for this report (token and pools, Token Info, holders chart, top traders, minute and hourly candles${v.peak?.source === "ath" ? ", the coin's all-time high" : ""}). A response is reused for at most 60 seconds and never after that.`}</p> },
-  ].filter((f) => (young ? !/no age for some/.test(f.q) : !/still alive later/.test(f.q)) && (r.graduated || !/graduated pump.fun token/.test(f.q)));
+  ].filter((f) => (young ? !/no age for some/.test(f.q) : !/still alive a day later/.test(f.q)) && (r.graduated || !/graduated pump.fun token/.test(f.q)));
 
   return (
     <div className="content dz tk2">
@@ -241,18 +276,19 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
 
-      {/* c) launch cohort */}
+      {/* c) launch cohort; for a live token on its curve "Will it survive another day?" (13 December 2026) */}
       {hasCohort && (
         <section className="panel panel-pad tk2-cohort">
+          {s.alive && <h2 className="section-title tk2-q">Will it survive another day?</h2>}
           <div className="tk2-cohort-head">
             <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{lp ? <LaunchpadLabel id={r.launch.launchpadId!} size={16} /> : <b>{dexName(r.launch.dex)}</b>}<span className="kpi-sub">{`$${sym} · ${hrs(r.launch.ageHours)} old · launched ${utc(r.launch.createdAt)}`}</span></span>
             <span className="kicker">Launch cohort · {defLabel(def)}</span>
           </div>
+          {pastCurve ? <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{cohortHead.text}</p> : <>
           <div className="tk2-cohort-body">
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="tk2-big">{cohortHead.big}</span>
-              <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{cohortHead.text}</p>
-              {s.alive && ol?.kind === "ok" && <span className="src" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{`${kOfN(ol.head)} · a record, not a forecast`}<Info text={ciText(ol.head)} /></span>}
+              <p className="section-note" style={{ margin: 0, fontSize: 15 }}>{cohortHead.text}{inCurve && dayInfo ? <Info text={dayInfo} /> : null}</p>
             </div>
             <div className="tk2-peak">
               <span className="kicker">Peak since minutes 5–15<Info text="Highest price that held for two traded minutes, against the volume-weighted price of minutes 5–15 (the Odds rule)." /></span>
@@ -270,8 +306,33 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
             <SurvivalChart curves={[{ launchpad: r.launch.launchpadId ?? "all", pools: r.cohort.pools, everAlivePct: r.cohort.everAlivePct, points: r.cohort.points }]} height={220}
               marker={{ hours: Math.max(1, s.alive ? r.launch.ageHours : s.everAlive ? s.lifetimeHours : 1), label: `$${sym} · ${s.alive ? `you are here · ${hrs(r.launch.ageHours)}` : s.everAlive ? `died ${hrs(s.lifetimeHours)}` : "never alive"}` }} />
           )}
+          {inCurve && (
+            <div className="tk2-traits">
+              <h3 className="tk2-traits-head">How tokens like this one did<Info text={`This token's launch traits, placed in the groups Odds measured on pump.fun tokens (${defLabel(def)} definition). ✓: its group did better than the other end by the Odds rule; ✗: worse; ·: no clear difference, or a group Odds does not compare. Read from this report's own Token Info and minute candles, no extra call.${first24 ? "" : " GT Score and developer share are left out after a token's first 24 h: Odds measured them near launch, and both change later."}`} /></h3>
+              {r.launch.launchpadId !== "pump-fun" ? <p className="kpi-sub" style={{ margin: 0 }}>{`The traits on Odds are measured on pump.fun tokens only, so there is nothing to compare a ${lp ?? "token of this launchpad"} token with yet.`}</p>
+                : traitRows.length ? (
+                  <ul className="tk2-trait-list">
+                    {traitRows.map((t) => (
+                      <li key={t.id} className="tk2-trait" data-mark={t.mark}>
+                        <span className="tk2-mark" role="img" aria-label={MARK_WORDS[t.mark]}>{MARK[t.mark]}</span>
+                        <span className="tk2-trait-text">
+                          <span><b>{t.name}</b>{`: ${t.value}`}</span>
+                          <span className="tk2-trait-share">{`${cap1(t.band)}: ${t.share} ${t.outcome}${t.other ? ` · ${t.other.band}: ${t.other.share}` : ""}`}{t.note ? <Info text={`· because: ${t.note}.`} /> : null}</span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="kpi-sub" style={{ margin: 0 }}>None of its launch traits can be read here yet.</p>}
+              <span className="src">What happened to similar tokens in our sample. Not a forecast.</span>
+            </div>
+          )}
+          </>}
           {r.cohort && <span className="src">{`${cohortName} · ${defLabel(def)} · sample n=${int(r.cohort.pools)}${r.sampleDays ? ` · launched ${r.sampleDays.first.slice(0, 10)} to ${r.sampleDays.last.slice(0, 10)}` : ""}${r.cohort.observedHours ? ` · ${observedFor(r.cohort.observedHours)}` : ""}`}</span>}
         </section>
+      )}
+
+      {!hasCohort && beyondSentence && (
+        <section className="panel panel-pad tk2-beyond"><p className="section-note" style={{ margin: 0, fontSize: 15 }}>{beyondSentence}</p></section>
       )}
 
       {/* d) price and volume, full width */}

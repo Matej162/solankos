@@ -3,7 +3,7 @@ import { useState } from "react";
 import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { Info, Tooltip } from "@/components/Tooltip";
 import { LaunchHour } from "@/components/OddsParts";
-import { GT_SCORE_SHORT, gapText, traitCompare, TRAIT_RULE, type TraitBand } from "@/lib/core/odds";
+import { GT_SCORE_SHORT, gapText, per100, traitCompare, TRAIT_RULE, type TraitBand } from "@/lib/core/odds";
 import { pcOf } from "@/lib/core/insight";
 import { fmtLiquidity } from "@/lib/core/liquidity";
 import { defLabel } from "@/lib/core/survival-rules";
@@ -29,22 +29,7 @@ const ratioOk = (gap: number | null, lowerK: number) => gap !== null && lowerK >
 const about = (gap: number) => `about ${gap >= 1.95 ? Math.round(gap) : gapText(gap).replace("×", "")}×`;
 /* a sentence starts with a capital, except the brand pump.fun */
 const cap = (s: string) => (s.startsWith("pump.fun") ? s : s.charAt(0).toUpperCase() + s.slice(1));
-/* two significant figures: 196 → 200, 1,176 → 1,200 */
-const sig2 = (v: number) => { const m = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / m) * m; };
-
-/**
- * A share in plain counts (13 December 2026, Matej): "12 in 100" from 9.5 %, "about 4 in 100" from 1 %, "about 1 in 200"
- * under 1 %; with fewer than TRAIT_RULE.minBestAlive hits the plain count ("3 of 1,234"), with none "none of n".
- */
-function per100(b: { k: number; n: number; pct: number | null }) {
-  if (!b.n) return "–";
-  if (b.k === 0) return `none of ${big(b.n)}`;
-  if (b.k < TRAIT_RULE.minBestAlive) return kOfN(b.k, b.n);
-  const p = b.pct ?? (b.k / b.n) * 100;
-  if (p >= 9.5) return `${Math.round(p)} in 100`;
-  if (p >= 1) return `about ${Math.round(p)} in 100`;
-  return `about 1 in ${big(sig2(100 / p))}`;
-}
+/* shares in plain counts ("12 in 100"): per100 in lib/core/odds.ts, shared with the Token report */
 
 /* "Which launchpad?" went on 13 December 2026 (Matej): the ladder by launchpad above the tabs answers it */
 type Tab = "late" | "traits";
@@ -127,6 +112,20 @@ function Late({ data, launches }: { data: Chasing; launches?: Chasing }) {
       </div>
       <p className="dz-lead">{lateSentence(up, down)}</p>
       {shown.length ? <Bars rows={shown.map((b) => ({ key: b.label, label: LATE_LABEL[b.label] ?? b.label, pct: b.pct ?? 0, k: b.k, n: b.n, best: cmp.best === b && cmp.gap !== null }))} /> : null}
+    </>
+  );
+}
+
+/** The Overview card (13 December 2026, Matej: in place of SOL ETF): the same answer and bars as the tab, pump.fun only. */
+export function LateBrief({ data }: { data: Chasing }) {
+  const band = (label: string) => data.bands.find((b) => b.label === label)!;
+  const up = band("2–5×"), down = band("Under 1×");
+  const cmp = traitCompare([up, down], "ever");
+  const shown = [up, down].filter((b) => b.n >= TRAIT_RULE.minBand);
+  return (
+    <>
+      <p className="ex-lead">{lateSentence(up, down)}</p>
+      {shown.length ? <div style={{ marginTop: "auto" }}><Bars rows={shown.map((b) => ({ key: b.label, label: LATE_LABEL[b.label] ?? b.label, pct: b.pct ?? 0, k: b.k, n: b.n, best: cmp.best === b && cmp.gap !== null }))} /></div> : null}
     </>
   );
 }

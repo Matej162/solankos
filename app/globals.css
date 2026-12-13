@@ -811,6 +811,18 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .tk2-origin { display: inline-flex; align-items: center; margin: 0; font-size: 12.5px; color: var(--muted); }
 .tk2-cohort { display: flex; flex-direction: column; gap: 14px; box-shadow: inset 0 2px 0 0 var(--acc); }
 .tk2-cohort-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* Token report, "Will it survive another day?" (13 December 2026): the question, the trait list, the one sentence beyond the curves */
+.tk2-q { margin: 0; }
+.tk2-traits { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tk2-traits-head { margin: 0; display: inline-flex; align-items: center; font: 600 14px/1.3 var(--font-geist), sans-serif; color: var(--text); }
+.tk2-trait-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tk2-trait { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 13.5px; line-height: 1.45; color: var(--text2); }
+.tk2-trait b { color: var(--text); font-weight: 600; }
+.tk2-mark { font: 700 14px/1.45 var(--font-geist), sans-serif; text-align: center; color: var(--dim); }
+.tk2-trait[data-mark="better"] .tk2-mark { color: var(--up); }
+.tk2-trait[data-mark="worse"] .tk2-mark { color: var(--down); }
+.tk2-trait-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tk2-trait-share { display: inline-flex; align-items: center; flex-wrap: wrap; font-size: 12.5px; color: var(--dim); }
 .tk2-cohort-body { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; }
 .tk2-big { font-size: 44px; font-weight: 700; letter-spacing: -0.02em; background: var(--sol-gradient); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
 .tk2-peak { display: flex; flex-direction: column; gap: 6px; border-left: 1px solid var(--line); padding-left: 20px; }
