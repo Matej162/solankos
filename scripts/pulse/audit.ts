@@ -440,7 +440,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   /* 13 December 2026 (Matej): no "More"; Launch hour, After graduation and Developer wallet share are cards under the
    * tabs; the buying-late tab opens with a question and plain band names; bars stand on a labelled axis; the whole GT
    * Score text is in the Q&A */
-  expect.push({ path: "/odds", what: "ladder, two tabs, cards under them", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "You buy at minutes 5–15. Does the price you pay double later?", "<h3>Does the launch hour matter?</h3>", "<h3>Does the price keep rising after graduation?</h3>", "<h3>Does it matter how much the developer holds?</h3>", 'class="od-axis"', 'class="od-grid"', "What is the GT Score?", "Momentum, not advice.", "the share that ever had a real market changes by hour"], mustNot: ["Which launchpad?", "More: launch hour", "2–5× above first price", "below first price<", "<h3>Launch hour</h3>", "too few graduates yet (a row needs"] });
+  expect.push({ path: "/odds", what: "ladder, two tabs, cards under them", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "You buy at minutes 5–15. Does the price you pay double later?", "<h3>Does the launch hour matter?</h3>", "<h3>Does the price keep rising after graduation?</h3>", "<h3>Does it matter how much the developer holds?</h3>", 'class="od-axis"', "What is the GT Score?", "Momentum, not advice.", "the share that ever had a real market changes by hour"], mustNot: ["Which launchpad?", "More: launch hour", "2–5× above first price", "below first price<", "<h3>Launch hour</h3>", "too few graduates yet (a row needs"] });
   /* 13 December 2026 (Matej, a round for clarity): bars on a fixed 0–100 % axis (the trait blocks render on a tab click,
    * so their question titles are not in the server HTML; the developer card is) */
   expect.push({ path: "/odds", what: "Odds: 0–100 % axis", must: [">100%</span>"], mustNot: [] });
@@ -605,18 +605,17 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     const pcOf = (v: number) => (v === 0 ? "0%" : v < 0.995 ? `${v.toFixed(2)}%` : v < 9.95 ? `${v.toFixed(1)}%` : `${v.toFixed(0)}%`);
     const ratio = gap !== null && lo.k >= 10 ? ` (about ${gap >= 1.95 ? Math.round(gap) : gap.toFixed(1)}× as often)` : "";
     void gapOf;
-    /* 13 December 2026: the better band first, so a reversed direction reads right */
-    const word = (b: typeof up) => (b === up ? "tokens already pumping" : "tokens already falling");
-    /* 13 December 2026 (Matej): a 10×10 grid per band with its own line ("12 in 100 doubled again"), one line under them */
+    /* shares in plain counts, as the page (per100 in components/OddsTabs.tsx) */
     const sig2 = (v: number) => { const m = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / m) * m; };
     const loc = (v: number) => Math.round(v).toLocaleString("en-US");
     const per100 = (k: number, n: number, pct: number) => (!n ? "–" : k === 0 ? `none of ${loc(n)}` : k < 5 ? `${loc(k)} of ${loc(n)}` : pct >= 9.5 ? `${Math.round(pct)} in 100` : pct >= 1 ? `about ${Math.round(pct)} in 100` : `about 1 in ${loc(sig2(100 / pct))}`);
-    const capW = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
-    const lines = [[up, "Already up 2–5× when you buy"], [down, "Already below its first trade"]].filter(([b]) => (b as typeof up).n >= 30)
-      .map(([b, name]) => { const x = b as typeof up; return `<b>${name}</b>: ${per100(x.k, x.n, x.pct)} doubled again.`; });
-    const summary = !ok ? "Too few tokens yet to compare the two groups" : hi.k < 5 ? "No clear difference yet: the better group needs 5 tokens that doubled again."
-      : ratio ? `${capW(word(hi))} doubled ${ratio.replace(/^ \(| as often\)$/g, "")} as often.` : `${capW(word(hi))} doubled more often; the other group has too few that doubled for a reliable ratio.`;
-    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: grid lines and summary${ratio ? " with ratio" : ""}`, must: [...lines, summary], mustNot: ratio ? [] : ["× as often."] });
+    /* 13 December 2026 (Matej): bars again; one answer under the question, the better group first */
+    const WHO = (b: typeof up) => (b === up ? "already pumping" : "already falling");
+    const shares = `${per100(hi.k, hi.n, hi.pct)} versus ${per100(lo.k, lo.n, lo.pct)}`;
+    const answer = !ok ? "Too few tokens yet to compare the two groups" : hi.k < 5 ? "No clear difference yet: the better group needs 5 tokens that doubled again."
+      : ratio ? `Buying a token that was ${WHO(hi)} was ${ratio.replace(/^ \(| as often\)$/g, "")} more likely to double than buying one that was ${WHO(lo)}: ${shares}.`
+      : `Tokens ${WHO(hi)} doubled more often than tokens ${WHO(lo)} (${shares}), but the other group has too few that doubled for a reliable ratio.`;
+    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: answer sentence${ratio ? " with ratio" : ""}`, must: [answer], mustNot: ["doubled again.</p>", "as often.</p>"] });
   }
 }
 

@@ -15,7 +15,7 @@ import type { Chasing, ChasingBand, LotteryRow, PoolLiquidity, Traits } from "@/
  * 13 December 2026 (Matej, a round for clarity): every card's title is a question and its first sentence a short answer
  * that says what "better" measures (ever had a real market, doubled, still trading a day later). Every number comes
  * from the existing cache; every sentence is built from it on each render, nothing is typed in by hand (the conditions
- * are in per100, findingSentence, lateSummary, afterSentence, devSentence and LaunchHour).
+ * are in per100, findingSentence, lateSentence, afterSentence, devSentence and LaunchHour).
  */
 
 const big = (v: number) => Math.round(v).toLocaleString("en-US");
@@ -62,7 +62,7 @@ function Bars({ rows }: { rows: BarRow[] }) {
         return (
           <div key={r.key} className="od-hbar">
             <div className="od-hbar-top"><span>{r.label}</span><span className="od-hbar-val"><b>{pc(r.pct)}</b>{r.tip ? <Tooltip text={r.tip}><span tabIndex={0}>{count}</span></Tooltip> : count}</span></div>
-            <span className="od-track"><span className="od-bar" data-best={r.best || undefined} style={{ width: `${Math.max(0.5, Math.min(100, r.pct))}%` }} /></span>
+            <span className="od-track"><span className="od-bar" data-best={r.best || undefined} style={{ width: r.pct > 0 ? `max(3px, ${Math.min(100, r.pct)}%)` : 0 }} /></span>
           </div>
         );
       })}
@@ -88,35 +88,28 @@ function findingSentence(bands: TraitBand[], subject: (b: TraitBand) => string, 
   return `${cap(subject(c.best))} ${verb} ${per100(c.best)} times; ${other(c.worst)}, ${per100(c.worst)}${ratioOk(c.gap, c.worstAlive ?? 0) ? ` (${about(c.gap!)} as often)` : ""}.`;
 }
 
-/* ---------- 1) Does buying late pay? (Chasing the pump): one 10×10 grid per band, "per 100 tokens" ---------- */
-const LATE_LABEL: Record<string, string> = { "2–5×": "Already up 2–5× when you buy", "Under 1×": "Already below its first trade" };
-const LATE_SUBJECT: Record<string, string> = { "2–5×": "tokens already pumping", "Under 1×": "tokens already falling" };
-
-/** 100 squares, filled row by row: as many as the share in percent, the last one in part (0.51 % → half a square). */
-function Per100({ pct, label }: { pct: number; label: string }) {
-  return (
-    <div className="od-grid" role="img" aria-label={`${label}: ${pc(pct)}, ${pct < 1 ? "less than one" : Math.round(pct)} of 100 squares filled`}>
-      {Array.from({ length: 100 }, (_, i) => {
-        const f = Math.max(0, Math.min(1, pct - i));
-        return <span key={i} data-full={f >= 1 || undefined} style={f > 0 && f < 1 ? ({ "--f": `${(f * 100).toFixed(0)}%` } as React.CSSProperties) : undefined} data-part={f > 0 && f < 1 || undefined} />;
-      })}
-    </div>
-  );
-}
+/* ---------- 1) Does buying late pay? (Chasing the pump): two bars, as the survival blocks (13 December 2026, Matej) ---------- */
+const LATE_LABEL: Record<string, string> = { "2–5×": "Already up 2–5× when you buy", "Under 1×": "Already below its first trade when you buy" };
+const LATE_WHO: Record<string, string> = { "2–5×": "already pumping", "Under 1×": "already falling" };
 
 /**
- * The line under the grids. Conditions, in order:
+ * The answer under the question. Conditions, in order:
  *  - fewer than two bands with TRAIT_RULE.minBand tokens: "too few tokens";
  *  - the better band under TRAIT_RULE.minBestAlive tokens that doubled: "no clear difference yet";
- *  - the ratio passes (as findingSentence): "{better} doubled about N× as often";
- *  - else: "{better} doubled more often", and why there is no ratio.
+ *  - the ratio passes (as findingSentence: both bands >= 5 doubled, the lower >= MIN_LOWER_FOR_RATIO): "Buying a token
+ *    that was {better} was about N× more likely to double than buying one that was {worse}: 12 in 100 versus about 1 in 190";
+ *  - else: the better band doubled more often, both shares, and why there is no ratio.
+ * The better band comes first, so a reversed direction reads right.
  */
-function lateSummary(up: ChasingBand, down: ChasingBand) {
+function lateSentence(up: ChasingBand, down: ChasingBand) {
   const c = traitCompare([up, down], "ever");
   if (c.shown.length < 2 || !c.best || !c.worst) return `Too few tokens yet to compare the two groups: a group needs ${TRAIT_RULE.minBand} tokens.`;
   if (c.bestAlive < TRAIT_RULE.minBestAlive) return `No clear difference yet: the better group needs ${TRAIT_RULE.minBestAlive} tokens that doubled again.`;
-  const who = cap(LATE_SUBJECT[c.best.label] ?? c.best.label);
-  return ratioOk(c.gap, c.worstAlive ?? 0) ? `${who} doubled ${about(c.gap!)} as often.` : `${who} doubled more often; the other group has too few that doubled for a reliable ratio.`;
+  const hi = LATE_WHO[c.best.label] ?? c.best.label, lo = LATE_WHO[c.worst.label] ?? c.worst.label;
+  const shares = `${per100(c.best)} versus ${per100(c.worst)}`;
+  return ratioOk(c.gap, c.worstAlive ?? 0)
+    ? `Buying a token that was ${hi} was ${about(c.gap!)} more likely to double than buying one that was ${lo}: ${shares}.`
+    : `Tokens ${hi} doubled more often than tokens ${lo} (${shares}), but the other group has too few that doubled for a reliable ratio.`;
 }
 
 function Late({ data, launches }: { data: Chasing; launches?: Chasing }) {
@@ -124,27 +117,16 @@ function Late({ data, launches }: { data: Chasing; launches?: Chasing }) {
   const c = who === "all" && launches ? launches : data;
   const band = (label: string) => c.bands.find((b) => b.label === label)!;
   const up = band("2–5×"), down = band("Under 1×");
+  const cmp = traitCompare([up, down], "ever");
   const shown = [up, down].filter((b) => b.n >= TRAIT_RULE.minBand);
   return (
     <>
       <div className="dz-block-head">
-        <p className="od-question" style={{ flex: "1 1 320px" }}>You buy at minutes 5–15. Does the price you pay double later?<Info text={`First price: the opening price of the first traded minute (within 2 minutes of launch). Your price: the volume-weighted price of minutes 5–15. Doubled: the price later reached twice your price while the token was still on its launch curve (before graduation; a peak that held two traded minutes). Each grid is 100 tokens of the group: a filled square is one that doubled. k of n: tokens that doubled of the tokens in the group${c.weighted ? "; shares weighted by launches" : ""}. ${c.weighted ? "All launchpads except PumpSwap" : "pump.fun"}, n=${big(c.measured)}. Momentum, not advice.`} /></p>
+        <p className="od-question" style={{ flex: "1 1 320px" }}>You buy at minutes 5–15. Does the price you pay double later?<Info text={`First price: the opening price of the first traded minute (within 2 minutes of launch). Your price: the volume-weighted price of minutes 5–15. Doubled: the price later reached twice your price while the token was still on its launch curve (before graduation; a peak that held two traded minutes). k of n: tokens that doubled of the tokens in the group${c.weighted ? "; shares weighted by launches" : ""}. ${c.weighted ? "All launchpads except PumpSwap" : "pump.fun"}, n=${big(c.measured)}. Momentum, not advice.`} /></p>
         {launches && <span className="dz-head-right"><span className="dz-seg"><button data-on={who === "pump"} onClick={() => setWho("pump")}>pump.fun</button><button data-on={who === "all"} onClick={() => setWho("all")}>All launchpads</button></span></span>}
       </div>
-      {shown.length ? (
-        <div className="od-late">
-          {shown.map((b) => (
-            <div key={b.label} className="od-late-band">
-              <p className="od-late-line"><b>{LATE_LABEL[b.label] ?? b.label}</b>{`: ${per100(b)} doubled again.`}</p>
-              <div className="od-late-body">
-                <Per100 pct={b.pct ?? 0} label={LATE_LABEL[b.label] ?? b.label} />
-                <div className="od-late-num"><b>{pc(b.pct ?? 0)}</b><span className="mono">{kOfN(b.k, b.n)}</span></div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
-      <p className="dz-lead">{lateSummary(up, down)}</p>
+      <p className="dz-lead">{lateSentence(up, down)}</p>
+      {shown.length ? <Bars rows={shown.map((b) => ({ key: b.label, label: LATE_LABEL[b.label] ?? b.label, pct: b.pct ?? 0, k: b.k, n: b.n, best: cmp.best === b && cmp.gap !== null }))} /> : null}
     </>
   );
 }
