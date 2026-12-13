@@ -111,7 +111,10 @@ const CATCHUP_CALLS = 4_000;
 const failed: string[] = [];
 /* steps that stopped early on purpose (lifetimes at the day's call limit, exit 3): a warning and a red run */
 const warned: string[] = [];
-function step(script: string, args: string[] = [], warnCode?: number) {
+/* steps whose failure is only a warning (13 December 2026, Matej: the SOL ETF step; ETF left the pages, its capture goes
+ * on): a ::warning:: and a line in the job summary, the run stays green */
+const soft: string[] = [];
+function step(script: string, args: string[] = [], warnCode?: number, softFail = false) {
   const started = new Date().toISOString();
   const result = spawnSync(process.execPath, [tsx, script, ...args], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: process.env });
   const output = `\n=== ${script} ${args.join(" ")} ${started} → exit ${result.status}\n${result.stdout ?? ""}${result.stderr ?? ""}`;
@@ -119,6 +122,7 @@ function step(script: string, args: string[] = [], warnCode?: number) {
   /* In GitHub Actions the step output goes to the job log too (the scripts never print keys). */
   console.log(process.env.GITHUB_ACTIONS ? output : `${script} ${args.join(" ")}: exit ${result.status}`);
   if (warnCode !== undefined && result.status === warnCode) warned.push(script);
+  else if (result.status !== 0 && softFail) soft.push(`${script} (exit ${result.status})`);
   else if (result.status !== 0) failed.push(`${script} ${args.join(" ")}`.trim());
 }
 
@@ -156,7 +160,7 @@ for (const [i, w] of plan.catchups.entries()) {
 }
 step("scripts/pulse/survival.ts");
 step("scripts/pulse/insights.ts");
-step("scripts/pulse/etf.ts");
+step("scripts/pulse/etf.ts", [], undefined, true);
 step("scripts/pulse/market.ts");
 /* One-off: the reconstructed meme coin history (about 51 calls), only while the database has none. */
 {
@@ -201,6 +205,11 @@ if (warned.length) {
   console.log(`::warning::${text}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n**Warning:** ${text}\n`);
   process.exitCode = 1;
+}
+if (soft.length) {
+  const text = `${soft.join(", ")} failed; SOL ETF is no longer on the pages, so the run stays green (the step tries again next run)`;
+  console.log(`::warning::${text}`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n**Warning:** ${text}\n`);
 }
 if (failed.length) {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n**Failed steps:** ${failed.join(", ")}\n`);

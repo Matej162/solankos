@@ -20,8 +20,8 @@ const usd = (v: number | null | undefined, digits = 2) => (v === null || v === u
 const change = (v: number | null | undefined, unit = "%") =>
   v === null || v === undefined || !Number.isFinite(v) ? <span style={{ color: "var(--dim)" }}>–</span> : <span className={v >= 0 ? "up" : "down"}>{v >= 0 ? "▲" : "▼"} {Math.abs(v).toFixed(unit === " pts" ? 2 : 1)}{unit}</span>;
 
-/** The market around the sample (moved from the Overview on 4 December 2026): SOL, memecoins, stablecoins, ETF flows,
- * meme dominance, the Degen Index parts and the movers. The Overview's market strip links here. */
+/** The market around the sample (moved from the Overview on 4 December 2026): SOL, memecoins, stablecoins,
+ * meme dominance (SOL ETF left on 13 December 2026), the Degen Index parts and the movers. The Overview's market strip links here. */
 export default async function MarketPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [o, movers] = await Promise.all([overview(def), memeMovers()]);
@@ -44,7 +44,7 @@ export default async function MarketPage() {
       <header className="page-head">
         <div>
           <h1 className="page-title">Market</h1>
-          <p className="page-sub">SOL, Solana memecoins, stablecoins and ETF flows around the new-token sample.</p>
+          <p className="page-sub">SOL, Solana memecoins and stablecoins around the new-token sample.</p>
         </div>
       </header>
 
@@ -66,11 +66,6 @@ export default async function MarketPage() {
               <span className="kicker">Stablecoins<Info text="USDC + USDT issued on Solana (SPL supply), not their market cap on all chains." /></span>
               <span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span className="ov-logo-pair"><TokenLogo src={o.logos.usdc} symbol="USDC" size={20} /><TokenLogo src={o.logos.usdt} symbol="USDT" size={20} /></span>{usd(o.supply)}</span>
               <span className="kpi-sub">{change(o.stableChange)} 1d</span>
-            </div>
-            <div className="kpi">
-              <span className="kicker">SOL ETF net flow</span>
-              <span className={`kpi-value ${o.etfLatest && o.etfLatest.total.flow.value! > 0 ? "up" : o.etfLatest && o.etfLatest.total.flow.value! < 0 ? "down" : ""}`}>{o.etfLatest ? (o.etfLatest.total.flow.value === 0 ? "$0" : `${o.etfLatest.total.flow.value! > 0 ? "+" : "−"}${usd(Math.abs(o.etfLatest.total.flow.value!))}`) : "–"}</span>
-              <span className="kpi-sub">{o.etfLatest ? new Date(o.etfLatest.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "no published day"}</span>
             </div>
             <div className="kpi">
               <span className="kicker">Sampled today<Info text={`Today's sample (every capture window of the last ~24 h, every launchpad except PumpSwap): tokens one hour old or more, and how many of them were still alive one hour after launch${cohort ? ` (${cohort.alive1hPct !== null ? `${cohort.alive1hPct.toFixed(1)}% weighted by launches` : "too few alive for a share"}; ${sampleText(cohort)})` : ""}.`} /></span>
@@ -146,7 +141,7 @@ export default async function MarketPage() {
         { q: "Why is part of the memecoin chart dashed?", a: <p>{o.recon ? `Before our daily record started, the history is rebuilt from today's top ${o.recon.top} memecoins (${o.recon.date}; they were ${o.recon.coveragePct}% of the category that day), so it understates the past. From ${o.measuredFrom ?? "the first daily record"} the line is the category's own daily value.` : "Before our daily record started, the history is rebuilt from today's largest memecoins and understates the past."}</p> },
         { q: "What is the Degen Index?", a: <p>A planned daily score of launch activity and survival. The combined score is not published yet; the card shows its parts: launches indexed in the latest capture, the share alive at 24 h and the share that graduated, each from the latest capture window that has it.</p> },
         { q: "What is “sampled today”?", a: <p>{cohort ? `Our random sample of new launches over every capture window of the last ~24 h (every launchpad except PumpSwap): ${sampleText(cohort)}, counting tokens at least an hour old. The share alive at 1 h is weighted by launches per launchpad.` : "Our latest daily random sample of new launches; none yet."}</p> },
-        { q: "Where does the data come from?", a: <p>Market data from the CoinGecko API (prices, categories, on-chain supply), SOL ETF flows from SoSoValue, and survival figures from our own daily sample.</p> },
+        { q: "Where does the data come from?", a: <p>Market data from the CoinGecko API (prices, categories, on-chain supply), and survival figures from our own daily sample.</p> },
       ]} />
     </div>
   );

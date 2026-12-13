@@ -11,7 +11,7 @@ import { solChart } from "@/lib/server/coingecko";
 import { defFrom, overview, siteUrl } from "@/lib/server/overview";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { MIN_ALIVE } from "@/lib/core/best";
-import { d, hrs, num, oddsPost, pctChange, share, signed, usd, weekFacts, type Week } from "@/lib/server/weekly";
+import { d, hrs, num, oddsPost, pctChange, share, signed, weekFacts, type Week } from "@/lib/server/weekly";
 import { defLabel } from "@/lib/core/survival-rules";
 
 export const metadata: Metadata = {
@@ -37,7 +37,7 @@ export default async function WeeklyPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [facts, o, month] = await Promise.all([weekFacts(def), overview(def), solChart("1M")]);
   if (!facts) return <div className="content"><h1 className="page-title">Weekly report</h1><p className="section-note">No computed data yet.</p></div>;
-  const { w, c, end, title, days, covered, launchTotal, etfWeek, etfPublished, etfSum, never } = facts;
+  const { w, c, end, title, days, covered, launchTotal, never } = facts;
   const p = w.previous;
   const wow = comparable(c, p);
   /* Every number ends on the same closed UTC day: the sample week is [from, to), and the market is read at "to"
@@ -57,13 +57,6 @@ export default async function WeeklyPage() {
   const memeNow = memeThenPoint?.reconstructed && !memeNowPoint?.reconstructed ? (reconAtEnd && reconAtEnd.t >= weekAgo ? reconAtEnd.v : null) : memeNowPoint?.v ?? null;
   const domNow = memeNowPoint && !memeNowPoint.reconstructed && capNow ? (memeNowPoint.v / capNow) * 100 : null;
   const domThen = memeThenPoint && !memeThenPoint.reconstructed && capThen ? (memeThenPoint.v / capThen) * 100 : null;
-  /* a published 0 (every fund reported no flows) is a day without flows; only an unpublished day is a gap (8 December 2026) */
-  const etfZero = etfPublished.filter((x) => x.total.flow.value === 0).length;
-  const etfOther = etfWeek.length - etfPublished.length;
-  const etfOut = etfPublished.filter((x) => x.total.flow.value! < 0).length;
-  /* net assets at the week's end: the last day of the week with published net assets */
-  const assetsDay = [...etfWeek].reverse().find((x) => x.total.assets?.value != null) ?? null;
-  const money = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : `$${(v / 1e6).toFixed(1)}M`);
   const r2 = c.lottery.reached.find((x) => x.multiple === 2), r10 = c.lottery.reached.find((x) => x.multiple === 10);
 
   /* "6 of 7 days captured": the days the "Launches per day" chart fills (a capture window dated by its middle); under 7 the week is partial */
@@ -76,7 +69,6 @@ export default async function WeeklyPage() {
     `Solana memecoins, ${range}:`,
     never !== null ? `${share(never)} of new tokens never got a real market (n=${num(c.sampled)}, ${defLabel(def)}).` : null,
     median !== null ? `Median lifetime: ${hrs(median)}.` : null,
-    etfPublished.length ? `SOL ETFs: ${usd(etfSum)}.` : null,
     `Data by CoinGecko API, via Solana Pulse ${siteUrl()}/weekly`,
   ].filter(Boolean).join(" ");
 
@@ -86,12 +78,11 @@ export default async function WeeklyPage() {
     death: median !== null ? `Kill zone: half of the new tokens that ever had a real market were dead within ${hrs(median)} (median lifetime, ${num(c.deaths)} deaths observed).` : null,
     odds: oddsPost(c.lottery.measured, r2, r10),
     market: solNow && solThen ? `SOL ${signed(pctChange(solNow, solThen))} on the week to $${solNow.toFixed(2)} at the close of ${d(new Date(end - 86_400_000).toISOString())}${memeNow && memeThenPoint ? `; Solana memecoins ${signed(pctChange(memeNow, memeThenPoint.v))}${memeThenPoint.reconstructed ? " (top 50, reconstructed)" : ""}` : ""}${domNow !== null ? (domThen !== null ? `; meme dominance ${domThen.toFixed(1)}% → ${domNow.toFixed(1)}% of SOL` : `; meme dominance ${domNow.toFixed(1)}% of SOL`) : ""}.` : null,
-    etf: etfWeek.length ? `Spot SOL ETFs: ${etfPublished.length ? `${usd(etfSum)} net over ${etfPublished.length} published days` : "no published day"}${etfZero ? `; ${etfZero} day${etfZero > 1 ? "s" : ""} without flows` : ""}${etfOther ? `; ${etfOther} not published` : ""} (SoSoValue).` : null,
   };
   const posts = [
     `Solana Pulse weekly, ${range}${capturedText ? ` · ${capturedText}` : ""}: how many new Solana tokens survive, from a daily random sample of every launchpad.`,
-    lines.pulse, lines.death, lines.odds, lines.market, lines.etf,
-    `Data by @coingecko API and SoSoValue. Method and live curves on Solana Pulse.`,
+    lines.pulse, lines.death, lines.odds, lines.market,
+    `Data by @coingecko API. Method and live curves on Solana Pulse.`,
   ].filter((x): x is string => !!x);
 
   /* launches per day: weekend purple, weekdays grey; the tallest day sets the scale */
@@ -200,20 +191,6 @@ export default async function WeeklyPage() {
             {kz && kz.deathsObserved ? `${share(within(1))} of observed deaths came within the first hour (n=${num(kz.deathsObserved)})` : "No death observed this week yet."}
           </span>
         </div>
-        <div className="wk-card">
-          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Solana ETF funds<Info text="US spot SOL ETFs, SoSoValue. SoSoValue publishes trading days only: weekends have no flow. A published 0 is a day without flows; net assets are the last published day of the week." /></span>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
-            <span className={`wk-mid ${etfSum > 0 ? "up" : etfSum < 0 ? "down" : ""}`}>{etfPublished.length ? usd(etfSum) : "–"}</span>
-            <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>SOL ETF net flow this week</span>
-          </div>
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            {([
-              ["Published days", `${etfPublished.length}${etfZero ? ` (${etfZero} without flows)` : ""}${etfOther ? `, ${etfOther} not published` : ""}`],
-              ["Outflow days", String(etfOut)],
-              [`Net assets${assetsDay ? `, ${d(assetsDay.date)}` : ""}`, assetsDay ? money(assetsDay.total.assets!.value!) : "–"],
-            ] as const).map(([k, v]) => (<div key={k} className="wk-kv"><span>{k}</span><b className="mono">{v}</b></div>))}
-          </div>
-        </div>
       </section>
 
       <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -253,7 +230,7 @@ export default async function WeeklyPage() {
         { q: "Why is there no week-over-week change?", a: <p>Every number comes from the daily capture, which started on 1 Dec 2026, so the previous week has no sample of its own yet. Changes appear once two whole weeks of daily capture exist.</p> },
         { q: "Why is no launchpad named the best of the week?", a: <p>{`A week is too short for that: a share of tokens ever alive mostly measures how many tokens a launchpad lets trade in the first minutes. The table shows what lasts instead: alive at 24 h, and how many 24 h survivors reach day 7, each only with at least ${MIN_ALIVE} tokens behind it.`}</p> },
         { q: "Can I post the thread?", a: <p>Yes: every post is built from the numbers on this page, with the data sources named. Copy a post or the whole thread.</p> },
-        { q: "Where does the data come from?", a: <p>New launches come from our daily random sample (CoinGecko on-chain, weighted by launches, PumpSwap left out); market data from the CoinGecko API at the week&apos;s end; SOL ETF flows from SoSoValue.</p> },
+        { q: "Where does the data come from?", a: <p>New launches come from our daily random sample (CoinGecko on-chain, weighted by launches, PumpSwap left out); market data from the CoinGecko API at the week&apos;s end.</p> },
       ]} />
     </div>
   );

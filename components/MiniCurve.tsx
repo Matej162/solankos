@@ -39,6 +39,17 @@ export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highli
   const y = (v: number) => r1(pad.t + (1 - Math.min(v, top) / top) * (height - pad.t - pad.b));
   const path = (list: MiniPoint[]) => list.map((p, i) => `${i ? "L" : "M"}${x(p.x)},${y(p.y)}`).join("");
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Math.round(i * step * 1000) / 1000);
+  /* x labels that do not overlap (13 December 2026, Matej: on a phone the Token report's "+1h +3h +6h" ran together):
+   * a label is kept only with room after the one before (its text at about 6.2 px a character, 6 px apart); the first
+   * and the last are always kept, the last one wins over the label before it */
+  const labelW = (t: { label: string }) => t.label.length * 6.2;
+  const shownTicks: typeof xTicks = [];
+  for (const t of [...xTicks].sort((a, b) => a.x - b.x)) {
+    const prev = shownTicks.at(-1);
+    const gap = (p: typeof t, q: typeof t) => x(q.x) - x(p.x) - (labelW(p) + labelW(q)) / 2;
+    if (!prev || gap(prev, t) >= 6) shownTicks.push(t);
+    else if (t === xTicks.reduce((m, q) => (q.x > m.x ? q : m)) && shownTicks.length > 1) { shownTicks.pop(); const p2 = shownTicks.at(-1)!; if (gap(p2, t) >= 6) shownTicks.push(t); else { shownTicks.pop(); shownTicks.push(t); } }
+  }
   const hp = hover !== null ? points[hover] : null;
   const seg = highlight ? points.filter((p) => p.x >= highlight[0] && p.x <= highlight[1]) : [];
   const nearest = (px: number) => points.reduce((b, p, i) => (Math.abs(x(p.x) - px) < Math.abs(x(points[b].x) - px) ? i : b), 0);
@@ -49,7 +60,7 @@ export function MiniCurve({ points, xMax, xMin = 0, xTicks, height = 150, highli
         onMouseLeave={() => setHover(null)} onFocus={() => setHover(points.length - 1)} onBlur={() => setHover(null)}
         onKeyDown={(e) => { if (e.key === "ArrowLeft") setHover((h) => Math.max(0, (h ?? 0) - 1)); if (e.key === "ArrowRight") setHover((h) => Math.min(points.length - 1, (h ?? -1) + 1)); }}>
         {!bare && ticks.map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={pad.l - 7} y={y(v) + 3.5} textAnchor="end">{(v * 100).toFixed(step < 0.01 ? 1 : 0)}%</text></g>))}
-        {xTicks.map((t) => (<text key={t.x} className="chart-axis" x={x(t.x)} y={height - 5} textAnchor={t.x === xMin ? "start" : t.x >= xMax ? "end" : "middle"}>{t.label}</text>))}
+        {shownTicks.map((t) => (<text key={t.x} className="chart-axis" x={x(t.x)} y={height - 5} textAnchor={t.x === xMin ? "start" : t.x >= xMax ? "end" : "middle"}>{t.label}</text>))}
         <path d={path(points)} fill="none" stroke={highlight ? "var(--muted)" : color} strokeWidth={2} strokeLinejoin="round" />
         {seg.length > 1 && <path d={path(seg)} fill="none" stroke={color} strokeWidth={3} strokeLinejoin="round" />}
         {dots.map((d) => { const p = points.find((q) => q.x === d.x); return p ? (

@@ -181,6 +181,8 @@ export async function tokenReport(address: string, def: Def) {
     outlook: curve && launchpadId && life.censored ? outlook(ageHours, curve.pairs, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
     dayLater, beyond, launchTraits,
+    /* graduated pump.fun token, with or without CoinGecko's graduation time (the page's graduate sentence) */
+    wasGraduated: found.graduated,
     v2: (() => {
       const lists = hourly.map((h) => h?.data?.attributes?.ohlcv_list ?? []);
       const top = [...(lists[0] ?? [])].sort((a, b) => a[0] - b[0]);

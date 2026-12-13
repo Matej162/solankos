@@ -205,7 +205,7 @@ for (const def of ["strict", "default"] as Def[]) {
   const x100 = (v: number | null | undefined) => (v === null || v === undefined ? null : v * 100);
   /* Method "At a glance" (8 December 2026): the sampled count is the measured new launches, PumpSwap left out */
   add(`${def}: new launches sampled`, s?.launches, launches.length, "");
-  if (def === "strict") expect.push({ path: "/method", what: "Method: at a glance", must: ["At a glance", `${launches.length.toLocaleString("en-US")} new tokens sampled`, "1 Dec 2026, daily capture", "daily, 18:17 UTC via Vercel Cron", "CoinGecko API, SoSoValue", "Strict or Loose: which should I use?", "How are the numbers checked?", "What changed along the way?", "Glossary"], mustNot: [", PumpSwap<", "<b>PumpSwap,", ", PumpSwap, ", "nav-label\">Method<"] });
+  if (def === "strict") expect.push({ path: "/method", what: "Method: at a glance", must: ["At a glance", `${launches.length.toLocaleString("en-US")} new tokens sampled`, "1 Dec 2026, daily capture", "daily, 18:17 UTC via Vercel Cron", "Strict or Loose: which should I use?", "How are the numbers checked?", "What changed along the way?", "Glossary"], mustNot: [", PumpSwap<", "<b>PumpSwap,", ", PumpSwap, ", "nav-label\">Method<"] });
   add(`${def}: ever alive, new launches, weighted (%)`, s?.all.everAlivePct, (items.filter((x) => x.l.ever).reduce((a, x) => a + x.w, 0) / sw) * 100, "%");
   for (const h of [1, 24, 72, 168]) add(`${def}: alive at ${h} h (KM, %; "–" under ${MIN_ALIVE} alive: ${aliveCount(items, h)})`, point(h), gate(aliveCount(items, h), km(items, h) * 100), "%");
   const s1 = km(items, 1), a24 = aliveCount(items, 24);
@@ -848,7 +848,10 @@ for (const def of ["strict", "default"] as Def[]) {
   else if (hlR.few) expect.push({ path: "/highlights", what: "launchpad of the day: one launchpad passes, none named", must: ["Too few launchpads with enough tokens to compare yet"], mustNot: ["Best 1 h survival"] });
   else expect.push({ path: "/highlights", what: "launchpad of the day: too few to name", must: ["Too few tokens in today's sample to name a launchpad"], mustNot: ["Best 1 h survival"] });
   /* Weekly (8 December 2026): no launchpad is named the best of the week */
-  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Solana ETF funds", "Kill zone", "Share on X", "Post on X", "Full thread (", "weekend"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data", "Wall St vs Degens", "Copy for X", ">X thread<", "Purple: weekend", "Memecoin launches, same week", "Purple: weekend. Memecoin", "memecoin launches indexed on the"] });
+  expect.push({ path: "/weekly", what: "weekly: no best launchpad", must: ["Lifespans of the week", "Launches per day", "Kill zone", "Share on X", "Post on X", "Full thread (", "weekend"], mustNot: ["Best launchpad", "best launchpad of the week", "Sample data", "Wall St vs Degens", "Copy for X", ">X thread<", "Purple: weekend", "Memecoin launches, same week", "Purple: weekend. Memecoin", "memecoin launches indexed on the", "Solana ETF funds", "SOL ETFs", "SoSoValue"] });
+/* 13 December 2026 (Matej): no SOL ETF or SoSoValue on Market and Method either (the capture goes on, checked above) */
+expect.push({ path: "/market", what: "Market: no SOL ETF", must: ["Stablecoins"], mustNot: ["SOL ETF", "SoSoValue", "ETF flows"] });
+expect.push({ path: "/method", what: "Method: no SOL ETF or SoSoValue", must: ["CoinGecko API"], mustNot: ["SOL ETF", "SoSoValue"] });
 }
 /* Weekly cards: alive at 1 h (pools observed >= 1 h) and median lifetime, under the minimum-alive rule */
 for (const def of ["strict", "default"] as Def[]) {

@@ -14,7 +14,7 @@ import { MIN_ALIVE, observedFor } from "@/lib/core/best";
 import { ciText, countsText, gridLabel, kOfN, shareOf } from "@/lib/core/outlook";
 import { per100, type TraitBand } from "@/lib/core/odds";
 import { devBand, devPatternClear, earlyBand, gtBand, momentumBand, socialsBand, traitRow, type TraitRow } from "@/lib/core/token-traits";
-import type { Chasing, Traits } from "@/components/OddsDesign";
+import type { Chasing, LotteryRow, Traits } from "@/components/OddsDesign";
 import { defFrom } from "@/lib/server/overview";
 import { allowReport, mintFromCoin, tokenReport } from "@/lib/server/token";
 import { launchpadName } from "@/lib/launchpads";
@@ -116,7 +116,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   if (!address) return <Search def={def} />;
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
   if (!allowReport(ip)) return <Search def={def} message="Too many reports from this address in 10 minutes. Try again shortly." />;
-  const [r, odds] = await Promise.all([tokenReport(address, def), cached<{ traits: Traits; chasing?: Chasing }>(`odds:${def}`)]);
+  const [r, odds] = await Promise.all([tokenReport(address, def), cached<{ traits: Traits; chasing?: Chasing; lottery?: LotteryRow[] }>(`odds:${def}`)]);
   if ("error" in r) return <Search def={def} message={r.error} />;
 
   const lp = r.launch.launchpadId ? launchpadName(r.launch.launchpadId) : null;
@@ -152,7 +152,16 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const beyondKn = (x: { hours: number; k: number; n: number } | null, who: string) => (x ? `in our sample, ${kOfN(x)} ${who} were still alive at ${gridLabel(x.hours)}` : "we have no tokens observed that long yet");
   const beyondSentence = (pastCurve || (!hasCohort && !r.graduated && known && r.launch.ageHours >= 168 && r.launch.launchpadId))
     ? `Older than our curves reach: ${beyondKn(r.beyond.own ?? r.beyond.all, r.beyond.own ? cohortName : "tokens")}.`
-    : !hasCohort && !r.graduated ? `Outside our curves, which follow new launches on the launchpads we sample: ${beyondKn(r.beyond.all, "tokens")}.` : null;
+    : !hasCohort && !r.graduated && !r.wasGraduated ? `Outside our curves, which follow new launches on the launchpads we sample: ${beyondKn(r.beyond.all, "tokens")}.` : null;
+
+  /* A graduated pump.fun token (13 December 2026, Matej): one sentence from the "after graduation" row of Odds, about
+   * graduates, plain k of n as there; a row needs MIN_AFTER graduates. */
+  const MIN_AFTER = 10;
+  const gradRow = odds?.lottery?.find((l) => l.launchpads.length === 1 && l.launchpads[0] === "pump-fun")?.after ?? null;
+  const g2 = gradRow?.reached.find((x) => x.multiple === 2), g10 = gradRow?.reached.find((x) => x.multiple === 10);
+  const gradSentence = !r.wasGraduated ? null
+    : !gradRow || gradRow.measured < MIN_AFTER ? `Fewer than ${MIN_AFTER} graduates so far.`
+      : `Of pump.fun graduates in our sample, ${g2 ? (g2.k ? kOfN(g2) : `none of ${int(g2.n)}`) : "none"} doubled from their first price on the new pool; ${!g10 || g10.k === 0 ? "none" : int(g10.k)} reached 10×.`;
 
   /* How tokens like this one did: its launch traits in the Odds bands (pump.fun only, as Odds), from this report's own
    * reads. GT Score and developer share were measured on Odds within 24 h of launch and both change later, so they are
@@ -331,6 +340,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </section>
       )}
 
+      {gradSentence && (
+        <section className="panel panel-pad tk2-beyond tk2-grad"><p className="section-note" style={{ margin: 0, fontSize: 15, display: "inline-flex", alignItems: "center", flexWrap: "wrap" }}>{gradSentence}<Info text={`Graduates only, from the “after graduation” rows on Odds: the highest price that held two traded minutes after graduation, against the first price on the new pool (PumpSwap). k of n: graduates that reached that multiple; a row needs ${MIN_AFTER} graduates. About graduates in our sample, not this token.`} /></p></section>
+      )}
       {!hasCohort && beyondSentence && (
         <section className="panel panel-pad tk2-beyond"><p className="section-note" style={{ margin: 0, fontSize: 15 }}>{beyondSentence}</p></section>
       )}

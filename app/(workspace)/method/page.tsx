@@ -24,7 +24,7 @@ export default async function MethodPage() {
     ["Launchpads", pads.join(", ")],
     ["Refresh", "daily, 18:17 UTC via Vercel Cron"],
     ["Last update", updated],
-    ["Sources", "CoinGecko API, SoSoValue"],
+    ["Sources", "CoinGecko API"],
   ];
   const usd = (v: number) => `${v.toLocaleString("en-US")} USD`;
   return (
@@ -61,16 +61,13 @@ export default async function MethodPage() {
         <p style={{ margin: 0 }}><b>Meme dominance</b> = Solana memecoins&apos; market cap (CoinGecko category “Solana Meme”) ÷ SOL&apos;s market cap. <b>Stablecoin dominance</b> = USDC + USDT issued on Solana ÷ SOL&apos;s market cap. CoinGecko&apos;s “Solana Ecosystem” category is not used: it holds every token with a Solana contract, mostly multi-chain stablecoins and wrapped tokens.</p>
         <p style={{ margin: 0 }}>CoinGecko keeps no history of categories or per-chain supply, so we record both daily. Older memecoin history is <b>reconstructed</b> from the largest memecoins of the reconstruction day and understates the past (coins that died are missing); it is labelled wherever it appears. Single-day jumps of more than a quarter that revert the next day are coin-level data glitches and are replaced by the neighbours&apos; mean.</p>
         </> },
-        { q: "Where do the SOL ETF numbers come from?", a: <>
-        <p style={{ margin: 0 }}>Daily net flows and net assets of US spot SOL ETFs from SoSoValue. A day on which every fund reports 0 is a real day without flows (SoSoValue publishes it as zero, “Update completed”) and is drawn as a thin line on zero. A day SoSoValue has not published (no row or no value) and a value copied from the previous day are shown as <b>not published</b>, a hatched gap, never as zero. When SoSoValue&apos;s daily total is not out yet but every fund has reported, the total is the funds&apos; sum (on every day with both, they agree to the cent). Cumulative inflows are not shown, as the per-fund sums disagree with the total.</p>
-        </> },
         { q: "Strict or Loose: which should I use?", a: <>
         <p style={{ margin: 0 }}><b>Strict</b> (shown first): a token is alive when its last 24 h had at least {usd(s.minVolumeUsd)} volume and {s.minTrades} traded minutes ({s.minBuyers} distinct buyers in the daily snapshots). <b>Loose</b>: {usd(d.minVolumeUsd)} and {d.minTrades} traded minutes ({d.minBuyers} buyers). Both also need the hour before to carry at least 1/{Math.round(1 / HOURLY_RATE_SHARE)} of the daily volume bar. Strict asks for a market you could actually trade in; Loose also counts small, early activity, so its shares are higher and its lifetimes longer.</p>
         <p style={{ margin: 0 }}>Use Strict for headlines and comparisons; use Loose to see how many tokens trade at all. Switch with “Survival definition” at the foot of the sidebar (behind the gear when the sidebar is collapsed); every page shows the same data under the rule you choose, and the choice is remembered.</p>
         </> },
         { q: "How are the numbers checked?", a: <>
         <p style={{ margin: 0 }}>By an independent audit (scripts/pulse/audit.ts) run before every release. It does not use the app&apos;s code: it reads the database again, computes every number with its own implementation of the rules (lifetimes from minute candles, Kaplan–Meier, weights, the lottery, the minimum-alive rule) and compares it with what the pages read, within a stated tolerance.</p>
-        <p style={{ margin: 0 }}>It then opens the pages and checks that each sentence says exactly that: the numbers, the “1 in N” and “k of n”, which launchpad is named or that none is, that no share stands on fewer than {MIN_ALIVE} tokens, that the Insight of the day follows its rule, the SOL ETF days, and that news links open in a new tab with CoinGecko images only. A single mismatch fails the release.</p>
+        <p style={{ margin: 0 }}>It then opens the pages and checks that each sentence says exactly that: the numbers, the “1 in N” and “k of n”, which launchpad is named or that none is, that no share stands on fewer than {MIN_ALIVE} tokens, that the Insight of the day follows its rule, and that news links open in a new tab with CoinGecko images only. A single mismatch fails the release.</p>
         </> },
         { q: "What changed along the way?", a: <>
         <p style={{ margin: 0 }}><b>Daily captures only</b> (4 Dec 2026): a first-week rebuild (23–30 Nov) is kept but no longer used for any number, because it was read days after launch and would see only the survivors. <b>Weighted by launches</b> (3–4 Dec): each sampled pool counts for the launches it stands for. <b>The minimum-alive rule and k of n</b> (3–4 Dec): a share, a “1 in N” or a named winner needs at least {MIN_ALIVE} tokens behind it, and every share shows k of n.</p>
@@ -84,7 +81,7 @@ export default async function MethodPage() {
         <p style={{ margin: 0 }}>The sample covers pools CoinGecko indexes, so the very shortest-lived launches may be undercounted. Liquidity has no history, so “liquidity after graduation” is the latest read. {`Minute candles are read again while a pool is younger than ${YOUNG_HOURS} h or still alive; a dead pool only in a daily check of ${Math.round(DEAD_CHECK_SHARE * 100)}% of dead pools, so a token that comes back after dying can be counted dead (the check measures how often).`} Traits correlate with survival, they do not cause it. The Degen Index is calibrating until there are 14 days of daily data. Honeypot checks are not available on Solana.</p>
         </> },
       ]} />
-      <footer className="src">Data by CoinGecko API (market, on-chain pools, minute OHLCV, Token Info, news) and SoSoValue (SOL ETF). Visual style after Coinlee; all code written from 1 Dec 2026.</footer>
+      <footer className="src">Data by CoinGecko API (market, on-chain pools, minute OHLCV, Token Info, news). Visual style after Coinlee; all code written from 1 Dec 2026.</footer>
     </div>
   );
 }
