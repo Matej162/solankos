@@ -2,9 +2,9 @@
 import { LaunchpadLabel } from "@/components/LaunchpadMark";
 import { useState } from "react";
 import { launchpadName } from "@/lib/launchpads";
-import { Tooltip } from "./Tooltip";
+import { Info, Tooltip } from "./Tooltip";
 import { shareAxis, useChartTable } from "./ChartTable";
-import { defLabel } from "@/lib/core/survival-rules";
+import { defLabel, DEFINITIONS } from "@/lib/core/survival-rules";
 
 type HourData = { launchpads: string[]; pools: number; hours: Array<{ hour: number; n: number; k: number }>; byHour: { pValue: number; minExpected: number } };
 
@@ -20,6 +20,12 @@ export function LaunchHour({ data, def, head }: { data: HourData[]; def: string;
   const yPx = (v: number) => (v / axis.top) * H;
   const who = launchpadName(d.launchpads[0]);
   const significant = d.byHour.pValue < 0.05;
+  /* 13 December 2026 (Matej): a short answer first ("No." / "Yes."), then what the test compared */
+  const rule = DEFINITIONS[def === "strict" ? "strict" : "default"];
+  const p = d.byHour.pValue;
+  const pText = significant ? (p < 0.001 ? "p<0.001" : `p=${p.toFixed(3)}`) : `p=${p.toFixed(2)}`;
+  const largest = d.launchpads[0] === "pump-fun" ? ", the largest launchpad" : "";
+  const info = `Why only ${who}: the other launchpads have far fewer tokens per launch hour in our sample, so a test on them would miss all but a large effect; and they launch at different hours, so a pooled chart would show the mix of launchpads, not the hour. The test: a χ² test across the 24 UTC hours; p is how likely differences this large would be if the hour did not matter, and under 0.05 counts as a real difference. Ever had a real market: at some point at least ${rule.minVolumeUsd.toLocaleString("en-US")} of volume and ${rule.minTrades} traded minutes within 24 hours (${defLabel(def)} definition).`;
   return (
     <>
       {head && <div className="dz-block-head">{head}<span className="dz-head-right">{toggle}</span></div>}
@@ -30,10 +36,9 @@ export function LaunchHour({ data, def, head }: { data: HourData[]; def: string;
         </div>
       )}
       <p className="section-note" style={{ margin: 0 }}>
-        {significant
-          ? `For ${who}, the share ever alive differs by launch hour (χ² p=${d.byHour.pValue.toFixed(3)}, n=${d.pools.toLocaleString("en-US")}).`
-          : `For ${who}, launch hour makes no significant difference to the chance of ever being alive (χ² p=${d.byHour.pValue.toFixed(2)}, n=${d.pools.toLocaleString("en-US")}, ${defLabel(def)}). The bars differ, but not more than chance would.`}
+        {`${significant ? "Yes" : "No"}. For ${who}${largest} (${d.pools.toLocaleString("en-US")} tokens), the share that ever had a real market changes by hour ${significant ? "more than chance would" : "only as much as chance would"} (${pText}).`}
         {d.byHour.minExpected < 5 ? " Some hours have few tokens, so the test is approximate." : ""}
+        <Info text={info} />
       </p>
       {table ? (
         <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>

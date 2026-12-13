@@ -440,7 +440,10 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   /* 13 December 2026 (Matej): no "More"; Launch hour, After graduation and Developer wallet share are cards under the
    * tabs; the buying-late tab opens with a question and plain band names; bars stand on a labelled axis; the whole GT
    * Score text is in the Q&A */
-  expect.push({ path: "/odds", what: "ladder, two tabs, cards under them", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "You buy at minutes 5–15. Does the price you pay double later?", "<h3>Launch hour</h3>", "<h3>Developer wallet share</h3>", 'class="od-axis"', "What is the GT Score?", "Momentum, not advice."], mustNot: ["Which launchpad?", "More: launch hour", "2–5× above first price", "below first price<"] });
+  expect.push({ path: "/odds", what: "ladder, two tabs, cards under them", must: ["<h3>Lottery ladder by launchpad</h3>", "Does buying late pay?", "What goes with survival?", "You buy at minutes 5–15. Does the price you pay double later?", "<h3>Does the launch hour matter?</h3>", "<h3>Does the price keep rising after graduation?</h3>", "<h3>Does it matter how much the developer holds?</h3>", 'class="od-axis"', 'class="od-grid"', "What is the GT Score?", "Momentum, not advice.", "the share that ever had a real market changes by hour"], mustNot: ["Which launchpad?", "More: launch hour", "2–5× above first price", "below first price<", "<h3>Launch hour</h3>", "too few graduates yet (a row needs"] });
+  /* 13 December 2026 (Matej, a round for clarity): bars on a fixed 0–100 % axis (the trait blocks render on a tab click,
+   * so their question titles are not in the server HTML; the developer card is) */
+  expect.push({ path: "/odds", what: "Odds: 0–100 % axis", must: [">100%</span>"], mustNot: [] });
   /* Weekly: the last closed Monday–Sunday week (UTC) before the day the newest capture window ends (as the Weekly page) */
   {
     const recentEnd = recentKeys(measured).end;
@@ -604,7 +607,16 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
     void gapOf;
     /* 13 December 2026: the better band first, so a reversed direction reads right */
     const word = (b: typeof up) => (b === up ? "tokens already pumping" : "tokens already falling");
-    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: tab sentence${ratio ? " with ratio" : ""}`, must: [!ok ? "Too few tokens yet to compare how far the price had moved" : hi.k >= 5 ? `pump.fun ${word(hi)} doubled again ${pcOf(hi.pct)} of the time; ${word(lo)}, ${pcOf(lo.pct)}${ratio}.` : "No clear difference yet by how far the price had moved"], mustNot: ratio ? [] : ["× as often)"] });
+    /* 13 December 2026 (Matej): a 10×10 grid per band with its own line ("12 in 100 doubled again"), one line under them */
+    const sig2 = (v: number) => { const m = 10 ** Math.max(0, Math.floor(Math.log10(v)) - 1); return Math.round(v / m) * m; };
+    const loc = (v: number) => Math.round(v).toLocaleString("en-US");
+    const per100 = (k: number, n: number, pct: number) => (!n ? "–" : k === 0 ? `none of ${loc(n)}` : k < 5 ? `${loc(k)} of ${loc(n)}` : pct >= 9.5 ? `${Math.round(pct)} in 100` : pct >= 1 ? `about ${Math.round(pct)} in 100` : `about 1 in ${loc(sig2(100 / pct))}`);
+    const capW = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+    const lines = [[up, "Already up 2–5× when you buy"], [down, "Already below its first trade"]].filter(([b]) => (b as typeof up).n >= 30)
+      .map(([b, name]) => { const x = b as typeof up; return `<b>${name}</b>: ${per100(x.k, x.n, x.pct)} doubled again.`; });
+    const summary = !ok ? "Too few tokens yet to compare the two groups" : hi.k < 5 ? "No clear difference yet: the better group needs 5 tokens that doubled again."
+      : ratio ? `${capW(word(hi))} doubled ${ratio.replace(/^ \(| as often\)$/g, "")} as often.` : `${capW(word(hi))} doubled more often; the other group has too few that doubled for a reliable ratio.`;
+    if (label === "pump.fun") expect.push({ path: "/odds", what: `chasing ${label}: grid lines and summary${ratio ? " with ratio" : ""}`, must: [...lines, summary], mustNot: ratio ? [] : ["× as often."] });
   }
 }
 
@@ -705,14 +717,14 @@ const sitesOf = (json: string) => { try { const v = JSON.parse(json); return Arr
           const p = dev.map((x) => x.pct);
           const list = dev.map((x) => `${pcOf(x.pct)} when the developer ${DEVP[x.b]}`).join(", ");
           const rising = p.every((v, i) => i === 0 || v > p[i - 1]), falling = p.every((v, i) => i === 0 || v < p[i - 1]);
-          const devText = dev.length < 2 ? "Too few tokens yet to compare developer shares"
-            : Math.max(...dev.map((x) => x.k)) < 5 ? "No clear pattern yet: no group has 5 tokens"
-            : (rising || falling) && Math.min(...dev.map((x) => x.k)) < 5 ? `No clear pattern yet: ${list}.`
-            : rising || falling ? `The more the developer held at launch, the ${rising ? "more" : "less"} often pump.fun tokens ever had a real market: ${list}.`
-            : dev.length < 3 ? `No clear pattern: ${list}.`
-            : [dev[0], dev[2]].every((x) => x.pct > dev[1].pct) || [dev[0], dev[2]].every((x) => x.pct < dev[1].pct)
-              ? `No clear pattern: tokens whose developer ${DEVP[dev[0].b]} and those whose developer ${DEVP[dev[2].b]} both did ${dev[0].pct > dev[1].pct ? "better" : "worse"} than ${dev[1].b}.`
-              : `No clear pattern: ${list}.`;
+          /* 13 December 2026 (Matej): a short answer first, then the shares from the highest to the lowest */
+          const sorted = [...dev].sort((a, b) => b.pct - a.pct);
+          const ranked = sorted.map((x, i) => (i === 0 ? `Tokens whose developer ${DEVP[x.b]} ever had a real market ${pcOf(x.pct)} of the time`
+            : `${i === sorted.length - 1 && sorted.length > 2 ? "and " : ""}those whose developer ${DEVP[x.b]}, ${i === sorted.length - 1 && x.pct < sorted[0].pct ? "only " : ""}${pcOf(x.pct)}`)).join("; ");
+          const devText = dev.length < 2 ? "Not yet: too few tokens to compare developer shares"
+            : Math.max(...dev.map((x) => x.k)) < 5 ? "Not yet: no group has 5 tokens"
+            : (rising || falling) && Math.min(...dev.map((x) => x.k)) >= 5 ? `Yes: the more the developer held at launch, the ${rising ? "more" : "less"} often pump.fun tokens ever had a real market (${list}).`
+            : `${rising || falling ? "Not clearly yet" : "Not clearly"}. ${ranked}.`;
           expect.push({ path: "/odds", def: "strict", what: "developer wallet share: sentence", must: [devText], mustNot: [] });
         }
       }
