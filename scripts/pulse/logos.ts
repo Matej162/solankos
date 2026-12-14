@@ -16,7 +16,7 @@ import { finishRun, openDb, startRun } from "./db.ts";
  */
 const GROUPS = [
   { prefix: "highlights:", max: 10, picks: (d: Record<string, unknown>) => [d.longest, d.fastestDeath, ...((d.longestList as unknown[]) ?? []), ...((d.fastestList as unknown[]) ?? [])] },
-  { prefix: "token-start:", max: 15, picks: (d: Record<string, unknown>) => [d.fresh, d.graduated, ...((d.cards as unknown[]) ?? [])] },
+  { prefix: "token-start:", max: 15, picks: (d: Record<string, unknown>) => [d.fresh, d.graduated, ...((d.alive as unknown[]) ?? []).slice(0, 3), ...((d.dead as unknown[]) ?? []).slice(0, 3), ...((d.cards as unknown[]) ?? [])] },
 ];
 
 type Pick = { address: string | null; image?: string | null };

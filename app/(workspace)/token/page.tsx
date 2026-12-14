@@ -10,22 +10,22 @@ import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
 import { cached } from "@/lib/server/db";
 import { MIN_ALIVE } from "@/lib/core/best";
+import { GT_SCORE_TEXT } from "@/lib/core/odds";
 import { defFrom, siteUrl } from "@/lib/server/overview";
 import { signCard, type TokenCard } from "@/lib/server/og-sign";
 import { cache } from "react";
-import { allowReport, mintFromCoin, openableTokens, tokenReport, type TokenReport } from "@/lib/server/token";
+import { mintFromCoin, openableTokens, reportFor, type TokenReport } from "@/lib/server/token";
 type Report = Exclude<TokenReport, { error: string }>;
 import { dexName, LAUNCHPAD_DEXES } from "@/lib/core/pools";
-import { DEFINITIONS, defLabel } from "@/lib/core/survival-rules";
+import { DEFINITIONS, defLabel, HOURLY_RATE_SHARE } from "@/lib/core/survival-rules";
 import { FLOW_WINDOWS, HALF_LIFE_MIN_POINTS, LIFE_MIN_POINTS, priceText } from "@/lib/core/token-metrics";
 import { HoldersLine, PriceVolume } from "@/components/TokenCharts";
 
 /* One live read per request (13 December 2026): generateMetadata (the shared-link card) and the page share it, and
- * the per-IP limit counts it once. The fate card's Odds and curves are read inside the report (lib/server/token.ts). */
-const load = cache(async (address: string, def: "strict" | "default", ip: string) => {
-  if (!allowReport(ip)) return null;
-  return { r: await tokenReport(address, def) };
-});
+ * the per-IP limit counts it once; a report from the 60 s report cache is not counted (lib/server/token.ts reportFor).
+ * The fate card's Odds and curves are read inside the report. */
+const load = cache((address: string, def: "strict" | "default", ip: string) => reportFor(address, def, ip));
+const LIMITED = { ip: "You've checked a lot of tokens — give it a minute.", budget: "Live reports are paused for the rest of the day (UTC) to stay within our CoinGecko budget." } as const;
 const clientIp = async () => (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
 
 /* The shared-link card (13 December 2026, Matej): name, launchpad, age, status and the report's main sentence, drawn
@@ -37,7 +37,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
   if (!address) return plain;
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const got = await load(address, def, await clientIp());
-  if (!got || "error" in got.r) return plain;
+  if ("limited" in got || "error" in got.r) return plain;
   const card = cardOf(got.r, derive(got.r));
   const image = `/api/og/token?${signCard(card)}`;
   return {
@@ -49,13 +49,15 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 }
 export const dynamic = "force-dynamic";
 
+/* "alive · 6 h", "died at 40 min" (Try one) */
+const shortAge = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
 const hrs = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
 const usd = (v: number | null) => (v === null ? "–" : v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(1)}k` : v >= 1 ? `$${v.toFixed(2)}` : `$${v.toPrecision(3)}`);
 
 
 /* The start page (Matej, 8 December 2026): no calls, everything from the cache (scripts/pulse/cache.ts tokenStart) */
 type StartCard = { address: string | null; image: string | null; symbol: string; launchpad: string; createdAt: string; readAt: string; status: "alive" | "dead" | "never"; lifetimeHours: number | null; graduated: boolean };
-type Start = { computedAt: string; cards: StartCard[]; fresh: StartCard | null; graduated: StartCard | null };
+type Start = { computedAt: string; cards: StartCard[]; fresh: StartCard | null; graduated: StartCard | null; alive?: StartCard[]; dead?: StartCard[] };
 /* the capture the start page shows (9 December 2026): launch dates of its cards and the latest read, in the "i" */
 const utcDay = (iso: string) => new Date(iso).toUTCString().slice(5, 16);
 const captureSpan = (cards: StartCard[]) => {
@@ -72,18 +74,32 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
   const start = await cached<Start>(`token-start:${def}`);
   const now = renderedAt();
   const age = (iso: string) => hrs((now - Date.parse(iso)) / 3_600_000);
+  const defName = def === "strict" ? "Strict" : "Loose";
   /* only tokens that open (14 December 2026, Matej): CoinGecko must list a pool for them (one tokens/multi call, kept
    * 30 min); a dead pump.fun token can drop out of it. If the check fails, the list stays as it is. */
-  const all = [start?.fresh, start?.graduated, ...(start?.cards ?? [])].filter((c): c is StartCard => !!c?.address);
+  const aliveList = (start?.alive ?? (start?.cards ?? []).filter((c) => c.status === "alive" && !c.graduated)).slice(0, 10);
+  /* a cache written before these lists (14 December 2026): the dead come from the latest sample's fastest deaths
+   * (Overview highlights, the same definition) */
+  const deaths = start?.dead ? null : (await cached<{ fastestList?: Array<{ address: string | null; symbol: string; launchpad: string; createdAt: string; hours: number; image: string | null; graduated: boolean }> }>(`highlights:${def}`))?.fastestList ?? [];
+  const deadList = (start?.dead ?? [...(start?.cards ?? []).filter((c) => c.status === "dead" && !c.graduated),
+    ...(deaths ?? []).filter((d) => !d.graduated).map((d): StartCard => ({ address: d.address, image: d.image, symbol: d.symbol, launchpad: d.launchpad, createdAt: d.createdAt, readAt: d.createdAt, status: "dead", lifetimeHours: d.hours, graduated: false }))]).slice(0, 6);
+  const all = [...aliveList, ...deadList, ...(start?.cards ?? [])].filter((c): c is StartCard => !!c?.address);
   const ok = all.length ? await openableTokens(all.map((c) => c.address!)) : null;
   const opens = (c: StartCard | null | undefined): c is StartCard => !!c?.address && (!ok || ok.has(c.address));
+  /* not a copy named like BONK, the established example */
+  const own = (c: StartCard) => c.symbol.replace(/^\$+/, "").toUpperCase() !== "BONK";
   const cards = (start?.cards ?? []).filter(opens);
-  const fresh = [start?.fresh, ...cards].find((c) => opens(c) && c.launchpad === "pump-fun" && !c.graduated) ?? null;
-  const grad = [start?.graduated, ...cards].find((c) => opens(c) && c.graduated && c.address !== fresh?.address) ?? null;
+  /* "Try one" by state (14 December 2026, Matej), from the latest sample under the chosen definition: the newest token
+   * alive at our last read that still trades at the definition's hourly pace now (state A on its report), the newest
+   * dead one (B), and BONK (established, E) */
+  const pace = DEFINITIONS[def].minVolumeUsd * HOURLY_RATE_SHARE;
+  const trading = (c: StartCard) => { const x = ok?.get(c.address!); return !ok || (!!x && x.hourTrades > 0 && x.hourVolume >= pace); };
+  const alive = aliveList.find((c) => opens(c) && own(c) && trading(c)) ?? null;
+  const dead = deadList.find((c) => opens(c) && own(c) && c.lifetimeHours !== null) ?? null;
   const tries = [
-    fresh ? { href: `/token?address=${fresh.address}`, symbol: fresh.symbol, image: fresh.image, note: "fresh pump.fun launch" } : null,
-    grad ? { href: `/token?address=${grad.address}`, symbol: grad.symbol, image: grad.image, note: `graduated ${dexName(grad.launchpad)} token` } : null,
-    { href: `/token?address=${BONK}`, symbol: "BONK", image: "/logos/bonk.jpg", note: "well-known memecoin" },
+    alive ? { href: `/token?address=${alive.address}`, symbol: alive.symbol, image: alive.image, note: `alive · ${shortAge((now - Date.parse(alive.createdAt)) / 3_600_000)}` } : null,
+    dead ? { href: `/token?address=${dead.address}`, symbol: dead.symbol, image: dead.image, note: `died at ${shortAge(dead.lifetimeHours!)}` } : null,
+    { href: `/token?address=${BONK}`, symbol: "BONK", image: "/logos/bonk.jpg", note: "established" },
   ].filter((x) => x !== null);
   return (
     <div className="content dz">
@@ -93,15 +109,15 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
         <CheckToken hero button="Open report" />
         {message && <p className="err" role="alert" style={{ margin: 0 }}>{message}</p>}
         <div className="tk-try">
-          <span className="kicker">Try one</span>
+          <span className="kicker" style={{ display: "inline-flex", alignItems: "center" }}>Try one<Info text={`Picked from our latest sample by the ${defName} definition: the newest token alive at our last read that still trades at the definition's hourly pace now, and the newest that died (its lifetime as we measured it). BONK is an established token. Each has a pool on CoinGecko, so its report opens.`} /></span>
           {tries.map((t) => (
-            <Link key={t.href} href={t.href} className="btn tk-try-btn"><TokenLogo src={t.image} symbol={t.symbol} size={18} /><b>{t.symbol}</b><span>{t.note}</span></Link>
+            <Link key={t.href} href={t.href} className="btn tk-try-btn"><TokenLogo src={t.image} symbol={t.symbol} size={18} /><b>{t.symbol.replace(/^\$+/, "")}</b><span>{`· ${t.note}`}</span></Link>
           ))}
         </div>
       </section>
       {start && cards.length > 0 && (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(cards)} (UTC), last read ${utcDay(cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), cards[0].readAt))}. Only tokens CoinGecko still lists a pool for, so each one opens. Status at our last read, by the ${defLabel(def)} definition; age from launch to now. Open one for its live report.`} /></div>
+          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(cards)} (UTC), last read ${utcDay(cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), cards[0].readAt))}. Only tokens CoinGecko still lists a pool for, so each one opens. Status at our last read, by the ${defName} definition chosen in the sidebar; age from launch to now. Open one for its live report.`} /></div>
           <div className="tk-cards">
             {cards.map((c) => (
               <Link key={c.address} href={`/token?address=${c.address}`} className="tk-card">
@@ -111,19 +127,18 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
               </Link>
             ))}
           </div>
-          <span className="src">{`status at our last read · ${defLabel(def)} definition · sample updated ${new Date(start.computedAt).toUTCString().slice(5, 22)} UTC`}</span>
+          <span className="src">{`status at our last read · ${defName} definition · sample updated ${new Date(start.computedAt).toUTCString().slice(5, 22)} UTC`}</span>
         </section>
       )}
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <span className="kicker">What you get</span>
         <div className="tk-get">
-          <div><b>Status</b><span>Alive, dead or never alive, by the strict or loose definition, from live trades.</span></div>
-          <div><b>Half-life and peak</b><span>How fast its hourly volume is fading, and how far below its peak it trades.</span></div>
-          <div><b>Flow and holders</b><span>Buyers vs sellers over 5 min to 24 h, holder trend, concentration, mint and freeze.</span></div>
-          <div><b>Launch cohort</b><span>For tokens under 7 days: how its launchpad cohort fared from this age on.</span></div>
+          <div><b>What usually happens</b><span>The fate card: what happened to tokens like it on its launchpad, with the survival curve from its age on.</span></div>
+          <div><b>How tokens like this did</b><span>Its launch traits, such as GT Score, socials and early trading, against the same groups on Odds.</span></div>
+          <div><b>Right now</b><span>Live signals: volume trend, holders, buys vs sells and top traders, read from CoinGecko as you open it.</span></div>
+          <div><b>Its whole life</b><span>Price and volume from launch to now, or to its death, with graduation marked.</span></div>
         </div>
       </section>
-      <p className="kpi-sub">Each report is read live (a few CoinGecko calls). Data by CoinGecko API.</p>
     </div>
   );
 }
@@ -172,8 +187,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   }
   if (!address) return <Search def={def} />;
   const got = await load(address, def, await clientIp());
-  if (!got) return <Search def={def} message="Too many reports from this address in 10 minutes. Try again shortly." />;
-  const { r } = got;
+  if ("limited" in got) return <Search def={def} message={LIMITED[got.limited]} />;
+  const { r, stale } = got;
   if ("error" in r) return <Search def={def} message={r.error} />;
 
   const d = derive(r);
@@ -225,6 +240,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
 
   const faq = [
     { q: "What does the card at the top say?", a: <p>{`What happened to tokens like this one in our daily sample of new launches, in one of five states: alive and young (its launchpad's curve from its age on), dead (how many of its launchpad's launches were dead by the same age), never alive, graduated (what graduates did after moving to a new pool) or established (older than our curves, or not a new launch). Counts are written as on Odds: "24 in 100" from ${MIN_ALIVE} tokens, "k of n" below that, and a curve is drawn only where ${MIN_ALIVE} or more tokens are alive.`}</p> },
+    { q: "What is the GT Score?", a: <p>{`${GT_SCORE_TEXT} Here the score is read live from Token Info and placed in the Odds bands, which were measured at launch.`}</p> },
     { q: "How is “still alive a day later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours) that were read long enough after creation to reach a day later, how many were still alive then, as k of n. The curve has a point every hour up to 24 h and every day after that, so for a token under a day old the later age is the next day on the curve, and the sentence names it. The remaining half-life is read on the launchpad's Kaplan–Meier curve: the age at which half of the tokens alive at its age were dead, between grid hours by a straight line.`}</p> },
     { q: "What is the volume half-life?", a: <p>{`We add up the hourly volume of its top pools (${v.hourPools.join(", ") || "none"}) and fit a straight line through the logarithm of each of the last 72 complete hours that had trades. If the line slopes down and at least ${HALF_LIFE_MIN_POINTS} hours had trades, the half-life is how long hourly volume takes to halve at that pace. It describes the last three days, not the future, and it is not measured against outcomes.`}</p> },
     { q: "Where do buys, sells and holders come from?", a: <p>Buys, sells, buyers and sellers per window are CoinGecko&apos;s counts for each of its top pools, added up (a wallet that trades in two pools counts in both). Holders, their trend and the distribution come from CoinGecko Token Info and its holders chart. Top traders are CoinGecko&apos;s top 50 wallets by realized PnL, where CoinGecko has them; &ldquo;fully exited&rdquo; means no balance left.</p> },
@@ -235,6 +251,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
 
   return (
     <div className="content dz tk2 tk3">
+      <CheckToken nav />
+      {stale && <div className="tk-stale" role="status"><b>{LIMITED[stale.why]}</b><span>{`This is the report we read ${Math.max(1, Math.round((renderedAt() - stale.at) / 60_000))} min ago, not a live one.`}</span></div>}
       {/* a) header (design: logo, symbol, name, price, 24 h; launchpad chip and address; Share on X, Copy address) */}
       <header className="tk3-head">
         <div className="tk3-id">

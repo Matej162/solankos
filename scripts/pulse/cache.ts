@@ -259,7 +259,11 @@ async function tokenStart(db: Store, all: Pool[], definition: Definition) {
   /* not graduated, so "fresh" and "graduated" are two different tokens (14 December 2026) */
   const fresh = launches.find((p) => p.launchpad === "pump-fun" && !(p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address)));
   const grad = launches.find((p) => p.launchpad === "pump-fun" && (p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address)));
-  return { cards, fresh: fresh ? card(fresh) : null, graduated: grad ? card(grad) : null };
+  /* "Try one" by state (14 December 2026, Matej): alive and dead tokens of today's sample by this definition, launches
+   * that did not graduate, newest first, each token once; the page offers the first one CoinGecko still lists a pool for */
+  const done = new Set<string>();
+  const states = today.filter((p) => !(p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address))).map(card).filter((c) => c.address && !done.has(c.address) && done.add(c.address));
+  return { cards, fresh: fresh ? card(fresh) : null, graduated: grad ? card(grad) : null, alive: states.filter((c) => c.status === "alive").slice(0, 10), dead: states.filter((c) => c.status === "dead").slice(0, 10) };
 }
 
 async function highlights(db: Store, all: Pool[], definition: Definition) {

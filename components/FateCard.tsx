@@ -280,7 +280,7 @@ function Traits({ f, c }: { f: AliveF; c: FateContext }) {
             <li key={t.id} className="fc-trait" data-mark={t.mark}>
               <span className="fc-tmark" role="img" aria-label={MARK[t.mark].w}>{MARK[t.mark].s}</span>
               <div className="fc-ttext">
-                <b>{t.short}<Info text={`${t.name}: ${t.value}. ${cap1(t.band)}: ${t.share} ${t.outcome}${t.other ? `; ${t.other.band}: ${t.other.share}` : ""} (Odds, ${f.traitsNote ? f.traitsNote.replace(/^measured on /, "") : "pump.fun tokens"}).${OUTCOME[t.id] && OUTCOME[t.id] !== "ever had a real market" ? ` Measured by a different outcome than the other cards: ${OUTCOME[t.id]}.` : ""}${t.later ? ` ${cap1(t.later)}.` : ""}${t.note ? ` No mark because ${t.note}.` : ""}`} /></b>
+                <b>{t.short}<Info text={t.about ? `${t.about} $${c.sym}'s score: ${t.value}${t.later ? ` (${t.later})` : ""}.${t.note ? ` No mark because ${t.note}.` : ""}` : `${t.name}: ${t.value}.${cap1(t.band)}: ${t.share} ${t.outcome}${t.other ? `; ${t.other.band}: ${t.other.share}` : ""} (Odds, ${f.traitsNote ? f.traitsNote.replace(/^measured on /, "") : "pump.fun tokens"}).${OUTCOME[t.id] && OUTCOME[t.id] !== "ever had a real market" ? ` Measured by a different outcome than the other cards: ${OUTCOME[t.id]}.` : ""}${t.later ? ` ${cap1(t.later)}.` : ""}${t.note ? ` No mark because ${t.note}.` : ""}`} /></b>
                 {t.later && <span className="fc-tlater">{t.later}</span>}
                 <span className="fc-tres"><b>{t.share}</b>{t.other ? <span className="fc-tvs">{` vs ${t.other.share} ${t.other.tag}`}</span> : null}</span>
               </div>

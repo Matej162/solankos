@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   const pool = new URL(request.url).searchParams.get("pool") ?? "";
   if (!B58.test(pool)) return NextResponse.json({ error: "pool must be a Solana pool address" }, { status: 400 });
   const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!allowReport(ip)) return NextResponse.json({ error: "Too many requests from this address in 10 minutes." }, { status: 429 });
+  if (!allowReport(ip)) return NextResponse.json({ error: "You've checked a lot of tokens — give it a minute." }, { status: 429 });
   const r = await cgFresh<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${pool}/ohlcv/day`, { aggregate: 1, limit: 1000, currency: "usd" });
   const list = r?.data?.attributes?.ohlcv_list;
   if (!list) return NextResponse.json({ error: "CoinGecko returned no daily candles for this pool." }, { status: 502 });

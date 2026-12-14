@@ -788,7 +788,7 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .tk-card:hover { border-color: var(--acc); }
 .tk-card-mid { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
 .tk-sym { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tk-lp { font-size: 11.5px; color: var(--dim); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.tk-lp { font-size: 11.5px; color: var(--dim); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; min-width: 0; }
 .tk-pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
 .tk-pill.tk-alive { color: var(--up); background: color-mix(in oklch, var(--up) 14%, transparent); }
 .tk-pill.tk-dead { color: var(--down); background: color-mix(in oklch, var(--down) 14%, transparent); }
@@ -796,6 +796,27 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .tk-get { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px; }
 .tk-get div { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text2); }
 .tk-get b { color: var(--text); font-size: 14px; }
+/* the report's top line (14 December 2026): ← All tokens and another address */
+.tk-nav { display: flex; flex-direction: column; gap: 6px; }
+.tk-nav-row { display: flex; align-items: center; gap: 8px; }
+.tk-nav-back { display: inline-flex; align-items: center; height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; color: var(--text2); font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+.tk-nav-back:hover { color: var(--text); border-color: var(--acc-border); }
+.tk-nav-field { flex: 1 1 300px; min-width: 0; display: flex; align-items: center; height: 40px; padding-right: 5px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
+.tk-nav-field:focus-within { border-color: var(--acc-border); }
+.tk-nav-field[data-err="true"] { border-color: var(--down); }
+.tk-nav-field .hero-ca { padding-left: 12px; }
+.tk-nav-field input { flex: 1; min-width: 0; height: 100%; padding: 0 8px; text-overflow: ellipsis; border: none; background: transparent; color: var(--text); font: 400 13px/1 var(--font-geist-mono), monospace; outline: none; }
+.tk-nav-field input::placeholder { color: var(--dim); }
+.tk-nav-field button { height: 30px; padding: 0 12px; border: none; border-radius: 6px; background: var(--seg); color: var(--text); font: 600 12px/1 var(--font-geist), sans-serif; cursor: pointer; white-space: nowrap; }
+@media (max-width: 560px) {
+  .tk-nav-back { height: 36px; padding: 0 10px; font-size: 12px; }
+  .tk-nav-field { height: 36px; flex-basis: 0; }
+  .tk-nav-field .hero-ca { display: none; }
+  .tk-nav-field input { font-size: 12px; padding-left: 10px; }
+  .tk-nav-field button { height: 28px; }
+}
+.tk-stale { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--chip); font-size: 13px; color: var(--text2); }
+.tk-stale b { color: var(--text); }
 /* Token report v2 (9 December 2026) */
 .tk2-title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .tk2-title .page-title { margin: 0; }

@@ -1387,7 +1387,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
     };
     const shown = (text: string) => (/^[\d.]+h$/.test(text) ? Number(text.slice(0, -1)) : /^[\d.]+d$/.test(text) ? Number(text.slice(0, -1)) * 24 : text);
     /* the start page (no calls): Try one (newest sampled pump.fun token, BONK), today's sample, What you get */
-    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", `/token?address=${tokens.BONK}`, "status at our last read"], mustNot: ["cached for 5 minutes"] });
+    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", "What usually happens", "Its whole life", `/token?address=${tokens.BONK}`, "status at our last read"], mustNot: ["cached for 5 minutes", "Each report is read live"] });
     const wrong: string[] = [];
     console.log("\nToken report: active tokens are never dead (strict, live):");
     for (const [name, address] of Object.entries(tokens)) {
@@ -1427,6 +1427,9 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       if (!ageKnown && status === "Alive" && !isGrad && state !== expectNoLaunch) wrong.push(`${name}: no launch to place, alive, oldest pool ${Math.round(oldestH)} h${coinPage ? ", coin page" : ""}, but the fate card is ${state} (expected ${expectNoLaunch})`);
       if (youngSampled && status === "Alive" && state !== "ALIVE") wrong.push(`${name}: young and alive on a sampled launchpad, but the fate card is ${state}`);
       if (/Outside our curves|Older than our curves reach/.test(html)) wrong.push(`${name}: still says "Outside our curves"`);
+      /* 14 December 2026: every report has the way back and another address, and the GT Score question */
+      if (state !== "none" && (!html.includes("← All tokens") || !html.includes("Paste another Solana token address"))) wrong.push(`${name}: no "← All tokens" line`);
+      if (state !== "none" && !html.includes("What is the GT Score?")) wrong.push(`${name}: no "What is the GT Score?" in About`);
       const small = html.includes("A record of similar tokens, not a forecast");
       if (state !== "none" && !small) wrong.push(`${name}: fate card without "A record of similar tokens, not a forecast"`);
       if (!["ALIVE", "SURVIVOR"].includes(state) && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside an alive state`);

@@ -15,15 +15,56 @@ import type { SurvivalData } from "./survival";
 const B58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 type Attr = Record<string, any>;
 
-/** Simple per-IP limit for live reports (each costs 3–6 CoinGecko calls): 20 per 10 minutes per server instance. */
+/** Per-IP limit for fresh live reads (14 December 2026, Matej: a judge checks many tokens): 60 per 10 minutes per server
+ * instance. A report served from the 60 s report cache below is not counted. */
+export const IP_LIMIT = 60;
 const hits = new Map<string, number[]>();
 export function allowReport(ip: string) {
   const now = Date.now();
   const list = (hits.get(ip) ?? []).filter((t) => t > now - 600_000);
-  if (list.length >= 20) return false;
+  if (list.length >= IP_LIMIT) return false;
   list.push(now);
   hits.set(ip, list);
+  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => t > now - 600_000)) hits.delete(k);
   return true;
+}
+
+/* The app's daily reserve (scripts/pulse/budget.ts appReservePerDay, 2,500): fresh reports stop at REPORT_CALLS_PER_DAY
+ * CoinGecko calls per UTC day per server instance, so a higher per-IP limit cannot eat the reserve (the rest of the
+ * reserve is for the other pages, cached by Next). Counted from each report's own call count. */
+export const REPORT_CALLS_PER_DAY = 2_000;
+let spent = { day: "", calls: 0 };
+const today = () => new Date().toISOString().slice(0, 10);
+const budgetLeft = () => (spent.day === today() ? spent.calls < REPORT_CALLS_PER_DAY : true);
+function spend(calls: number) {
+  if (spent.day !== today()) spent = { day: today(), calls: 0 };
+  spent.calls += calls;
+}
+
+/* Whole reports (14 December 2026, Matej): the same token and definition within 60 s is served from here and not
+ * counted against the per-IP limit. The last report of each token stays (up to 30 min) only to be shown, marked with its
+ * time, when the limit is reached. An error is not kept. Per server instance. */
+const REPORT_TTL = 60_000, LAST_KEEP = 30 * 60_000;
+const reports = new Map<string, { at: number; value: Promise<TokenReport> }>();
+export type ReportRead = { r: TokenReport; stale: { at: number; why: "ip" | "budget" } | null } | { limited: "ip" | "budget" };
+export async function reportFor(address: string, def: Def, ip: string): Promise<ReportRead> {
+  if (!B58.test(address)) return { r: await tokenReport(address, def), stale: null };
+  const key = `${address}:${def}`;
+  const now = Date.now();
+  const hit = reports.get(key);
+  if (hit && now - hit.at < REPORT_TTL) return { r: await hit.value, stale: null };
+  const why = !budgetLeft() ? "budget" : !allowReport(ip) ? "ip" : null;
+  if (why) return hit && now - hit.at < LAST_KEEP ? { r: await hit.value, stale: { at: hit.at, why } } : { limited: why };
+  if (reports.size > 300) for (const [k, v] of reports) if (now - v.at >= LAST_KEEP) reports.delete(k);
+  const value = tokenReport(address, def);
+  reports.set(key, { at: now, value });
+  /* a failed read leaves the last good report in place */
+  const restore = () => { if (reports.get(key)?.value === value) { if (hit) reports.set(key, hit); else reports.delete(key); } };
+  let r: TokenReport;
+  try { r = await value; } catch (e) { restore(); spend(4); throw e; }
+  spend("error" in r ? 4 : r.v2.calls);
+  if ("error" in r) restore();
+  return { r, stale: null };
 }
 
 /** A CoinGecko coin id (from Highlights or the movers table) to its Solana mint address. */
@@ -51,16 +92,25 @@ async function minutesOf(pool: string, createdAt: number, maxPages: number, get:
 }
 
 /** Which of these tokens open as a report (14 December 2026, Matej: "Try one" offers only those): CoinGecko lists a
- * Solana pool where the token is the base token. One tokens/multi call for up to 30 addresses, kept 30 minutes.
+ * Solana pool where the token is the base token. One tokens/multi call for up to 30 addresses, kept 30 minutes. With
+ * each, the trades and volume of its listed pools in the last hour (from the same answer), so an "alive" example still trades.
  * null when the call fails (the caller then shows its list unchecked). */
-export async function openableTokens(addresses: string[]): Promise<Set<string> | null> {
+export async function openableTokens(addresses: string[]): Promise<Map<string, { hourTrades: number; hourVolume: number }> | null> {
   const list = [...new Set(addresses.filter((a) => B58.test(a)))].slice(0, 30);
-  if (!list.length) return new Set();
-  const r = await cg<{ data?: Array<{ attributes?: { address?: string } }>; included?: Array<{ type: string; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/multi/${list.join(",")}`, { include: "top_pools" }, 1800);
+  if (!list.length) return new Map();
+  const r = await cg<{ data?: Array<{ attributes?: { address?: string } }>; included?: Array<{ type: string; attributes?: Attr; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/multi/${list.join(",")}`, { include: "top_pools" }, 1800);
   if (!r?.data) return null;
-  const ok = new Set<string>();
-  for (const p of r.included ?? []) if (p.type === "pool") { const b = String(p.relationships?.base_token?.data?.id ?? ""); if (b.startsWith("solana_")) ok.add(b.slice(7)); }
-  return new Set(list.filter((a) => ok.has(a)));
+  const ok = new Map<string, { hourTrades: number; hourVolume: number }>();
+  for (const p of r.included ?? []) if (p.type === "pool") {
+    const b = String(p.relationships?.base_token?.data?.id ?? "");
+    if (!b.startsWith("solana_") || !list.includes(b.slice(7))) continue;
+    const h1 = p.attributes?.transactions?.h1;
+    const e = ok.get(b.slice(7)) ?? { hourTrades: 0, hourVolume: 0 };
+    e.hourTrades += Number(h1?.buys ?? 0) + Number(h1?.sells ?? 0);
+    e.hourVolume += Number(p.attributes?.volume_usd?.h1 ?? 0);
+    ok.set(b.slice(7), e);
+  }
+  return ok;
 }
 
 export type TokenReport = Awaited<ReturnType<typeof tokenReport>>;

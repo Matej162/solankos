@@ -34,7 +34,9 @@ export function devPatternClear(bands: TraitBand[]) {
 export type Mark = "better" | "worse" | "none";
 export type TraitRow = { id: string; name: string; value: string; short: string; band: string; share: string; outcome: string; other: { band: string; share: string; tag: string } | null; mark: Mark; note?: string;
   /** read today, but Odds measured it at launch (GT Score, developer share after 24 h) */
-  later?: string };
+  later?: string;
+  /** what the trait is, with its Odds numbers, for the card's tooltip (GT Score, 14 December 2026) */
+  about?: string };
 
 /**
  * One row: the token's band, its measured share, the other band of the comparison and the mark.
@@ -70,15 +72,25 @@ const MOM: Record<string, string> = { "Under 1×": "below its first trade", "1�
  * socials, early trading and momentum are facts of its launch, shown whenever they can be read.
  */
 const GT_TAG: Record<string, string> = { "Under 40": "under 40", "40–70": "at 40–70", "70 or higher": "at 70+" };
+/** The GT Score card's tooltip (14 December 2026, Matej): what it is first, then the Odds bands that have
+ * TRAIT_RULE.minBand tokens, best first. */
+export function gtAbout(bands: TraitBand[]) {
+  const shown = bands.filter((b) => b.n >= TRAIT_RULE.minBand).sort((a, b) => (b.pct ?? b.k / b.n * 100) - (a.pct ?? a.k / a.n * 100));
+  const name = (l: string) => (l === "Under 40" ? "under 40" : l === "70 or higher" ? "70 or higher" : l);
+  const nums = shown.length ? ` On pump.fun, tokens scoring ${name(shown[0].label)} at launch ever had a real market ${per100(shown[0])} times${shown.slice(1).map((b) => `; ${name(b.label)}, ${per100(b)}`).join("")}.` : "";
+  return `GT Score is GeckoTerminal's 0–100 health score for a pool: liquidity, trading activity, how spread out the holders are, and safety checks (e.g. mint and freeze authority, honeypot). Higher looks healthier.${nums}`;
+}
 const DEV_TAG: Record<string, string> = { "0%": "holding nothing", "0–5%": "up to 5%", "Over 5%": "over 5%" };
 const MOM_TAG: Record<string, string> = { "Under 1×": "below first trade", "1–2×": "up 1–2×", "2–5×": "up 2–5×", "Over 5×": "up over 5×" };
 export function launchTraitRows(lt: LaunchTraits, ageHours: number, bandsOf: (id: string) => TraitBand[], chasingBands: TraitBand[] | null): TraitRow[] {
   const later = ageHours >= 24;
   return [
-    lt.gt !== null ? traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), short: `GT Score ${Math.round(lt.gt)}`, band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}`, tag: (b) => GT_TAG[b] ?? b, later: later ? "today's score; we measured at launch" : undefined }) : null,
+    lt.gt !== null ? withAbout(traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), short: `GT Score ${Math.round(lt.gt)}`, band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}`, tag: (b) => GT_TAG[b] ?? b, later: later ? "today's score; we measured at launch" : undefined }), gtAbout(bandsOf("gt"))) : null,
     traitRow({ id: "socials", name: "Socials", value: lt.socials === "xweb" ? "an X account or a website" : "no website, X, Telegram or Discord", short: lt.socials === "xweb" ? "Has X or website" : "No socials", band: socialsBand(lt.socials), bands: bandsOf("socials"), outcome: "ever had a real market", label: (b) => (b === "Has X or website" ? "with X or a website" : "with no socials"), tag: (b) => (b === "Has X or website" ? "with X or website" : "without") }),
     lt.early !== null ? traitRow({ id: "early", name: "Early trading", value: `traded in ${lt.early} of its first 15 minutes`, short: `Traded in ${lt.early} of first 15 min`, band: earlyBand(lt.early), bands: bandsOf("early"), compare: ["0–2 min", "10–15 min"], outcome: "were still trading a day later", label: (b) => `traded in ${b.replace(" min", "")} of the first 15 minutes`, tag: (b) => `at ${b}` }) : null,
     lt.devShare !== null ? traitRow({ id: "dev", name: "Developer share", value: lt.devShare === 0 ? "the developer holds nothing" : `the developer holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, short: lt.devShare === 0 ? "Dev wallet holds nothing" : `Dev wallet holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, band: devBand(lt.devShare, lt.hasDeveloper), bands: bandsOf("dev"), outcome: "ever had a real market", label: (b) => `developer held ${b === "Over 5%" ? "over 5%" : b === "0%" ? "nothing" : "up to 5%"}`, tag: (b) => DEV_TAG[b] ?? b, clear: devPatternClear(bandsOf("dev")), later: later ? "today's share; we measured at launch" : undefined }) : null,
     lt.momentum !== null && chasingBands ? traitRow({ id: "momentum", name: "Momentum", value: `at minutes 5–15 its price was ${lt.momentum.toFixed(1)}× its first trade`, short: `Momentum ${lt.momentum.toFixed(1)}× by minute 15`, band: momentumBand(lt.momentum), bands: chasingBands, compare: ["2–5×", "Under 1×"], outcome: "doubled again", label: (b) => MOM[b] ?? b, tag: (b) => MOM_TAG[b] ?? b }) : null,
   ].filter((x): x is TraitRow => x !== null);
 }
+
+const withAbout = (row: TraitRow | null, about: string) => (row ? { ...row, about } : null);
