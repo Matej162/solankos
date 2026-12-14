@@ -1,6 +1,6 @@
 "use client";
 
-/* Last resort when the layout itself fails: a plain page with a way back, never a white screen (15 December 2026). */
+/* Last resort when the layout itself fails: a plain page with a way back, never a white screen (14 December 2026). */
 export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <html lang="en">

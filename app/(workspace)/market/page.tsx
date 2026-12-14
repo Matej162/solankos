@@ -34,7 +34,7 @@ export default async function MarketPage() {
    * window that has them: its tokens were read 24 h after launch or later. */
   const STATUS_READ_MIN = 0.9;
   const lastWith = (key: "alive24hShare" | "graduationShare") => [...(o.degen?.windows ?? [])].reverse().find((w) => w[key] !== null) ?? null;
-  /* "Graduated" (15 December 2026, Matej): the latest window with a status read at 24 h or older for at least 90 % of its
+  /* "Graduated" (14 December 2026, Matej): the latest window with a status read at 24 h or older for at least 90 % of its
    * sample; with none (or a cache written before statusRead24), the latest window that has a share at all */
   const graduatedReady = [...(o.degen?.windows ?? [])].reverse().find((w) => w.graduationShare !== null && (w.statusRead24 ?? 0) >= STATUS_READ_MIN) ?? null;
   const w24 = lastWith("alive24hShare"), wGrad = graduatedReady ?? lastWith("graduationShare");
@@ -57,7 +57,7 @@ export default async function MarketPage() {
           <h2 className="section-title">Market Overview</h2><span className="live-dot">LIVE</span>
         </div>
         <div className="panel">
-          {/* 15 December 2026: the seventh cell is the memecoin category's 24 h volume (the categories call already made);
+          {/* 14 December 2026: the seventh cell is the memecoin category's 24 h volume (the categories call already made);
            * without it the six cells span the row */}
           <div className={`grid-kpi ${o.meme?.volume_24h ? "grid-kpi-7" : "grid-kpi-6"}`}>
             <div className="kpi" id="sol"><span className="kicker">SOL price</span><span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>

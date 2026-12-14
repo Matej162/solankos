@@ -1,7 +1,7 @@
 "use client";
 
 /* A page that fails on the server (e.g. the database does not answer) shows this inside the sidebar, never a raw
- * error (15 December 2026, final audit). */
+ * error (14 December 2026, final audit). */
 export default function WorkspaceError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <div className="content">

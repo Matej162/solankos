@@ -76,7 +76,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
   const line = points.map((p, i) => (i === 0 ? `M${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}` : `${isLife ? `L${x(p.t).toFixed(1)},${y(points[i - 1].close).toFixed(1)}` : ""}L${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}`)).join("") + (isLife && points.length ? `L${x(life!.end).toFixed(1)},${y(points.at(-1)!.close).toFixed(1)}` : "");
   const bw = Math.max(1, plotW / slots - 1);
   const total = H + gap + VH + 18;
-  /* pointer events (15 December 2026): a mouse, and a tap or a drag on a phone */
+  /* pointer events (14 December 2026): a mouse, and a tap or a drag on a phone */
   const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const mx = ((e.clientX - r.left) / r.width) * width, my = e.clientY - r.top;
@@ -90,6 +90,9 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
   const over = isLife && life!.ended;
   const died = isLife && life!.diedAt !== null ? life!.diedAt : null;
   const gradAt = isLife && life!.graduatedAt != null ? life!.graduatedAt : null;
+  /* a graduate read from launch: its death counts from graduation, as on the fate card (14 December 2026) */
+  const diedText = died === null ? "" : gradAt !== null && gradAt > life!.start + 60 && died >= gradAt ? `died ${span(died - gradAt)} after graduating` : `died · ${span(died - life!.start)}`;
+  const diedRoom = diedText.length * 6.6 + 16;
   const axisNote = isLife ? `price and volume per ${stepWords}, ${life!.source === "minutes" ? "its own pools" : "top pool"}` : range === "7D" ? "volume per hour · brighter = last 72 h used for the half-life" : range === "30D" ? "price and volume per 4 h, top pool" : "price and volume per day, top pool";
   const day = (t: number) => new Date(t * 1000).toUTCString().slice(5, 16);
   /* a phone: the caption goes under the chart (it would run into "7d ago" and "now"), the tooltip stays in the card */
@@ -131,7 +134,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
               {died !== null && <>
                 <rect x={x(died)} y={pad.t - 6} width={Math.max(0, width - pad.r - x(died))} height={H + gap + VH - pad.t + 6} fill="var(--panel)" opacity={0.62} />
                 <line x1={x(died)} x2={x(died)} y1={pad.t - 6} y2={H + gap + VH} stroke="var(--down)" strokeDasharray="4 3" strokeWidth={1.2} />
-                <text className="chart-axis tk-died" x={x(died) + (x(died) > width - pad.r - 110 ? -6 : 6)} y={pad.t + 8} textAnchor={x(died) > width - pad.r - 110 ? "end" : "start"}>{`died · ${span(died - life!.start)}`}</text>
+                <text className="chart-axis tk-died" x={x(died) + (x(died) > width - pad.r - diedRoom ? -6 : 6)} y={pad.t + 8} textAnchor={x(died) > width - pad.r - diedRoom ? "end" : "start"}>{diedText}</text>
               </>}
               <text className="chart-axis" x={pad.l} y={total - 3}>{isLife ? life!.from : range === "7D" ? "7d ago" : range === "30D" ? "30d ago" : day(first)}</text>
               {!narrow && <text className="chart-axis" x={pad.l + plotW / 2} y={total - 3} textAnchor="middle">{axisNote}</text>}

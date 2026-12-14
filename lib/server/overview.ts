@@ -143,7 +143,7 @@ export function defFrom(value: string | undefined): Def {
 }
 
 /** The site's address in shared posts, link cards and embed snippets: PULSE_SITE_URL, else the public domain
- * (15 December 2026: https://solankos.vercel.app; one place, lib/site.ts). */
+ * (14 December 2026: https://solankos.vercel.app; one place, lib/site.ts). */
 export { siteUrl } from "@/lib/site";
 
 /**

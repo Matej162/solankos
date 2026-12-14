@@ -67,7 +67,7 @@ function Card({ href, kicker, action, info, grow = 1, basis = 300, children }: {
 export default async function OverviewPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [o, movers, surv, odds, hl, wk] = await Promise.all([
-    /* the Survival page's loader (15 December 2026): new launches only, PumpSwap out, so n is the same on both pages */
+    /* the Survival page's loader (14 December 2026): new launches only, PumpSwap out, so n is the same on both pages */
     overview(def), memeMovers(), survival(def), cached<Odds>(`odds:${def}`),
     cached<Highlights>(`highlights:${def}`), cached<{ current: Week }>(`weekly:${def}`),
   ]);
@@ -76,7 +76,7 @@ export default async function OverviewPage() {
   /* ---- hero card: pump.fun alone, plain counts (lib/core/outlook.ts): A → B between horizons with MIN_ALIVE alive;
    * k of n = alive at B of the tokens alive at A that had time to reach B ---- */
   const pf = surv?.curves.find((c) => c.launchpad === "pump-fun") ?? null;
-  /* 15 December 2026 (Matej): from 24 h, the longest horizon (7 d, then 3 d) whose group has at least HERO_MIN_GROUP
+  /* 14 December 2026 (Matej): from 24 h, the longest horizon (7 d, then 3 d) whose group has at least HERO_MIN_GROUP
    * tokens (n), else 24 h → 3 d; before the sample reaches that, the old rule (the last horizon with 5 alive, from 1 h) */
   const HERO_MIN_GROUP = 30;
   const fromDay = [168, 72].map((b) => ({ B: b, s: pairShare(pf?.pairs, 24, b) })).filter((x) => x.s && x.s.k >= MIN_ALIVE);

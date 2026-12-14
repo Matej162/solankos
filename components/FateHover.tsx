@@ -2,7 +2,7 @@
 import { useState } from "react";
 
 /**
- * Hover (and tap) on the fate card's survival curve (15 December 2026, Matej): the age under the pointer and the curve's
+ * Hover (and tap) on the fate card's survival curve (14 December 2026, Matej): the age under the pointer and the curve's
  * value there, read as a step (the curve is flat between its points). Same axis as components/FateCard.tsx: log(1 + hours),
  * launch to 7 days. Values come from the curve the card already draws; nothing new is computed.
  */

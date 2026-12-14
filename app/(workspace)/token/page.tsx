@@ -185,7 +185,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const lpName = fateLp ? dexName(fateLp) : null;
   const dayTrades = v.flow.h24.buys + v.flow.h24.sells;
   const hl = v.halfLife;
-  /* from a very small start a percentage misleads (15 December 2026): "1 → 518", as in the live signals */
+  /* from a very small start a percentage misleads (14 December 2026): "1 → 518", as in the live signals */
   const holdersChange = v.holders && v.holders.chart.length > 1 ? { pct: v.holders.chart.at(-1)!.n / v.holders.chart[0].n - 1, days: Math.round((v.holders.chart.at(-1)!.t - v.holders.chart[0].t) / 86_400) } : null;
   const authority = (x: unknown) => (x === "no" || x === null ? "none" : x === "yes" ? "active" : null);
   const mint = authority(v.mint), freeze = authority(v.freeze);
@@ -195,7 +195,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const signedUsd = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n) >= 100 && Math.abs(n) < 1000 ? `$${Math.round(Math.abs(n))}` : usd(Math.abs(n))}`;
   const grad = d.graduated;
   /* the chip under the name: launchpad and age; a graduate's route; no launch we can place: the oldest top pool's date */
-  /* an established token (15 December 2026, Matej): what makes it established, not its oldest pool's date */
+  /* an established token (14 December 2026, Matej): what makes it established, not its oldest pool's date */
   const listing = f.state === "ESTABLISHED" && r.listing ? ["Listed on CoinGecko", r.listing.rank ? `rank #${int(r.listing.rank)}` : null, r.listing.marketCap ? `${usd(r.listing.marketCap)} market cap` : null].filter(Boolean).join(" · ") : null;
   const chip = listing ? listing : grad ? `${lpName}${d.newPoolDex ? ` → ${dexName(d.newPoolDex)}` : ""} · ${d.ageHours !== null ? `${hrs(d.ageHours)} old` : "graduated"}`
     : known ? `${lpName ?? dexName(r.launch.dex)} · ${hrs(r.launch.ageHours)} old` : `oldest pool ${dayOf(r.launch.oldestAt)}`;
@@ -331,7 +331,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </section>
         {tradersCard && v.traders && (
           <section className="panel panel-pad tk2-panel">
-            {/* 15 December 2026 (Matej): no "in profit": CoinGecko ranks these wallets by profit, so nearly all are in profit */}
+            {/* 14 December 2026 (Matej): no "in profit": CoinGecko ranks these wallets by profit, so nearly all are in profit */}
             <b style={{ display: "inline-flex", alignItems: "center" }}>{`Top ${v.traders.n} trader${v.traders.n === 1 ? "" : "s"} by realized profit`}<Info text="CoinGecko's top wallets for this token, ranked by realized profit. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." /></b>
             <div className="tk3-two">
               <div className="tk2-stat"><span className="kicker">Fully exited</span><span className="tk2-num">{`${v.traders.exited} of ${v.traders.n}`}</span></div>

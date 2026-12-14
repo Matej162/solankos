@@ -11,12 +11,12 @@
  * alive (lib/core/best.ts). A horizon B is shown only with k >= 5. With none, the page says there are too few tokens
  * observed this long yet. No imports: safe in Node scripts and in the Next.js server.
  */
-/* every hour to 7 days (15 December 2026, Matej): the same method and rules, denser points, so a token is placed at
+/* every hour to 7 days (14 December 2026, Matej): the same method and rules, denser points, so a token is placed at
  * its own age (to the hour) and "a day later" is always +24 h */
 export const CURVE_HOURS = Array.from({ length: 169 }, (_, hour) => hour);
 const MIN_ALIVE = 5; /* = MIN_ALIVE in lib/core/best.ts (no imports here) */
 
-/** The horizons b kept for each a in pairs (15 December 2026, with the hourly grid): what the pages read, a+1, a+3,
+/** The horizons b kept for each a in pairs (14 December 2026, with the hourly grid): what the pages read, a+1, a+3,
  * a+6, a+12 and a day later (a+24), and every whole day; the full a × b matrix would be about 14,000 cells a curve. */
 export const pairTargets = (a: number) => [...new Set([a + 1, a + 3, a + 6, a + 12, a + 24, 1, 3, 6, 12, 24, 48, 72, 96, 120, 144, 168])].filter((b) => b > a && b <= 168).sort((x, y) => x - y);
 

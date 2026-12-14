@@ -182,7 +182,7 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
         </div>
       </div>
       )}
-      {/* 15 December 2026: what the bar styles mean (the same rules as the bars above) */}
+      {/* 14 December 2026: what the bar styles mean (the same rules as the bars above) */}
       {!table && (
         <div className="kz-legend mono">
           <span><i className="kz-key" data-k="red" />up to the median</span>
@@ -207,7 +207,7 @@ export function FunnelBars({ launched, stages }: { launched: number; stages: Arr
   const grads = ["var(--seg)", ...["#8a7dff", "#6f8cff", "#5f9bff", "#3bb7f0", "#2bc4dc", "#1fd0c6", "#14f195"].map((c) => `linear-gradient(90deg,#9945ff,${c})`)];
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 9, minHeight: 0 }}>
-      {/* column heads (15 December 2026) */}
+      {/* column heads (14 December 2026) */}
       <div className="dz-funnel-row dz-funnel-head mono" aria-hidden><span /><span /><span>of all launches</span><span>of previous step</span></div>
       {rows.map((r, i) => {
         const prev = i > 0 ? rows[i - 1].pct : null;

@@ -71,7 +71,7 @@ function Axes({ mobileTicks = true, top = null }: { mobileTicks?: boolean; top?:
   );
 }
 
-/* the curve's details, in its "i" (15 December 2026): method, n and definition */
+/* the curve's details, in its "i" (14 December 2026): method, n and definition */
 const curveInfo = (c: FateContext, sample: { launches: number; everAlive: number | null }) =>
   `Kaplan–Meier survival of ${c.lpName} tokens that ever had a real market${sample.everAlive !== null ? ` (${int(sample.everAlive)} of ${int(sample.launches)} sampled launches${c.sampleSpan ? `, ${c.sampleSpan}` : ""})` : ""}, in 100 at each age from launch. ${c.defName} definition: ${c.defBar} in a 24 h window. Drawn only while 5 or more tokens are alive.`;
 
@@ -82,7 +82,7 @@ function Foot() {
 /* A: alive (and a survivor: the same layout, past the curve) */
 type AliveF = Exclude<Fate, { state: "DEAD" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED" }>;
 function StateLine({ f, c }: { f: AliveF; c: FateContext }) {
-  /* a survivor's status is its headline ("Survivor · 13+ days"), so no second status line (15 December 2026) */
+  /* a survivor's status is its headline ("Survivor · 13+ days"), so no second status line (14 December 2026) */
   if (f.state === "SURVIVOR") return null;
   const age = f.ageHours;
   return (
@@ -110,7 +110,7 @@ function OnCurve({ f, c }: { f: Extract<AliveF, { view: "curve" }>; c: FateConte
   const future = here && last ? `${steps(pts, f.gridHour)} L${(X(last.hours) * 10).toFixed(1)} 1000 L${(X(f.gridHour) * 10).toFixed(1)} 1000 Z` : "";
   const half = hl.kind === "within" ? f.gridHour + hl.approx : null;
   const later = dl.count && dl.to !== null ? dl.to : null;
-  /* the two marks (15 December 2026, Matej): each label beside its own line, never across the other one. With both, the
+  /* the two marks (14 December 2026, Matej): each label beside its own line, never across the other one. With both, the
    * left one opens to the left and the right one to the right; when there is no room for that, and always on a phone,
    * they go one under the other below the chart */
   const marks = [
@@ -210,7 +210,7 @@ function NoCurve({ f, c }: { f: Extract<AliveF, { view: "none" }>; c: FateContex
         <StateLine f={f} c={c} />
         <span className="fc-big fc-grad">{f.headline.big}{f.state === "SURVIVOR" && <Info text={LABEL_RULE} />}</span>
         <p className="fc-sentence">{nb(f.headline.text)}</p>
-        {/* the age comparison only with a reliable age (15 December 2026): a floor from the oldest pool is no age */}
+        {/* the age comparison only with a reliable age (14 December 2026): a floor from the oldest pool is no age */}
         {!g && days >= 7 && f.ageHours !== null && <AgeBars sym={c.sym} days={days} floor={false} />}
       </div>
       {g && <Liquidity L={g.liquidity} c={c} />}
@@ -300,7 +300,7 @@ function Signals({ f, c }: { f: AliveF; c: FateContext }) {
   const cards = [
     { k: "Volume trend", v: !v ? "–" : v.direction === "falling" ? `Half-life ${v.halfLifeHours! < 72 ? `${v.halfLifeHours!.toFixed(v.halfLifeHours! < 10 ? 1 : 0)} h` : `${(v.halfLifeHours! / 24).toFixed(1)} d`}` : v.direction === "rising" ? "Rising" : "Thin trading",
       s: !v ? "no hourly candles" : v.direction === "falling" ? "hourly volume falling, last 72 h" : v.direction === "rising" ? "hourly volume rose over the last 72 h" : `${v.tradedHours ?? 0} of the last 72 hours traded; 24 needed`, col: "var(--acc)", spark: spark(c.volumeSpark) },
-    { k: "Holders", /* from a very small start (under HOLDERS_SMALL_START wallets) a percentage misleads: "from 1 to 518" (15 December 2026) */
+    { k: "Holders", /* from a very small start (under HOLDERS_SMALL_START wallets) a percentage misleads: "from 1 to 518" (14 December 2026) */
       v: h && h.from < HOLDERS_SMALL_START ? `${int(h.from)}\u00a0→\u00a0${int(h.to)}` : h && h.change !== null ? `${h.change >= 0 ? "+" : "−"}${Math.abs(h.change * 100).toFixed(Math.abs(h.change) >= 0.1 ? 0 : 1)}%\u00a0in ${h.days}\u00a0d` : c.holdersNow !== null ? int(c.holdersNow) : "–",
       s: h ? (h.from < HOLDERS_SMALL_START ? `from ${int(h.from)} to ${int(h.to)} wallets in ${h.days} d` : `${int(h.to)} wallets now`) : c.holdersNow !== null ? "wallets now · no daily history yet" : "no holder data yet", col: h && h.change !== null && h.change < 0 ? "var(--down)" : "var(--up)", spark: spark(c.holdersSpark) },
     { k: "Buy / sell · 24 h", v: !b || b.buys + b.sells === 0 ? "No trades" : ratio === null ? "Buys only" : ratio >= 1 ? `Buyers ${ratio.toFixed(1)}:1` : `Sellers ${(1 / ratio).toFixed(1)}:1`,

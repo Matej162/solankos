@@ -1224,7 +1224,7 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .fc-gradrow { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fc-gradline .fc-sentence { font-size: 15px; }
 @media (max-width: 640px) { .fc-main-past .fc-big { font-size: 40px; white-space: normal; } }
-/* Survival (15 December 2026): the kill zone's legend and the funnel's column heads */
+/* Survival (14 December 2026): the kill zone's legend and the funnel's column heads */
 .kz-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 10.5px; color: var(--dim); }
 .kz-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .kz-key { display: inline-block; width: 12px; height: 9px; border-radius: 2px; }
@@ -1234,15 +1234,15 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .kz-key[data-k="hatch"] { border: 1px dashed var(--line); background: repeating-linear-gradient(45deg, var(--chip) 0 3px, transparent 3px 6px); }
 .kz-key[data-k="dash"] { border: 1px dashed var(--line); }
 .dz-funnel-head span { font-size: 9.5px; line-height: 1.2; color: var(--dim); text-align: right; text-transform: none; }
-/* Odds (15 December 2026): a ladder row with fewer than 30 measured tokens, dimmed as the graduate rows under 10 */
+/* Odds (14 December 2026): a ladder row with fewer than 30 measured tokens, dimmed as the graduate rows under 10 */
 .od-ladder tr[data-few] > td { opacity: 0.55; }
 .od-card[data-few] .od-card-row { opacity: 0.55; }
-/* the funnel's column heads fit their columns (15 December 2026) */
+/* the funnel's column heads fit their columns (14 December 2026) */
 .dz-funnel-row { grid-template-columns: 110px minmax(0, 1fr) 56px 66px; }
 .dz-funnel-head span { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .dz-funnel-row { grid-template-columns: 82px minmax(0, 1fr) 44px 52px; } }
 
-/* Token report, 15 December 2026 (Matej): hover and tap on the fate curve; the marks' legend when they would not fit
+/* Token report, 14 December 2026 (Matej): hover and tap on the fate curve; the marks' legend when they would not fit
  * beside their lines (always on a phone) */
 .fc-hover { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
 .fc-hover-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--dim); pointer-events: none; }
@@ -1258,7 +1258,7 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .fc-count-line { display: inline-flex; align-items: center; gap: 2px; font: 400 11.5px/1.4 var(--font-geist-mono), monospace; color: var(--text2); }
 @media (max-width: 640px) { .fc-marks { display: flex; } }
 
-/* GeckoTerminal only on an explicit button (15 December 2026, Matej): before, a stretched link on the pools line covered
+/* GeckoTerminal only on an explicit button (14 December 2026, Matej): before, a stretched link on the pools line covered
  * the whole report, the fate card included */
 .tk3-gt { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--text); font-size: 12px; text-decoration: none; white-space: nowrap; }
 .tk3-gt:hover { border-color: var(--acc); color: var(--acc); }

@@ -173,7 +173,7 @@ step("scripts/pulse/cache.ts");
 /* Logos of the sampled tokens the pages show and lack one (at most 10 Token Info calls; 7 December 2026) */
 step("scripts/pulse/logos.ts");
 step("scripts/pulse/status.ts");
-/* Neon storage alert (6 December 2026: 120.5 MB, free plan 1 GB). 15 December 2026 (Matej): on the paid Launch plan,
+/* Neon storage alert (6 December 2026: 120.5 MB, free plan 1 GB). 14 December 2026 (Matej): on the paid Launch plan,
  * no 1 GB limit, so the alert is at 3 GB (364.5 MB on 13 December, about 35 MB a day). */
 const SIZE_ALERT_MB = 3000;
 let sizeAlert = false;
@@ -189,7 +189,7 @@ let sizeAlert = false;
     const pools = await end.get<{ n: number }>("SELECT COUNT(*) AS n FROM pools");
     const mb = Number(size?.bytes ?? 0) / 1e6;
     console.log(`database size: ${mb.toFixed(1)} MB · ${Number(pools?.n ?? 0)} pools · ${Number(minutes?.n ?? 0)} minute candles`);
-    /* Over SIZE_ALERT_MB (Neon Launch plan, 15 December 2026): a warning in the job and a red run, so
+    /* Over SIZE_ALERT_MB (Neon Launch plan, 14 December 2026): a warning in the job and a red run, so
      * GitHub e-mails it. The run's own row stays "no failed steps", so the fallback does not run again because of it. */
     if (mb > SIZE_ALERT_MB) {
       console.log(`::warning::database size ${mb.toFixed(1)} MB is over ${SIZE_ALERT_MB} MB (Neon Launch plan)`);

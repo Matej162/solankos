@@ -57,7 +57,7 @@ export type FateInput = {
   /** Graduation theater for the launchpad: median new-pool liquidity and how many graduates it stands on */
   graduates: { median: number | null; known: number } | null;
   /** the launchpad's graduation share as Launchpads' League table shows it (status read at 24 h or older, weighted by
-   * launches; 15 December 2026: before, ever-alive graduates over all launches, a different and smaller count) */
+   * launches; 14 December 2026: before, ever-alive graduates over all launches, a different and smaller count) */
   graduatedOf?: { k: number; n: number; share?: number } | null;
   /** Odds, "after graduation" row of the launchpad */
   afterGraduation: { measured: number; reached: Reached[] } | null;
@@ -206,7 +206,7 @@ export function fate(x: FateInput) {
   const name = lp ? dexName(lp) : "";
   if (x.graduation) {
     const g = x.graduation, gf = graduateFacts(x, g, curve);
-    /* the headline is its death (15 December 2026, Matej): how long it lived after graduating. The lifetime counts from
+    /* the headline is its death (14 December 2026, Matej): how long it lived after graduating. The lifetime counts from
      * the report's launch (a pump.fun graduate: its new pool, so graduation; another launchpad's: its launch pool) */
     const sinceLaunchToGrad = g.at !== null ? Math.max(0, (g.at - launch.createdAt) / 3600) : g.launchpad === "pump-fun" ? 0 : null;
     const diedAfterGraduation = status.everAlive && sinceLaunchToGrad !== null ? Math.max(0, status.lifetimeHours - sinceLaunchToGrad) : null;
@@ -326,7 +326,7 @@ function aliveFate(x: FateInput, base: Base, oldestDays: number) {
       state: survivor ? "SURVIVOR" as const : "ALIVE" as const, view: "past" as const, ...common,
       headline: { big, text, share: `$SYM is ${survivor ? "a survivor" : "alive"} at ${words}. ${text}` } satisfies Headline,
       lived, livedAt: at, ageText: words, ageFloor: age === null,
-      /* the same curve as A (15 December 2026, Matej): Kaplan–Meier of the launchpad's tokens that ever had a real market,
+      /* the same curve as A (14 December 2026, Matej): Kaplan–Meier of the launchpad's tokens that ever had a real market,
        * 0–100; the token's dot sits at its age, or at the curve's end when it is older */
       curve: curve.everAlivePct > 0 ? lastShownPoints(curve).map((p): FatePoint => ({ hours: p.hours, pct: Math.min(1, p.survival / (curve.everAlivePct / 100)) })) : [],
       sample: { launches: curve.pools, everAlive: curve.everK ?? null },

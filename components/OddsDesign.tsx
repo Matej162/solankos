@@ -62,7 +62,7 @@ function LadderCard({ title, mark, n, reached, weighted, sub, empty, few }: { ti
 const EMPTY_POOLS = ["meteora-dbc", "bags-fm"];
 /* "after graduation" with fewer graduates is one line, not four cells of "none of 2" (Matej, 9 December 2026) */
 const MIN_AFTER = 10;
-/* a launchpad row with fewer measured tokens is dimmed, "too few measured yet" (15 December 2026; Moonit had 1) */
+/* a launchpad row with fewer measured tokens is dimmed, "too few measured yet" (14 December 2026; Moonit had 1) */
 const MIN_MEASURED = 30;
 
 /** The ladder: one row per launchpad (unweighted), "All launches" weighted first. */

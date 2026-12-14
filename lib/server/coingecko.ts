@@ -5,7 +5,7 @@
 const BASE = "https://pro-api.coingecko.com/api/v3";
 
 /* When CoinGecko last refused or failed (429, 5xx, network), per server instance: the Token report then says
- * "CoinGecko is busy" instead of "no data" (15 December 2026, final audit). */
+ * "CoinGecko is busy" instead of "no data" (14 December 2026, final audit). */
 let busyAt = 0;
 export const cgBusy = () => Date.now() - busyAt < 60_000;
 

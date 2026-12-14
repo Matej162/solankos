@@ -773,7 +773,7 @@ const top = <T extends { b: { alive: number } }>(list: T[], share: (x: T) => num
   return { named: ok && passing >= 2 ? best : null, contenders: c.length, few: ok && passing < 2, passing };
 };
 const FEW = "too few launchpads with enough tokens to compare yet";
-/* the curves' grid: every hour to 7 days (15 December 2026) */
+/* the curves' grid: every hour to 7 days (14 December 2026) */
 const HOURS = Array.from({ length: 169 }, (_, h) => h);
 const above: string[] = [];
 for (const def of ["strict", "default"] as Def[]) {
@@ -829,7 +829,7 @@ for (const def of ["strict", "default"] as Def[]) {
   else if (n3.few) expect.push({ path: "/survival", what: "best at 3 d: one launchpad passes, none named", must: [`after 3 days, ${FEW}`], mustNot: ["after 3 days the best launchpad"] });
   else if (!n3.contenders) expect.push({ path: "/survival", what: "best at 3 d: no launchpad with 5 alive", must: [`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet`], mustNot: ["after 3 days the best launchpad"] });
   else expect.push({ path: "/survival", what: "best at 3 d: too few to name", must: ["after 3 days too few tokens are still observed to name a best launchpad"], mustNot: ["after 3 days the best launchpad"] });
-  /* Launchpads' League headline (15 December 2026): alive at 24 h, as Overview; "ever had a real market" only while no
+  /* Launchpads' League headline (14 December 2026): alive at 24 h, as Overview; "ever had a real market" only while no
    * launchpad has a 24 h point (MIN_ALIVE alive) */
   const n24 = top(d24, (x) => x.s24);
   const ne = top(ever, (x) => x.pct);
@@ -915,14 +915,14 @@ for (const def of ["strict", "default"] as Def[]) {
   const lifeOf = (p: (typeof pools)[number]) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def);
   const itemsOf = (lp: string) => measured.filter((p) => p.launchpad === lp).map((p) => ({ p, w: weight(p), l: lifeOf(p) }));
   add(`${def}: Overview hero, tokens sampled`, s?.pools, measured.length, "");
-  /* the hero's n is the Survival page's: new launches, PumpSwap out (15 December 2026) */
+  /* the hero's n is the Survival page's: new launches, PumpSwap out (14 December 2026) */
   if (s?.launches) expect.push({ path: "/", def, what: `hero (${def}): sample n as on Survival`, must: [`We compare it with ${s.launches.toLocaleString("en-US")} sampled new launches`], mustNot: [] });
   /* hero card: pump.fun alone, plain counts. k of n = of the tokens alive at A read at least B hours after creation
    * (time to reach B, whatever happened), those alive at B; share = k / n; Wilson interval on the same k and n */
   const span = (x: { p: (typeof pools)[number] }) => (Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at)) / 3_600_000;
   const pairK = <T extends { p: (typeof pools)[number]; l: Life }>(items: T[], a: number, b: number) => { const n = items.filter((x) => aliveAt(x.l, a) && span(x) >= b); return { k: n.filter((x) => aliveAt(x.l, b)).length, n: n.length }; };
   const pfItems = itemsOf("pump-fun");
-  /* 15 December 2026 (Matej): from 24 h, the longest of 7 d and 3 d whose group has 30+ tokens (n), else 24 h → 3 d;
+  /* 14 December 2026 (Matej): from 24 h, the longest of 7 d and 3 d whose group has 30+ tokens (n), else 24 h → 3 d;
    * before that, the last horizon with 5 alive, from 1 h */
   const heroPick = (kn: (b: number) => { k: number; n: number } | null) => { const c = [168, 72].map((b) => ({ b, x: kn(b) })).filter((y) => y.x && y.x.k >= MIN_ALIVE); return c.find((y) => y.x!.n >= 30) ?? c.find((y) => y.b === 72) ?? null; };
   const mineDay = heroPick((b) => pairK(pfItems, 24, b));
@@ -1131,7 +1131,7 @@ const { outlook, pairTargets } = await import("../../lib/core/outlook.ts");
         const items = measured.filter((x) => x.launchpad === lp).map((x) => ({ p: x, l: life(x.address, Date.parse(x.created_at) / 1000, Date.parse(x.observed_at!) / 1000, def), span: (Date.parse(x.observed_at!) - Date.parse(x.created_at)) / 3_600_000 }));
         const a = HOURS.filter((x) => x <= age).at(-1) ?? 0;
         const kn = (b: number) => { const n = items.filter((x) => aliveAt(x.l, a) && x.span >= b); return { k: n.filter((x) => aliveAt(x.l, b)).length, n: n.length }; };
-        /* the horizons the cache keeps for A (lib/core/outlook.ts pairTargets, 15 December 2026) */
+        /* the horizons the cache keeps for A (lib/core/outlook.ts pairTargets, 14 December 2026) */
         const later = pairTargets(a).filter((x) => x > a && kn(x).k >= MIN_ALIVE);
         const label = `${def}: token $${SYM(p)} (${lp}, ${which} ${age.toFixed(1)} h)`;
         if (aliveCount(items, a) < MIN_ALIVE || !later.length) {
@@ -1333,6 +1333,8 @@ for (const [label, page, mine, unit] of rows) {
   if (off || missing) bad += 1;
   console.log(`| ${label} | ${fmt(page, unit)} | ${fmt(mine, unit)} | ${missing ? "**one side empty**" : diff === null ? "–" : `${off ? "**" : ""}${unit === "" ? Math.round(diff) : diff.toFixed(3)}${off ? "**" : ""}`} |`);
 }
+/* a number that differs fails the audit (14 December 2026: it was only printed) */
+if (bad) process.exitCode = 1;
 console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (tolerance 0.01 for %, h and ×; 0.1 % for "1 in N" and effective n; 0.5 for counts)`);
 
 /* ---------- Token report: a token whose own pools traded in the last 24 h is never "Dead" (8 December 2026) ----------
@@ -1411,7 +1413,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
       /* launch not known → the chip under the name says "oldest pool …", no age in hours; known → "… old" */
       const chip = html.match(/tk3-chip-t">([^<]+)</)?.[1] ?? "";
-      /* an established token shows what makes it established (15 December 2026): "Listed on CoinGecko · rank #…" */
+      /* an established token shows what makes it established (14 December 2026): "Listed on CoinGecko · rank #…" */
       const ageCard = /^Listed on CoinGecko/.test(chip) ? "Listed" : /^oldest pool \d/.test(chip) ? "Oldest pool" : / old$/.test(chip) ? "Age" : isGrad && /graduated$/.test(chip) ? "Graduated" : "none";
       /* the fate state against what the pools say (14 December 2026, "How we label a token"): a graduate that is dead or
        * never alive is D, an alive one is A, a survivor or E; alive with no launch to place: E past 30 days with a coin

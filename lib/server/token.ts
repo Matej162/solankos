@@ -127,6 +127,11 @@ export async function tokenReport(address: string, def: Def) {
   const byPools = !candles.censored && poolsShowMarket(pools, definition);
   const life = byPools ? { hours: (now - launch.createdAt) / 3600, censored: true, everAlive: true } : candles;
   const ageHours = (now - launch.createdAt) / 3600;
+  /* D's Life chart (14 December 2026, Matej: at most one more call, only in this state): a pump.fun graduate that is not
+   * alive. Its clock here starts at graduation, so its bonding curve pool, when CoinGecko lists it, is read too: one page
+   * of minute candles, launch to graduation. Its status stays the new pool's. */
+  const curvePool = found.graduated && !life.censored ? pools.find((p) => p.dex === "pump-fun" && p.createdAt < launch.createdAt - 60) : undefined;
+  const curveRead = curvePool ? await minutesOf(curvePool.address, curvePool.createdAt, 1, get) : null;
 
   /* Cohort: the launchpad of the launch pool, if we track it */
   const surv = await cachedMemo<SurvivalData>(`survival:${def}`);
@@ -145,7 +150,7 @@ export async function tokenReport(address: string, def: Def) {
   };
   const cohortAtAge = at(ageHours);
   /* "Will it survive another day?" (13 December 2026, Matej): of the launchpad's tokens alive at A (the grid hour at its
-   * age), how many were alive a day later. The curve's grid is hourly to 7 days (15 December 2026), so B is A + 24 h
+   * age), how many were alive a day later. The curve's grid is hourly to 7 days (14 December 2026), so B is A + 24 h
    * for every A up to 6 days; the page names B.
    * Plain counts of one launchpad, as the outlook (lib/core/outlook.ts). */
   const dayFrom = curveHourAt(curve?.plain, ageHours), dayTo = dayAfter(curve?.pairs, dayFrom);
@@ -194,15 +199,17 @@ export async function tokenReport(address: string, def: Def) {
    * No call. A dead token carries the age it died (its last real trade by the definition). */
   const lastTraded = minutes.reduce((m, c) => (c.volume > 0 && c.t > m ? c.t : m), 0) || null;
   const lifeView = found.known && (ageHours < 168 || !life.censored) ? (() => {
-    const start = launch.createdAt;
+    const curveMinutes = curveRead?.minutes ?? [];
+    const start = curvePool && curveMinutes.length ? curvePool.createdAt : launch.createdAt;
     const over = !life.censored;
-    const diedAt = over && life.everAlive ? start + life.hours * 3600 : null;
+    const diedAt = over && life.everAlive ? launch.createdAt + life.hours * 3600 : null;
     const lastAt = Math.max(lastTraded ?? start, diedAt ?? start);
     const end = over ? Math.min(now, lastAt + Math.max(1800, (lastAt - start) * 0.25)) : now;
     const span = Math.max(60, end - start);
     const hourList = (hourly[0]?.data?.attributes?.ohlcv_list ?? []).map(([t, , , , close, volume]) => ({ t, close, volume: volume ?? 0 }));
     const fromMinutes = complete && minutes.length > 0;
-    const src = fromMinutes ? minutes.map((m) => ({ t: m.t, close: m.close ?? 0, volume: m.volume })) : hourList;
+    const curveSrc = curveMinutes.map((m) => ({ t: m.t, close: m.close ?? 0, volume: m.volume }));
+    const src = [...curveSrc, ...(fromMinutes ? minutes.map((m) => ({ t: m.t, close: m.close ?? 0, volume: m.volume })) : hourList)];
     const sizes = fromMinutes ? [60, 300, 900, 1800, 3600] : [3600, 14_400, 86_400];
     const step = sizes.find((x) => span / x <= 300) ?? sizes.at(-1)!;
     const by = new Map<number, { t: number; close: number; volume: number; last: number }>();
@@ -213,10 +220,10 @@ export async function tokenReport(address: string, def: Def) {
       else { e.volume += m.volume; if (m.t > e.last) { e.close = m.close; e.last = m.t; } }
     }
     /* ended: the life ends before now (the page says "to last trade"); decided here, not in the browser's clock */
-    /* graduation on the Life chart (15 December 2026): a pump.fun graduate's life starts at graduation (its clock here);
+    /* graduation on the Life chart (14 December 2026): a pump.fun graduate's life starts at graduation (its clock here);
      * another launchpad's graduate is read from its launch pool, so its graduation falls inside the life */
-    const graduatedAt = graduated ? start : graduation && completedAt !== null && completedAt > start && completedAt < end ? completedAt : null;
-    return { step, start, end, ended: end < now - 600, diedAt, graduatedAt, from: graduated ? "graduation" as const : "launch" as const, source: fromMinutes ? "minutes" as const : "hours" as const,
+    const graduatedAt = graduated ? launch.createdAt : graduation && completedAt !== null && completedAt > start && completedAt < end ? completedAt : null;
+    return { step, start, end, ended: end < now - 600, diedAt, graduatedAt, from: graduated && start === launch.createdAt ? "graduation" as const : "launch" as const, source: fromMinutes ? "minutes" as const : "hours" as const,
       points: [...by.values()].sort((x, y) => x.t - y.t).map(({ t, close, volume }) => ({ t, close, volume })) };
   })() : null;
 

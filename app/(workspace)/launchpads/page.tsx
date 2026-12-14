@@ -38,7 +38,7 @@ export default async function LaunchpadsPage() {
   /* named only under the best-launchpad rule (lib/core/best.ts) */
   const { best, reason: bestWhy } = bestOf(launchRows, (r) => r.everAlivePct, (r) => r.everBacking);
   const none = launchRows.filter((r) => r.everAlivePct === 0);
-  /* 15 December 2026 (Matej): the headline measures alive at 24 h, as Overview (the curve's 24 h point and what stands
+  /* 14 December 2026 (Matej): the headline measures alive at 24 h, as Overview (the curve's 24 h point and what stands
    * behind it, the same best-launchpad rule); "ever had a real market" only until no launchpad has a 24 h point */
   const at24 = s.curves.map((c) => ({ c, p: c.points.find((x) => x.hours === 24) ?? null })).filter((x) => x.p && x.p.backing);
   const best24 = at24.length ? bestOf(at24, (x) => x.p!.survival, (x) => x.p!.backing!) : null;

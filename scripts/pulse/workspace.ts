@@ -321,7 +321,7 @@ export function degenComponents(pools: Pool[], definition: Definition) {
       /* null under MIN_ALIVE tokens alive at 24 h (lib/core/best.ts) */
       alive24hShare: eligible24w && enoughAlive(alive24k) ? alive24w / eligible24w : null, alive24k,
       graduationShare: gradEligibleW ? gradW / gradEligibleW : null,
-      /* the share of the window's sampled tokens whose status was read at 24 h or older (15 December 2026): Market uses a
+      /* the share of the window's sampled tokens whose status was read at 24 h or older (14 December 2026): Market uses a
        * window's graduation share only from 90 %, so a window read only at its first minutes does not stand for it */
       statusRead24: group.length ? statusRead / group.length : 0,
       volumeFirst24hUsd: Math.round(volume24),
