@@ -4,6 +4,7 @@ import { GT_SCORE_TEXT, LOTTERY_RULE } from "@/lib/core/odds";
 import { MIN_ALIVE } from "@/lib/core/best";
 import { ALIVE_AT_READ_HOURS, DEAD_CHECK_SHARE, DEFINITIONS, HOURLY_RATE_SHARE, YOUNG_HOURS } from "@/lib/core/survival-rules";
 import { LAUNCHPADS } from "@/lib/launchpads";
+import { LABEL_RULE } from "@/lib/core/fate";
 import { cached } from "@/lib/server/db";
 
 export const metadata: Metadata = { title: "Method" };
@@ -50,6 +51,7 @@ export default async function MethodPage() {
         <p style={{ margin: 0 }}>From CoinGecko minute candles (only minutes with a trade are returned). The last real trade is the last minute where the 24 h window meets the definition and the hour before it still had at least 1/{Math.round(1 / HOURLY_RATE_SHARE)} of the daily volume bar. Without that second rule, dust trades after a single burst kept tokens “alive” for up to a day. A token with a real trade in the last {ALIVE_AT_READ_HOURS} hours before we read it counts as still alive (censored).</p>
         <p style={{ margin: 0 }}>Limits: a candle says a minute had at least one trade, not how many, so we count traded minutes, a lower bound for trades; survival is slightly understated, never overstated. It also sets a measurement floor: a token needs {d.minTrades} (loose) or {s.minTrades} (strict) traded minutes to count as alive, so no death earlier than that can be seen. <b>Median lifetime</b> is the age by which half of the tokens that ever had a real market were dead (Kaplan–Meier, tokens still alive count as alive). Candles do not show buyers, so the buyer condition is checked only in the daily pool snapshots.</p>
         </> },
+        { q: "How we label a token", a: <p style={{ margin: 0 }}>{`${LABEL_RULE} The token report shows the state with this rule; the curves and odds behind it do not change.`}</p> },
         { q: "How are the survival curves computed?", a: <>
         <p style={{ margin: 0 }}>Kaplan–Meier: cohorts have different ages, so a token launched yesterday counts while observed and is never counted as dead. Hourly for the first day, daily after. Every point shows how many tokens are still observed and alive. A point, a median lifetime or “alive at 24 h if alive at 1 h” is shown only with at least {MIN_ALIVE} sampled tokens still alive at that age; otherwise the page shows “–” and how many there are so far. A curve therefore ends at its last such hour and grows as the daily captures age (“observed for X days so far”). Shares carry 95% Wilson intervals.</p>
         </> },

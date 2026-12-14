@@ -136,19 +136,24 @@ function derive(r: Report) {
   const s = r.status;
   const statusWord: "Alive" | "Dead" | "Never alive" = s.alive ? "Alive" : s.everAlive ? "Dead" : "Never alive";
   const f = r.fate;
-  const share = f.headline.share.replace(/\$SYM/g, `$${sym}`);
-  return { sym, s, statusWord, f, share };
+  const share = f.headline.share.replace(/\$SYM/g, `${sym}`);
+  /* a graduate's new pool: the graduate state (D), or an alive graduate (A, survivor) */
+  const newPoolDex = f.state === "GRADUATED" ? f.liquidity.newPoolDex : "view" in f && f.graduate ? f.graduate.liquidity.newPoolDex : null;
+  const graduated = f.state === "GRADUATED" || ("view" in f && !!f.graduate);
+  /* age from its launchpad launch (an alive pump.fun graduate: its pump.fun pool), else the report's own */
+  const ageHours = "view" in f && f.ageHours !== null ? f.ageHours : r.launch.known ? r.launch.ageHours : null;
+  return { sym, s, statusWord, f, share, newPoolDex, graduated, ageHours };
 }
 
 /* the card's text: the fate card's one sentence */
 function cardOf(r: Report, d: ReturnType<typeof derive>): TokenCard {
-  const { sym, statusWord, f, share } = d;
-  const grad = f.state === "GRADUATED";
+  const { sym, statusWord, f, share, newPoolDex, ageHours } = d;
+  const grad = d.graduated;
   const lp = f.launchpad;
   return {
     sym, name: r.name && r.name.replace(/^\$+/, "") !== sym ? r.name : null,
-    place: grad && f.liquidity.newPoolDex ? `${dexName(lp!)} → ${dexName(f.liquidity.newPoolDex)}` : lp ? dexName(lp) : dexName(r.launch.dex),
-    age: !r.launch.known ? `oldest pool ${new Date(r.launch.oldestAt * 1000).toUTCString().slice(5, 16)}` : `${hrs(r.launch.ageHours)} old`,
+    place: grad && newPoolDex ? `${dexName(lp!)} → ${dexName(newPoolDex)}` : lp ? dexName(lp) : dexName(r.launch.dex),
+    age: ageHours === null ? `oldest pool ${new Date(r.launch.oldestAt * 1000).toUTCString().slice(5, 16)}` : `${hrs(ageHours)} old`,
     status: statusWord, graduated: grad, sentence: share,
   };
 }
@@ -171,7 +176,8 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const { r } = got;
   if ("error" in r) return <Search def={def} message={r.error} />;
 
-  const { sym, statusWord, f, share } = derive(r);
+  const d = derive(r);
+  const { sym, statusWord, f, share } = d;
   const v = r.v2;
   const int = (n: number) => n.toLocaleString("en-US");
   const known = r.launch.known;
@@ -186,16 +192,17 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const WINDOW = { m5: "5 min", h1: "1 hour", h6: "6 hours", h24: "24 hours" } as const;
   /* whole dollars from $100 up (the traders table is narrow) */
   const signedUsd = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n) >= 100 && Math.abs(n) < 1000 ? `$${Math.round(Math.abs(n))}` : usd(Math.abs(n))}`;
-  const grad = f.state === "GRADUATED" ? f : null;
+  const grad = d.graduated;
   /* the chip under the name: launchpad and age; a graduate's route; no launch we can place: the oldest top pool's date */
-  const chip = grad ? `${lpName}${grad.liquidity.newPoolDex ? ` → ${dexName(grad.liquidity.newPoolDex)}` : ""} · ${known ? `${hrs(r.launch.ageHours)} old` : "graduated"}`
+  const chip = grad ? `${lpName}${d.newPoolDex ? ` → ${dexName(d.newPoolDex)}` : ""} · ${d.ageHours !== null ? `${hrs(d.ageHours)} old` : "graduated"}`
     : known ? `${lpName ?? dexName(r.launch.dex)} · ${hrs(r.launch.ageHours)} old` : `oldest pool ${dayOf(r.launch.oldestAt)}`;
   const chipWhy = known ? null : "The launch pool is not among the top pools CoinGecko lists, and old pools often carry the date CoinGecko re-indexed them. So there is no age and no launch curve to compare with; this is the date of the oldest top pool.";
   const ctx: FateContext = {
     sym, lpName, defName: defLabel(def),
     defBar: `$${DEFINITIONS[def].minVolumeUsd.toLocaleString("en-US")} volume and ${DEFINITIONS[def].minTrades} traded minutes`,
     sampleSpan: r.sampleDays ? `launched ${shortDay(r.sampleDays.first)} to ${shortDay(r.sampleDays.last)}` : null,
-    ageText: known ? hrs(r.launch.ageHours) : null,
+    ageText: d.ageHours !== null ? hrs(d.ageHours) : null,
+    oldestPool: d.ageHours === null ? dayOf(r.launch.oldestAt) : null,
     hourTrades: v.flow.h1.buys + v.flow.h1.sells,
     holdersNow: v.holders?.count ?? null,
     volumeSpark: v.week.slice(-72).map((c) => c.volume),
@@ -221,7 +228,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
     { q: "How is this token's own status measured?", a: <p>{`Live, from minute candles of its launch pool${r.pools.length > 1 ? " and its most liquid pool" : ""}, by the same rule as the survival curves. Buyers are not visible in candles, so the buyer condition is not checked here. A token whose own pools show the definition's volume and trades in the last 24 h, still trading at its hourly pace in the last 6 h, is never called dead.`}</p> },
     { q: "Is this a forecast?", a: <p>No. Every number is a record of what happened: this token&apos;s own trades, and what happened to tokens like it in our sample. Not financial advice.</p> },
     { q: "How fresh is the report?", a: <p>{`Read live: ${v.calls} CoinGecko calls for this report (token and pools, Token Info, holders chart, top traders, minute and hourly candles${v.peak?.source === "ath" ? ", the coin's all-time high" : ""}). The card at the top reads our sample and Odds from our own database, no call. A response is reused for at most 60 seconds and never after that.`}</p> },
-  ].filter((q) => f.state === "ALIVE_YOUNG" || !/a day later/.test(q.q));
+  ].filter((q) => ("view" in f && f.view === "curve") || !/a day later/.test(q.q));
 
   return (
     <div className="content dz tk2 tk3">

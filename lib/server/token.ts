@@ -302,18 +302,24 @@ export async function tokenReport(address: string, def: Def) {
     cached<{ dots: Array<{ launchpad: string; dex: string | null; reserve: number | null }> }>(`league:${def}`),
   ]);
   const fateLaunchpad = graduation?.launchpad ?? (found.known ? launch.dex : null);
+  /* a graduate's age from its launchpad launch: a pump.fun graduate's clock here starts at graduation, so its pump.fun
+   * pool's time (when CoinGecko lists it and gives it a time before graduation); another launchpad's: its launch pool */
+  const pumpPool = found.graduated ? pools.find((p) => p.dex === "pump-fun") : undefined;
+  const launchAgeHours = !graduation ? null : found.graduated ? (pumpPool && pumpPool.createdAt < launch.createdAt - 60 ? (now - pumpPool.createdAt) / 3600 : null) : ageHours;
   const lpCurve = fateLaunchpad ? (surv?.curves.find((c) => c.launchpad === fateLaunchpad) as FateCurve | undefined) ?? null : null;
   const bandsOf = (id: string) => odds?.traits?.traits.find((t) => t.id === id)?.bands ?? [];
   const v = report.v2;
   return {
     ...report,
     fate: fate({
-      launch: { known: found.known, launchpad: found.known ? launch.dex : null, createdAt: launch.createdAt, ageHours, oldestAt },
+      launch: { known: found.known, launchpad: found.known ? launch.dex : null, createdAt: launch.createdAt, ageHours, oldestAt, launchAgeHours },
+      coinPage: !!coinId,
       status: { alive: life.censored, everAlive: life.everAlive, lifetimeHours: life.hours },
       graduation,
       curve: graduation || launchpadId ? lpCurve : null,
       allPlain: surv?.all?.plain ?? null,
-      traits: launchRead && odds?.traits && launch.dex === "pump-fun" ? launchTraitRows(launchTraits as LaunchTraits, ageHours, bandsOf, odds.chasing?.bands ?? null) : [],
+      /* every launchpad (14 December 2026): Odds measured the traits on pump.fun tokens, the card says so for others */
+      traits: odds?.traits ? launchTraitRows(launchTraits as LaunchTraits, launchAgeHours ?? ageHours, bandsOf, odds.chasing?.bands ?? null) : [],
       traitsLaunchpad: "pump-fun",
       signals: { halfLife: v.halfLife, holders: v.holders?.chart ?? [], flow24: v.flow.h24, traders: v.traders ? { n: v.traders.n, exited: v.traders.exited } : null },
       graduates: fateLaunchpad && league?.dots ? liquidityByLaunchpad(league.dots)[fateLaunchpad] ?? null : null,

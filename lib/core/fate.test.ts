@@ -17,7 +17,7 @@ const fc: FateCurve = {
   pairs: { 0: { 24: [6, 100] }, 1: { 48: [6, 70] } }, aliveByHour: { 0: 100, 1: 80, 2: 50, 3: 40, 24: 6 },
 };
 const fin = (o: Partial<FateInput> & { status: FateInput["status"] }): FateInput => ({
-  launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 1.5, oldestAt: 0 }, graduation: null, curve: fc,
+  launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 1.5, oldestAt: 0 }, coinPage: false, graduation: null, curve: fc,
   allPlain: { 168: [4, 676] }, traits: [], traitsLaunchpad: "pump-fun",
   signals: { halfLife: { kind: "halving", hours: 5, points: 30, from: 0, to: 0 }, holders: [{ t: 0, n: 100 }, { t: 86_400, n: 120 }], flow24: { buys: 30, sells: 10, buyers: 20, sellers: 5 }, traders: { n: 50, exited: 41 } },
   graduates: { median: 2000, known: 40 }, afterGraduation: { measured: 200, reached: [{ multiple: 2, k: 48, n: 200 }, { multiple: 10, k: 3, n: 200 }] }, ...o,
@@ -25,18 +25,18 @@ const fin = (o: Partial<FateInput> & { status: FateInput["status"] }): FateInput
 
 await test("fate A: alive and young on its curve (day later, remaining half-life, signals)", () => {
   const f = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 1.5 } }));
-  assert.equal(f.state, "ALIVE_YOUNG");
-  if (f.state !== "ALIVE_YOUNG") return;
+  assert.equal(f.state, "ALIVE");
+  if (!("view" in f) || f.view !== "curve") return assert.fail("not on the curve");
   assert.equal(f.gridHour, 1);
   const f0 = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 0.5 }, launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 0.5, oldestAt: 0 } }));
-  if (f0.state === "ALIVE_YOUNG") assert.equal(f0.dayLater.text, "Of pump.fun tokens that had a real market, about 6 in 100 were still alive a day later."); else assert.fail(f0.state);
+  if ("view" in f0 && f0.view === "curve") assert.equal(f0.dayLater.text, "Of pump.fun tokens that had a real market, about 6 in 100 were still alive a day later."); else assert.fail(f0.state);
   assert.equal(f.dayLater.text, "Of pump.fun tokens still alive at 1 h, about 9 in 100 were still alive at 2 days.");
   assert.deepEqual([f.headline.big, f.headline.share], ["about 9 in 100", "$SYM is alive at 1.5 h. Of pump.fun tokens still alive at 1 h, about 9 in 100 were still alive at 2 days."]);
   /* the curve to draw: ever-alive base (0.1 → 100 in 100), only points with 5+ alive */
   assert.deepEqual(f.curve.map((p) => [p.hours, Math.round(p.pct * 100)]), [[0, 100], [1, 80], [2, 50], [3, 40], [4, 35], [24, 10]]);
   /* S(t)/S(1) = 0.625 at 2 h, 0.5 at 3 h: within 2 h of 1 h */
   assert.equal(f.halfLifeLeft.kind, "within");
-  assert.equal(f.halfLifeLeft.text, "Half of the tokens alive at 1 h were dead within ~2 h.");
+  assert.equal(f.halfLifeLeft.text, "Half of them were dead within about 2 h more.");
   if (f.halfLifeLeft.kind === "within") { assert.equal(f.halfLifeLeft.after, 2); assert.ok(Math.abs(f.halfLifeLeft.approx - 2) < 1e-9); }
   assert.deepEqual([f.signals.volume?.direction, Math.round((f.signals.holders?.change ?? 0) * 100), f.signals.buySell24?.ratio, f.signals.tradersExited?.text], ["falling", 20, 3, "41 of 50"]);
 });
@@ -73,8 +73,9 @@ await test("fate C: never alive, like k in 100 of its launchpad", () => {
   if (u.state === "NEVER_ALIVE") assert.equal(u.neverAlive, null);
 });
 
-await test("fate D: graduated, new-pool liquidity against the launchpad's median", () => {
-  const f = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 5 }, graduation: { launchpad: "meteora-dbc", at: 3600, newPool: "damm", newPoolDex: "meteora-damm-v2", liquidity: 500 } }));
+await test("fate D: a graduate that is dead or never alive; an alive graduate is A", () => {
+  const grad = { launchpad: "meteora-dbc", at: 3600, newPool: "damm", newPoolDex: "meteora-damm-v2", liquidity: 500 };
+  const f = fate(fin({ status: { alive: false, everAlive: true, lifetimeHours: 5 }, graduation: grad }));
   assert.equal(f.state, "GRADUATED");
   if (f.state !== "GRADUATED") return;
   assert.deepEqual([f.launchpad, f.liquidity.ratio, f.liquidity.median, f.afterGraduation?.doubled?.text, f.afterGraduation?.tenX?.text, f.graduatedShare?.text], ["meteora-dbc", 0.25, 2000, "24 in 100", "3 of 200", "about 1 in 100"]);
@@ -82,21 +83,34 @@ await test("fate D: graduated, new-pool liquidity against the launchpad's median
   assert.equal(f.headline.text, "Of Meteora DBC graduates in our sample, 24 in 100 doubled from their first price on the new pool; 3 of 200 reached 10×.");
   assert.match(f.headline.big, /^Graduated to .+ · 1 Jan$/);
   /* too few graduates behind a median: none */
-  const g = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 5 }, graduates: { median: 10, known: 3 }, graduation: { launchpad: "bags-fm", at: null, newPool: null, newPoolDex: null, liquidity: 5 } }));
-  if (g.state === "GRADUATED") assert.deepEqual([g.liquidity.median, g.liquidity.ratio], [null, null]);
+  const g = fate(fin({ status: { alive: false, everAlive: false, lifetimeHours: 0 }, graduates: { median: 10, known: 3 }, graduation: { launchpad: "bags-fm", at: null, newPool: null, newPoolDex: null, liquidity: 5 } }));
+  if (g.state === "GRADUATED") assert.deepEqual([g.liquidity.median, g.liquidity.ratio], [null, null]); else assert.fail(g.state);
+  /* alive graduate: A on its launchpad's curve from its launch age, with one line about graduates */
+  const live = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 5 }, graduation: grad, launch: { known: true, launchpad: "meteora-dbc", createdAt: 0, ageHours: 1.5, oldestAt: 0, launchAgeHours: 1.5 } }));
+  assert.equal(live.state, "ALIVE");
+  if ("view" in live) assert.deepEqual([live.view, live.graduate?.line, live.graduate?.liquidity.ratio], ["curve", "Of Meteora DBC graduates, 24 in 100 doubled from their first price on the new pool.", 0.25]); else assert.fail("alive graduate without a view");
+  /* an alive pump.fun graduate whose pump.fun pool is not listed: at least as old as its oldest top pool (a floor, "+") */
+  const nolaunch = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 5 }, graduation: { ...grad, launchpad: "pump-fun", newPoolDex: "pumpswap" }, launch: { known: true, launchpad: "pumpswap", createdAt: 0, ageHours: 3, oldestAt: 0, launchAgeHours: null } }));
+  if ("view" in nolaunch) assert.deepEqual([nolaunch.state, nolaunch.view, nolaunch.headline.big], ["ALIVE", "past", "Alive · 3+ h"]); else assert.fail(nolaunch.state);
 });
 
-await test("fate E: older than the curves, or not a new launch", () => {
+await test("fate E, survivor: established needs 30 days and a coin page; past 7 days a survivor", () => {
   const old = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 300 }, launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 300, oldestAt: 0 } }));
-  assert.equal(old.state, "ESTABLISHED");
-  if (old.state === "ESTABLISHED") assert.deepEqual([old.reason, old.text], ["olderThanCurves", "Only 4 of 676 new tokens in our sample lived 7 days."]);
+  assert.equal(old.state, "SURVIVOR");
+  if ("view" in old && old.view === "past") assert.deepEqual([old.headline.big, old.headline.text, old.lived?.text], ["Survivor · 12.5 days", "Only 1 of 300 pump.fun launches in our sample lived 7 days, the end of our curves.", "1 of 300"]); else assert.fail(old.state);
+  /* 50 h: past the curve's last shown hour (24 h), so A with the survivor look */
   const past = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 50 }, launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 50, oldestAt: 0 } }));
-  if (past.state === "ESTABLISHED") assert.equal(past.reason, "pastCurveEnd"); else assert.fail(past.state);
-  const bonk = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 9 }, launch: { known: false, launchpad: null, createdAt: 0, ageHours: 9, oldestAt: 123 } }));
-  if (bonk.state === "ESTABLISHED") assert.deepEqual([bonk.reason, bonk.ageHours, bonk.oldestPoolAt], ["notNewLaunch", null, 123]); else assert.fail(bonk.state);
-  /* BONK-like: oldest top pool 600 days before now; the age is a floor */
-  const est = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 9 }, launch: { known: false, launchpad: null, createdAt: 600 * 86_400, ageHours: 0, oldestAt: 0 } }));
-  if (est.state === "ESTABLISHED") assert.deepEqual([est.headline.big, est.headline.text], ["Established token", "Our curves follow new launches. In our sample only 4 of 676 new tokens lived 7 days."]); else assert.fail(est.state);
+  if ("view" in past && past.view === "past") assert.deepEqual([past.state, past.headline.text], ["ALIVE", "Only 3 of 500 pump.fun launches in our sample lived this long."]); else assert.fail(past.state);
+  /* 40 days with a coin page: established; without: a survivor */
+  const days40 = { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 960, oldestAt: 0 };
+  assert.equal(fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 960 }, launch: days40, coinPage: true })).state, "ESTABLISHED");
+  assert.equal(fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 960 }, launch: days40 })).state, "SURVIVOR");
+  /* BONK-like: no launch to place, oldest top pool 600 days back (a floor), a coin page */
+  const bonk = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 9 }, launch: { known: false, launchpad: null, createdAt: 600 * 86_400, ageHours: 0, oldestAt: 0 }, coinPage: true }));
+  if (bonk.state === "ESTABLISHED") assert.deepEqual([bonk.headline.big, bonk.headline.text, bonk.ageHours, bonk.oldestDays, bonk.oldestPoolAt], ["Established token", "Our curves follow new launches. In our sample only 4 of 676 new tokens lived 7 days.", null, 600, 0]); else assert.fail(bonk.state);
+  /* no launch to place, young: A without a curve */
+  const young = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 9 }, launch: { known: false, launchpad: null, createdAt: 86_400, ageHours: 0, oldestAt: 0 } }));
+  if ("view" in young) assert.deepEqual([young.state, young.view, young.headline.big], ["ALIVE", "none", "No launch to place"]); else assert.fail(young.state);
 });
 
 console.log(`fate tests: ${passed} passed`);

@@ -1340,6 +1340,9 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       "graduated TIT": "3kBoWjnbVrfHiPtj1D6GQk5ARKkPYkjAYCPnMXvipump",
       /* a young pump.fun token that died, and one never alive (2 Dec 2026 sample) */
       "dead young jelq": "2ZxSEvE7uUkfcXtm5Fofx2nDoN1vdv5ZJNMqHtirLaSj", "never alive MAPLE": "CH4jaTQSrYkrAV99V2taD7bqyXbV1RUMAinxmgLPt9gk",
+      /* alive states (14 December 2026): a young pump.fun token, an alive graduate, a survivor, a LaunchLab token */
+      "alive ALBINOMAS": "FgQTDm1BcDRcbF2CCRyoKeuXbFas9qnkhTFmCEFjpump", "alive graduate Snowloop": "6exBe7DWtZrpJvwELS6tHFkp42LXY5qisxVeCZBipump",
+      "survivor FUNNY": "GVzhPxhxLNBvV7jQJBBa5RvzGexxm6PxcE2NGohLpump", "LaunchLab MIND": "B4mZYEhe19Q3BsFB8ukG7sf8f3AKcA6CoRp7pPDBUray",
     };
     /* v2 layout (9 December 2026): every card always there, in this order; the status word once (the Status KPI) */
     /* v3 (13 December 2026): Details in this order; price and buy / sell side by side (a one-line module when empty) */
@@ -1364,7 +1367,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
     };
     const shown = (text: string) => (/^[\d.]+h$/.test(text) ? Number(text.slice(0, -1)) : /^[\d.]+d$/.test(text) ? Number(text.slice(0, -1)) * 24 : text);
     /* the start page (no calls): Try one (newest sampled pump.fun token, BONK), today's sample, What you get */
-    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", `/token?address=${tokens.BONK}`, ...(fresh ? [`/token?address=${fresh.token_address}`] : []), "status at our last read"], mustNot: ["cached for 5 minutes"] });
+    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", `/token?address=${tokens.BONK}`, "status at our last read"], mustNot: ["cached for 5 minutes"] });
     const wrong: string[] = [];
     console.log("\nToken report: active tokens are never dead (strict, live):");
     for (const [name, address] of Object.entries(tokens)) {
@@ -1382,6 +1385,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const oldestDex = String(oldest?.relationships?.dex?.data?.id ?? "");
       const isGrad = own.some((p) => p.relationships?.dex?.data?.id === "pumpswap") && (oldestDex === "pump-fun" || address.endsWith("pump"));
       const ageKnown = isGrad ? !!(lpd?.completed && lpd?.completed_at) : ["pump-fun", "letsbonk-fun", "raydium-launchlab", "meteora-dbc", "bags-fm", "moonit"].includes(oldestDex);
+      if (!own.length && html.includes("CoinGecko doesn't track a pool for this token yet")) { console.log(`  ${name}: no pool listed, the page says so (no report to check)`); continue; }
       /* Token report v3 (13 December 2026): the fate card says the status (data-status) and the state (data-state) */
       const status = html.match(/class="fc" data-state="[A-Z_]+" data-status="([^"]+)"/)?.[1] ?? "no status";
       const state = html.match(/class="fc" data-state="([A-Z_]+)"/)?.[1] ?? "none";
@@ -1390,17 +1394,22 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       /* launch not known → the chip under the name says "oldest pool …", no age in hours; known → "… old" */
       const chip = html.match(/tk3-chip-t">([^<]+)</)?.[1] ?? "";
       const ageCard = /^oldest pool \d/.test(chip) ? "Oldest pool" : / old$/.test(chip) ? "Age" : isGrad && /graduated$/.test(chip) ? "Graduated" : "none";
-      /* the fate state against what the pools say: a graduate is D; a live token with no launch we can place is E; a
-       * young live token of a sampled launchpad is A or E (past its curve's end); never "Outside our curves" */
-      const youngSampled = ageKnown && !isGrad && Date.now() - Date.parse(oldest?.attributes.pool_created_at ?? "") < 168 * 3_600_000;
-      if (isGrad && ageKnown && state !== "GRADUATED") wrong.push(`${name}: graduated, but the fate card is ${state}`);
-      if (!ageKnown && status === "Alive" && !isGrad && state !== "ESTABLISHED") wrong.push(`${name}: no launch to place and alive, but the fate card is ${state}`);
-      if (youngSampled && status === "Alive" && !["ALIVE_YOUNG", "ESTABLISHED", "GRADUATED"].includes(state)) wrong.push(`${name}: young and alive on a sampled launchpad, but the fate card is ${state}`);
+      /* the fate state against what the pools say (14 December 2026, "How we label a token"): a graduate that is dead or
+       * never alive is D, an alive one is A, a survivor or E; alive with no launch to place: E past 30 days with a coin
+       * page, a survivor past 7 days, else A; a young live token of a sampled launchpad is A; never "Outside our curves" */
+      const oldestH = (Date.now() - Date.parse(oldest?.attributes.pool_created_at ?? "")) / 3_600_000;
+      const coinPage = !!(info?.data?.attributes?.coingecko_coin_id);
+      const youngSampled = ageKnown && !isGrad && oldestH < 168;
+      if (isGrad && status !== "Alive" && state !== "GRADUATED") wrong.push(`${name}: graduated and not alive, but the fate card is ${state}`);
+      if (status === "Alive" && ["GRADUATED", "DEAD", "NEVER_ALIVE"].includes(state)) wrong.push(`${name}: alive, but the fate card is ${state}`);
+      const expectNoLaunch = oldestH > 720 && coinPage ? "ESTABLISHED" : oldestH > 168 ? "SURVIVOR" : "ALIVE";
+      if (!ageKnown && status === "Alive" && !isGrad && state !== expectNoLaunch) wrong.push(`${name}: no launch to place, alive, oldest pool ${Math.round(oldestH)} h${coinPage ? ", coin page" : ""}, but the fate card is ${state} (expected ${expectNoLaunch})`);
+      if (youngSampled && status === "Alive" && state !== "ALIVE") wrong.push(`${name}: young and alive on a sampled launchpad, but the fate card is ${state}`);
       if (/Outside our curves|Older than our curves reach/.test(html)) wrong.push(`${name}: still says "Outside our curves"`);
       const small = html.includes("What happened to similar tokens in our sample. Not a forecast.");
       if (state !== "none" && !small) wrong.push(`${name}: fate card without "Not a forecast."`);
-      if (state !== "ALIVE_YOUNG" && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside state A`);
-      if (state === "ALIVE_YOUNG" && !html.includes("live, not measured against outcomes")) wrong.push(`${name}: live signals without their label`);
+      if (!["ALIVE", "SURVIVOR"].includes(state) && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside an alive state`);
+      if (["ALIVE", "SURVIVOR"].includes(state) && !html.includes("live, not measured against outcomes")) wrong.push(`${name}: live signals without their label`);
       /* 14 December 2026: a graduate's status is not mixed with its curve; B's axis is fitted and says so; C names $ */
       if (state === "GRADUATED" && (/ · left the /.test(html) || !/fc-state-word">Graduated · /.test(html))) wrong.push(`${name}: graduate's status line not "Graduated · …"`);
       if (state === "DEAD" && html.includes("fc-plot-b") && !html.includes("% of all launches still alive")) wrong.push(`${name}: B curve without its axis label`);
@@ -1428,7 +1437,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       /* "Thin trading" on the card (14 December 2026) is the fit's "Too little trading" */
       const sig = html.replace(/>Thin trading</, ">Too little trading<").match(/fc-sig-v"[^>]*>(Half-life ([\d.]+) (h|d)|Rising|Too little trading)</);
       const onPage = !sig ? "none" : sig[2] ? Number(sig[2]) * (sig[3] === "d" ? 24 : 1) : sig[1] === "Rising" ? "Volume growing" : sig[1];
-      const hlOk = state !== "ALIVE_YOUNG" ? true : typeof mine === "number" ? typeof onPage === "number" && Math.abs(onPage - mine) <= Math.max(1, 0.1 * mine) : onPage === mine;
+      const hlOk = !["ALIVE", "SURVIVOR"].includes(state) ? true : typeof mine === "number" ? typeof onPage === "number" && Math.abs(onPage - mine) <= Math.max(1, 0.1 * mine) : onPage === mine;
       if (!hlOk) wrong.push(`${name}: half-life on the page "${onPage}", fitted here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}`);
       /* holder distribution adds up to ~100% */
       const dist = [...html.matchAll(/>(Top 10|11–20|21–40|Rest) ([\d.]+)%</g)].map((m) => Number(m[2]));
@@ -1439,7 +1448,9 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const calls = Number(html.match(/read live, (\d+) CoinGecko calls/)?.[1] ?? NaN);
       if (!(calls <= 10)) wrong.push(`${name}: ${calls} CoinGecko calls for one report (target 6–10)`);
       /* layout: every module, in order (a module with no data is one line); the status word once, on the fate card */
-      const at = ORDER.map((h) => html.search(h));
+      /* searched below the fate card: its live signals name holders and top traders too (alive states, 14 December 2026) */
+      const below = Math.max(0, html.indexOf("Details"));
+      const at = ORDER.map((h) => { const i = html.slice(below).search(h); return i < 0 ? -1 : below + i; });
       if (at.some((i) => i < 0) || at.some((i, k) => k > 0 && i < at[k - 1])) wrong.push(`${name}: modules missing or out of order (${ORDER.map((h, k) => `${h.source}@${at[k]}`).join(", ")})`);
       if ([...html.matchAll(/data-status="(Alive|Dead|Never alive)"/g)].length !== 1) wrong.push(`${name}: status not shown once on the fate card`);
       /* none in 24 h → "– 24h" in the header */

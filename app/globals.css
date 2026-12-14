@@ -1207,3 +1207,21 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .tk-died { fill: var(--down); font-weight: 600; }
 @media (max-width: 640px) { .fc-live-head { align-items: flex-start; } }
 .fc-dead-l { padding: 2px 6px; border-radius: 4px; background: color-mix(in oklch, var(--panel) 86%, transparent); }
+/* Token report: alive states (14 December 2026): today's value note, the graduate line, a label past the curve */
+.fc-tlater { display: block; margin-top: 2px; font-size: 10.5px; line-height: 1.35; color: var(--dim); }
+.fc-gradrow { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 18px; align-items: center; }
+.fc-gradrow .fc-sentence { margin: 0; }
+.fc-here-l[data-flip] { transform: translate(calc(-100% + 10px), -34px); }
+@media (max-width: 640px) {
+  .fc-gradrow { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .fc-here-l[data-flip] { transform: translate(calc(-100% + 8px), -28px); white-space: normal; max-width: 70vw; text-align: right; }
+}
+/* five trait cards in one row on desktop (the design's row); one column on phones */
+.fc-traits { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.fc-trait { gap: 9px; padding: 11px 12px; }
+@media (max-width: 640px) { .fc-traits { grid-template-columns: minmax(0, 1fr); gap: 0; } .fc-trait { padding: 9px 0; } }
+/* "Survivor · 12+ days" on one line, as the design's big line; the graduate line's sentence at the top of its row */
+.fc-main-past .fc-big { font-size: 50px; line-height: 0.95; white-space: nowrap; }
+.fc-gradrow { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.fc-gradline .fc-sentence { font-size: 15px; }
+@media (max-width: 640px) { .fc-main-past .fc-big { font-size: 40px; white-space: normal; } }

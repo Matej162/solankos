@@ -10,19 +10,18 @@ import type { TraitRow } from "./token-traits";
  * top of the report, with no UI. Only what the report already reads and the curves and results of Odds; methodology
  * frozen, no new call. Counts are written as on Odds (per100: "24 in 100", "about 1 in 70", "3 of 41" under 5).
  *
- *   ALIVE_YOUNG   alive, launched on a launchpad we sample, not graduated, within its launchpad's curve (the grid hour at
- *                 its age is one the curve still shows, 5+ tokens alive there, and under 7 days)
- *   DEAD          had a real market and lost it
+ * States in decision order (14 December 2026, Matej; LABEL_RULE is the text the page shows):
+ *   ESTABLISHED   alive, older than 30 days, with a coin page on CoinGecko (as BONK)
+ *   SURVIVOR      alive and older than 7 days: the A layout with the "past our curve" look
+ *   ALIVE         any other live token, graduated or not: on its launchpad's curve when the curve reaches its age
+ *   GRADUATED     a graduate that is dead or never had a real market (pump.fun → PumpSwap; Meteora DBC → DAMM v2 …)
  *   NEVER_ALIVE   never had a real market
- *   GRADUATED     left its launchpad's curve for a new pool (pump.fun → PumpSwap; Meteora DBC → DAMM v2 …), whatever
- *                 its status (the status is in the result)
- *   ESTABLISHED   alive, and older than the curves reach, or not a new launch we can place (its launch pool is not among
- *                 its top pools, as BONK)
+ *   DEAD          had a real market and lost it
  *
- * Order: GRADUATED, then NEVER_ALIVE, DEAD, ALIVE_YOUNG, ESTABLISHED. A dead or never alive token is never "outside our
- * curves": with a known launchpad its numbers come from that launchpad's curve at any age.
+ * A dead or never alive token is never "outside our curves": with a known launchpad its numbers come from that
+ * launchpad's curve at any age.
  */
-export type FateState = "ALIVE_YOUNG" | "DEAD" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED";
+export type FateState = "ALIVE" | "SURVIVOR" | "DEAD" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED";
 
 /** One launchpad's curve as the survival cache stores it (scripts/pulse/workspace.ts weightedCurve). */
 export type FateCurve = {
@@ -40,7 +39,11 @@ export type FateInput = {
     /** the launchpad (its DEX id) when known */
     launchpad: string | null;
     createdAt: number; ageHours: number; oldestAt: number;
+    /** a graduate: hours since its launchpad launch (a pump.fun graduate: its pump.fun pool), null when not listed */
+    launchAgeHours?: number | null;
   };
+  /** the token has a coin page on CoinGecko (coingecko_coin_id in Token Info), for ESTABLISHED */
+  coinPage: boolean;
   status: { alive: boolean; everAlive: boolean; lifetimeHours: number };
   /** a graduate: its launchpad, graduation time (null when CoinGecko gives none) and the new pool's live liquidity */
   graduation: { launchpad: string; at: number | null; newPool: string | null; newPoolDex: string | null; liquidity: number | null } | null;
@@ -95,7 +98,7 @@ export function remainingHalfLife(curve: FateCurve, ageHours: number): HalfLifeL
     if (r <= 0.5) {
       const r0 = prev.survival / a.survival;
       const approx = prev.hours + ((r0 - 0.5) / (r0 - r || 1)) * (p.hours - prev.hours) - from;
-      return { kind: "within", from, at: p.hours, after: p.hours - from, approx, text: `Half of the tokens alive at ${gridLabel(from)} were dead within ~${aboutHours(Math.max(approx, 1 / 60))}.` };
+      return { kind: "within", from, at: p.hours, after: p.hours - from, approx, text: `Half of them were dead within about ${aboutHours(Math.max(approx, 1 / 60))} more.` };
     }
     prev = p;
   }
@@ -145,34 +148,69 @@ const lastShownPoints = (curve: FateCurve) => curve.points.filter((p) => p.atRis
 /** The largest grid hour (to 7 days) with tokens read that long: plain k of n alive then. */
 const plainAt = (plain: Plain | undefined | null, hours: number) => { const kn = plain?.[hours]; return kn && kn[1] > 0 ? { hours, k: kn[0], n: kn[1] } : null; };
 
+/** How we label a token (14 December 2026, Matej): the "i" next to every status on the report, and Method. */
+export const LABEL_RULE = "How we label a token, in this order. Established: alive, older than 30 days, with a coin page on CoinGecko. Survivor: alive and older than 7 days. Alive: any other live token, whatever its launchpad, graduated or not. Graduated: left its launchpad's curve for a new pool and is now dead or never had a real market there. Dead: had a real market and lost it. Never alive: never had a real market. Age counts from its launchpad launch; with no launch pool among its top pools, from the oldest top pool (a floor).";
+
+/** E needs this many days alive and a coin page on CoinGecko; a survivor is alive past 7 days (14 December 2026, Matej) */
+export const ESTABLISHED_DAYS = 30;
+export const SURVIVOR_HOURS = 168;
+
+/** What graduates of a launchpad did after graduation (Odds) and the new pool's liquidity against their median
+ * (Graduation theater): the graduate state (D) and an alive graduate (A) share it. */
+function graduateFacts(x: FateInput, g: NonNullable<FateInput["graduation"]>, curve: FateCurve | null) {
+  const m = x.graduates;
+  const median = m && m.known >= MIN_GRADUATES ? m.median : null;
+  const after = x.afterGraduation && x.afterGraduation.measured >= MIN_AFTER ? x.afterGraduation : null;
+  const reach = (mult: number) => { const r = after?.reached.find((y) => y.multiple === mult); return r ? count(r.k, r.n) : null; };
+  const gName = dexName(g.launchpad), to = g.newPoolDex ? dexName(g.newPoolDex) : "a new pool";
+  const doubled = reach(2), tenX = reach(10);
+  const day = g.at !== null ? new Date(g.at * 1000).toUTCString().slice(5, 11).replace(/^0/, "") : null;
+  const text = after && doubled
+    ? `Of ${gName} graduates in our sample, ${doubled.text} doubled from their first price on the new pool; ${tenX && tenX.k ? `${tenX.text} reached 10×` : `none${tenX ? ` of ${tenX.n.toLocaleString("en-US")}` : ""} reached 10×`}.`
+    : `Fewer than ${MIN_AFTER} ${gName} graduates were measured after graduation in our sample so far.`;
+  return {
+    to, day, text,
+    /** "Of pump.fun graduates, 25 in 100 doubled from their first price on the new pool" (one line, for an alive graduate) */
+    line: after && doubled ? `Of ${gName} graduates, ${doubled.text} doubled from their first price on the new pool.` : text,
+    graduatedShare: curve?.everGraduated !== undefined && curve.pools ? count(curve.everGraduated, curve.pools) : null,
+    afterGraduation: after ? { measured: after.measured, doubled, tenX } : null,
+    liquidity: { newPool: g.newPool, newPoolDex: g.newPoolDex, usd: g.liquidity, median, graduates: m?.known ?? 0, ratio: g.liquidity !== null && median ? g.liquidity / median : null },
+  };
+}
+
+/**
+ * The state, in this order (14 December 2026, Matej):
+ *   ESTABLISHED  alive, older than 30 days, and a coin page on CoinGecko (BONK)
+ *   SURVIVOR     alive and older than 7 days, but not established: the A layout, "older than our curves"
+ *   ALIVE        every other alive token, whatever its launchpad, graduated or not
+ *   GRADUATED    a graduate that is dead or never had a real market
+ *   NEVER_ALIVE, DEAD
+ * The age is from its launchpad launch (a graduated pump.fun token: its pump.fun pool, when CoinGecko lists it); with no
+ * launch to place, the oldest top pool's age, a floor.
+ */
 export function fate(x: FateInput) {
-  const { launch, status, curve } = x;
+  const { launch, status } = x;
   const lp = launch.known ? launch.launchpad : null;
   const statusWord = status.alive ? "alive" as const : status.everAlive ? "dead" as const : "never" as const;
   const base = { launchpad: lp, status: statusWord, ageHours: launch.known ? launch.ageHours : null };
-  const name = lp ? dexName(lp) : "";
+  const now = launch.createdAt + launch.ageHours * 3600;
+  const oldestDays = Math.floor((now - launch.oldestAt) / 86_400);
 
+  if (status.alive) return aliveFate(x, base, oldestDays);
+
+  const { curve } = x;
+  const name = lp ? dexName(lp) : "";
   if (x.graduation) {
-    const g = x.graduation, m = x.graduates;
-    const median = m && m.known >= MIN_GRADUATES ? m.median : null;
-    const after = x.afterGraduation && x.afterGraduation.measured >= MIN_AFTER ? x.afterGraduation : null;
-    const reach = (mult: number) => { const r = after?.reached.find((y) => y.multiple === mult); return r ? count(r.k, r.n) : null; };
-    const graduated = curve?.everGraduated !== undefined && curve.pools ? count(curve.everGraduated, curve.pools) : null;
-    const gName = dexName(g.launchpad), to = g.newPoolDex ? dexName(g.newPoolDex) : "a new pool";
-    const doubled = reach(2), tenX = reach(10);
-    const day = g.at !== null ? new Date(g.at * 1000).toUTCString().slice(5, 11).replace(/^0/, "") : null;
-    const text = after && doubled
-      ? `Of ${gName} graduates in our sample, ${doubled.text} doubled from their first price on the new pool; ${tenX && tenX.k ? `${tenX.text} reached 10×` : `none${tenX ? ` of ${tenX.n.toLocaleString("en-US")}` : ""} reached 10×`}.`
-      : `Fewer than ${MIN_AFTER} ${gName} graduates were measured after graduation in our sample so far.`;
+    const g = x.graduation, gf = graduateFacts(x, g, curve);
     return {
       state: "GRADUATED" as const, ...base, launchpad: g.launchpad,
-      headline: { big: `Graduated to ${to}${day ? ` · ${day}` : ""}`, text, share: `$SYM graduated to ${to}. ${text}` } satisfies Headline,
+      headline: { big: `Graduated to ${gf.to}${gf.day ? ` · ${gf.day}` : ""}`, text: gf.text, share: `$SYM graduated to ${gf.to}. ${gf.text}` } satisfies Headline,
       graduatedAt: g.at, hoursSinceGraduation: g.at !== null ? launch.createdAt <= g.at ? launch.ageHours - (g.at - launch.createdAt) / 3600 : launch.ageHours : null,
       /** launches of this launchpad in our sample that graduated */
-      graduatedShare: graduated,
+      graduatedShare: gf.graduatedShare,
       /** graduates that doubled / reached 10× from their first price on the new pool (Odds); null under MIN_AFTER */
-      afterGraduation: after ? { measured: after.measured, doubled: reach(2), tenX: reach(10) } : null,
-      liquidity: { newPool: g.newPool, newPoolDex: g.newPoolDex, usd: g.liquidity, median, graduates: m?.known ?? 0, ratio: g.liquidity !== null && median ? g.liquidity / median : null },
+      afterGraduation: gf.afterGraduation,
+      liquidity: gf.liquidity,
     };
   }
 
@@ -184,70 +222,110 @@ export function fate(x: FateInput) {
       headline: { big: "Never had a real market", text, share: never ? `$SYM never had a real market, like ${never.text} ${name} launches in our sample.` : "$SYM never had a real market." } satisfies Headline };
   }
 
-  if (!status.alive) {
-    /* the largest grid hour not after its age at death, as the page (lib/server/token.ts cohortAtDeath), from 1 h;
-     * plain counts of all tokens read that long: never alive ones are in n and never in k, so they count as dead by then.
-     * With fewer than 5 tokens alive there, none (the curve rule). */
-    const at = Math.min(168, gridHourAt(Math.max(1, status.lifetimeHours)));
-    const kn = lp && curve ? plainAt(curve.plain, at) : null;
-    const dead = kn && kn.k >= MIN_ALIVE ? count(kn.n - kn.k, kn.n) : null;
-    const big = lp ? `Died at ${hoursText(status.lifetimeHours)}` : "Dead";
-    const sub = dead ? `${cap(dead.text)} ${name} launches were dead by ${gridLabel(at)} too.`
-      : lp ? `Fewer than ${MIN_ALIVE} ${name} tokens were still alive at ${gridLabel(at)}, too few to compare.` : "Its launch pool is not among its top pools, so there is no launchpad curve to place it on.";
-    /* the curve to draw: every grid hour with 5+ alive, plain counts of all launches */
-    const drawn: FatePoint[] = [];
-    if (lp && curve?.plain) for (const h of CURVE_HOURS) { const kn = curve.plain[h]; if (kn && kn[1] > 0 && kn[0] >= MIN_ALIVE) drawn.push({ hours: h, pct: kn[0] / kn[1], k: kn[0], n: kn[1] }); }
-    return { state: "DEAD" as const, ...base, diedAtHours: status.lifetimeHours, atGridHour: at, deadByThen: dead, neverAliveCounted: "as dead" as const,
-      text: dead ? `It died at ${hoursText(status.lifetimeHours)}; ${dead.text} sampled tokens of its launchpad were dead by ${gridLabel(at)} too.` : null,
-      headline: { big, text: sub, share: lp ? `$SYM died at ${hoursText(status.lifetimeHours)}. ${sub}` : `$SYM is dead. ${sub}` } satisfies Headline,
-      curve: drawn };
-  }
+  /* the largest grid hour not after its age at death, as the page (lib/server/token.ts cohortAtDeath), from 1 h;
+   * plain counts of all tokens read that long: never alive ones are in n and never in k, so they count as dead by then.
+   * With fewer than 5 tokens alive there, none (the curve rule). */
+  const at = Math.min(168, gridHourAt(Math.max(1, status.lifetimeHours)));
+  const kn = lp && curve ? plainAt(curve.plain, at) : null;
+  const dead = kn && kn.k >= MIN_ALIVE ? count(kn.n - kn.k, kn.n) : null;
+  const big = lp ? `Died at ${hoursText(status.lifetimeHours)}` : "Dead";
+  const sub = dead ? `${cap(dead.text)} ${name} launches were dead by ${gridLabel(at)} too.`
+    : lp ? `Fewer than ${MIN_ALIVE} ${name} tokens were still alive at ${gridLabel(at)}, too few to compare.` : "Its launch pool is not among its top pools, so there is no launchpad curve to place it on.";
+  return { state: "DEAD" as const, ...base, diedAtHours: status.lifetimeHours, atGridHour: at, deadByThen: dead, neverAliveCounted: "as dead" as const,
+    text: dead ? `It died at ${hoursText(status.lifetimeHours)}; ${dead.text} sampled tokens of its launchpad were dead by ${gridLabel(at)} too.` : null,
+    headline: { big, text: sub, share: lp ? `$SYM died at ${hoursText(status.lifetimeHours)}. ${sub}` : `$SYM is dead. ${sub}` } satisfies Headline,
+    curve: plainCurve(lp ? curve : null) };
+}
 
-  const lastShown = curve?.points.filter((p) => p.atRisk >= MIN_ALIVE).at(-1)?.hours ?? -1;
-  if (lp && curve && launch.ageHours < 168 && gridHourAt(launch.ageHours) <= lastShown) {
-    const dl = dayLater(curve, launch.ageHours, name);
-    const ever = curve.everAlivePct / 100;
+/** plain counts of all launches at every grid hour with 5+ alive (never alive ones in n): B's and a survivor's curve */
+function plainCurve(curve: FateCurve | null): FatePoint[] {
+  const drawn: FatePoint[] = [];
+  if (curve?.plain) for (const h of CURVE_HOURS) { const kn = curve.plain[h]; if (kn && kn[1] > 0 && kn[0] >= MIN_ALIVE) drawn.push({ hours: h, pct: kn[0] / kn[1], k: kn[0], n: kn[1] }); }
+  return drawn;
+}
+
+type Base = { launchpad: string | null; status: "alive" | "dead" | "never"; ageHours: number | null };
+
+function aliveFate(x: FateInput, base: Base, oldestDays: number) {
+  const { launch, curve } = x;
+  const g = x.graduation;
+  /* the launchpad whose curve it follows: a graduate's launchpad, else its launch pool's */
+  const lp = g ? g.launchpad : launch.known ? launch.launchpad : null;
+  const name = lp ? dexName(lp) : "";
+  /* age from the launchpad launch; none for a graduate whose launch pool CoinGecko no longer lists, or no launch to place */
+  const age = g ? x.launch.launchAgeHours ?? null : launch.known ? launch.ageHours : null;
+  /* the age the rule reads: from launch, else at least as old as its oldest top pool */
+  const ruleHours = Math.max(age ?? 0, launch.known ? launch.ageHours : 0, oldestDays * 24);
+  const week = plainAt(x.allPlain, 168);
+  const lived7d = week ? count(week.k, week.n) : null;
+  const signals = liveSignals(x.signals);
+  const ageWords = age !== null ? aboutHours(age) : `${oldestDays}+ days`;
+
+  if (ruleHours > ESTABLISHED_DAYS * 24 && x.coinPage) {
+    const tail = lived7d ? `In our sample only ${lived7d.text} new tokens lived 7 days.` : "";
     return {
-      state: "ALIVE_YOUNG" as const, ...base, gridHour: gridHourAt(launch.ageHours),
-      headline: { big: dl.count ? dl.count.text : "Too few yet", text: dl.text, share: `$SYM is alive at ${hoursText(launch.ageHours)}. ${dl.text}` } satisfies Headline,
-      /* Kaplan–Meier of the launchpad's tokens that ever had a real market (survival / ever-alive share), 5+ alive */
-      curve: ever > 0 ? lastShownPoints(curve).map((p): FatePoint => ({ hours: p.hours, pct: Math.min(1, p.survival / ever) })) : [],
-      /** the curve's sample: launches and those that ever had a real market */
-      sample: { launches: curve.pools, everAlive: curve.everK ?? null },
-      dayLater: dl,
-      halfLifeLeft: remainingHalfLife(curve, launch.ageHours),
-      traits: lp === x.traitsLaunchpad ? x.traits : [],
-      traitsNote: lp === x.traitsLaunchpad ? null : `Odds measures launch traits on ${dexName(x.traitsLaunchpad)} tokens only.`,
-      signals: liveSignals(x.signals),
+      state: "ESTABLISHED" as const, ...base, launchpad: lp, ageHours: age,
+      headline: { big: "Established token", text: `Our curves follow new launches. ${tail}`.trim(), share: `$SYM: an established token. ${tail}`.trim() } satisfies Headline,
+      /** whole days since the oldest top pool (a floor), and its date when there is no launch to place */
+      oldestDays, oldestPoolAt: age === null ? launch.oldestAt : null,
+      lived7d, text: lived7d ? `Only ${lived7d.text} new tokens in our sample lived 7 days.` : null,
+      signals,
     };
   }
 
-  /* older than the curves, or no launch we can place: how few new tokens live a week */
-  const week = plainAt(x.allPlain, 168);
-  const lived7d = week ? count(week.k, week.n) : null;
-  /* olderThanCurves: 7 days or more; pastCurveEnd: younger, but its launchpad's curve stops earlier (fewer than 5 alive
-   * at its age); noCurve: a launchpad with no curve points yet; notNewLaunch: launch pool not among its top pools */
-  const reason = !lp ? "notNewLaunch" as const : launch.ageHours >= 168 ? "olderThanCurves" as const : lastShown >= 0 ? "pastCurveEnd" as const : "noCurve" as const;
-  /* the oldest top pool's age is a floor: the token may have traded earlier in pools CoinGecko no longer lists */
-  const now = launch.createdAt + launch.ageHours * 3600;
-  const oldestDays = Math.floor((now - launch.oldestAt) / 86_400);
-  /* no age in the big line: the oldest top pool often carries a re-index date, so its age is only a floor (in the bars) */
-  const big = reason === "notNewLaunch" ? "Established token"
-    : reason === "olderThanCurves" ? `Older than our curves · ${hoursText(launch.ageHours)}`
-      : reason === "pastCurveEnd" ? `Past the end of its curve · ${hoursText(launch.ageHours)}` : `No ${name} curve yet`;
-  const lead = reason === "pastCurveEnd" ? `Fewer than ${MIN_ALIVE} ${name} tokens in our sample were still alive at ${gridLabel(gridHourAt(launch.ageHours))}, so the curve stops before its age.`
-    : reason === "noCurve" ? `We have no ${name} tokens observed long enough for a curve yet.` : "Our curves follow new launches.";
-  const tail = lived7d ? `In our sample only ${lived7d.text} new tokens lived 7 days.` : "";
+  const survivor = ruleHours > SURVIVOR_HOURS;
+  const gf = g ? graduateFacts(x, g, curve) : null;
+  const traits = x.traits;
+  const traitsNote = lp && lp !== x.traitsLaunchpad && traits.length ? `measured on ${dexName(x.traitsLaunchpad)} tokens` : null;
+  const common = { ...base, launchpad: lp, ageHours: age, traits, traitsNote, signals, graduate: gf ? { to: gf.to, day: gf.day, line: gf.line, liquidity: gf.liquidity } : null };
+
+  /* A on its launchpad's curve: under 7 days, at a grid hour the curve still shows (5+ alive) */
+  const lastShown = curve?.points.filter((p) => p.atRisk >= MIN_ALIVE).at(-1)?.hours ?? -1;
+  if (!survivor && lp && curve && age !== null && age < 168 && gridHourAt(age) <= lastShown) {
+    const dl = dayLater(curve, age, name);
+    const ever = curve.everAlivePct / 100;
+    return {
+      state: "ALIVE" as const, view: "curve" as const, ...common, gridHour: gridHourAt(age),
+      headline: { big: dl.count ? dl.count.text : "Too few yet", text: dl.text, share: `$SYM is alive at ${hoursText(age)}. ${dl.text}` } satisfies Headline,
+      /* Kaplan–Meier of the launchpad's tokens that ever had a real market (survival / ever-alive share), 5+ alive */
+      curve: ever > 0 ? lastShownPoints(curve).map((p): FatePoint => ({ hours: p.hours, pct: Math.min(1, p.survival / ever) })) : [],
+      sample: { launches: curve.pools, everAlive: curve.everK ?? null },
+      dayLater: dl,
+      halfLifeLeft: remainingHalfLife(curve, age),
+    };
+  }
+
+  /* a graduate whose launch pool CoinGecko no longer lists: it is at least as old as its oldest top pool (the rule's
+   * floor); that floor places it on the plain counts ("lived at least this long"), written with "+" */
+  const floor = age === null && g && ruleHours > 0 ? ruleHours : null;
+  /* past the curve (a survivor, or younger than 7 days where fewer than 5 are alive at its age): how many of its
+   * launchpad's launches lived this long, plain counts of all launches (never alive ones in n) */
+  const placed = age ?? floor;
+  if (lp && curve && placed !== null) {
+    const at = Math.min(168, gridHourAt(placed));
+    const kn = plainAt(curve.plain, at);
+    const lived = kn ? count(kn.k, kn.n) : null;
+    const long = at >= 168 ? "lived 7 days, the end of our curves" : "lived this long";
+    const text = !lived ? `None of the ${name} launches in our sample were read this long yet.`
+      : lived.k === 0 ? `None of ${lived.n.toLocaleString("en-US")} ${name} launches in our sample ${long}.`
+        : `Only ${lived.text} ${name} launches in our sample ${long}.`;
+    const words = age !== null ? ageWords : placed >= 48 ? `${Math.floor(placed / 24)}+ days` : `${Math.floor(placed)}+ h`;
+    const big = `${survivor ? "Survivor" : "Alive"} · ${words}`;
+    return {
+      state: survivor ? "SURVIVOR" as const : "ALIVE" as const, view: "past" as const, ...common,
+      headline: { big, text, share: `$SYM is ${survivor ? "a survivor" : "alive"} at ${words}. ${text}` } satisfies Headline,
+      lived, livedAt: at, curve: plainCurve(curve), ageText: words, ageFloor: age === null,
+    };
+  }
+
+  /* no launchpad curve to place it on (an unsampled launchpad, or no launch pool among its top pools) */
+  const text = lp ? `We have no ${name} tokens observed long enough for a curve yet.`
+    : `Its launch pool is not among its top pools, so there is no launchpad curve to place it on.${lived7d ? ` In our sample only ${lived7d.text} new tokens lived 7 days.` : ""}`;
+  const big = gf ? `Graduated to ${gf.to}${gf.day ? ` · ${gf.day}` : ""}` : survivor ? `Survivor · ${ageWords}` : lp ? `No ${name} curve yet` : "No launch to place";
   return {
-    state: "ESTABLISHED" as const, ...base, reason,
-    headline: { big, text: `${lead} ${tail}`.trim(), share: `$SYM: ${big.replace(" · ", ", ")}. ${tail}`.trim() } satisfies Headline,
-    /** whole days since the oldest top pool (a floor) */
-    oldestDays,
-    /** no age without a known launch: the oldest top pool's date instead */
-    oldestPoolAt: lp ? null : launch.oldestAt,
-    lived7d,
-    text: lived7d ? `Only ${lived7d.text} new tokens in our sample lived 7 days.` : null,
-    signals: liveSignals(x.signals),
+    state: survivor ? "SURVIVOR" as const : "ALIVE" as const, view: "none" as const, ...common,
+    headline: { big, text: gf ? gf.line : text, share: `$SYM: ${big.replace(" · ", ", ")}. ${gf ? gf.line : text}` } satisfies Headline,
+    oldestDays, oldestPoolAt: age === null ? launch.oldestAt : null, lived7d,
   };
 }
 export type Fate = ReturnType<typeof fate>;
