@@ -63,8 +63,14 @@ await test("fate B: dead, share of its launchpad dead by then (never alive count
   assert.equal((fate(fin({ status: { alive: false, everAlive: true, lifetimeHours: 200 } })) as { deadByThen: unknown }).deadByThen, null);
 });
 
+await test("fate: under 24 h with no real market is 'No real market yet', with the launchpad's ever-alive share", () => {
+  const y = fate(fin({ status: { alive: false, everAlive: false, lifetimeHours: 0 } }));
+  assert.equal(y.state, "NO_MARKET_YET");
+  if (y.state === "NO_MARKET_YET") assert.deepEqual([y.everAlive?.k, y.everAlive?.text, y.headline.big, Array.isArray(y.traits)], [100, "10 in 100", "10 in 100", true]);
+});
+
 await test("fate C: never alive, like k in 100 of its launchpad", () => {
-  const f = fate(fin({ status: { alive: false, everAlive: false, lifetimeHours: 0 } }));
+  const f = fate(fin({ status: { alive: false, everAlive: false, lifetimeHours: 0 }, launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 30, oldestAt: 0 } }));
   assert.equal(f.state, "NEVER_ALIVE");
   if (f.state === "NEVER_ALIVE") assert.deepEqual([f.neverAlive?.k, f.neverAlive?.text, f.headline.text], [900, "90 in 100", "Like 90 in 100 pump.fun launches in our sample."]);
   /* a launchpad we cannot place: no share, never "outside our curves" */

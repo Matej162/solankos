@@ -80,7 +80,10 @@ function Foot() {
 }
 
 /* A: alive (and a survivor: the same layout, past the curve) */
-type AliveF = Exclude<Fate, { state: "DEAD" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED" }>;
+type AliveF = Exclude<Fate, { state: "DEAD" | "NO_MARKET_YET" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED" }>;
+/* the cards an alive token shares with a token that has no real market (14 December 2026): traits and live signals */
+type TraitsF = Pick<AliveF, "traits" | "traitsNote">;
+type SignalsF = Pick<AliveF, "signals">;
 function StateLine({ f, c }: { f: AliveF; c: FateContext }) {
   /* a survivor's status is its headline ("Survivor · 13+ days"), so no second status line (14 December 2026) */
   if (f.state === "SURVIVOR") return null;
@@ -262,7 +265,7 @@ const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /* the outcome each trait is measured by on Odds, named once above the cards */
 const OUTCOME: Record<string, string> = { gt: "ever had a real market", socials: "ever had a real market", dev: "ever had a real market", early: "still trading a day later", momentum: "doubled again" };
-function Traits({ f, c }: { f: AliveF; c: FateContext }) {
+function Traits({ f, c }: { f: TraitsF; c: FateContext }) {
   const rows: TraitRow[] = f.traits;
   const outcomes = [...new Set(rows.map((t) => OUTCOME[t.id] ?? t.outcome))];
   /* the outcome each trait is measured against, as on Odds: the common one first, the others named by their trait */
@@ -293,7 +296,7 @@ function Traits({ f, c }: { f: AliveF; c: FateContext }) {
 }
 
 export const HOLDERS_SMALL_START = 20;
-function Signals({ f, c }: { f: AliveF; c: FateContext }) {
+function Signals({ f, c }: { f: SignalsF; c: FateContext }) {
   const s = f.signals;
   const v = s.volume, h = s.holders, b = s.buySell24, t = s.tradersExited;
   const ratio = b?.ratio ?? null;
@@ -363,33 +366,67 @@ function Dead({ f, c }: { f: F<"DEAD">; c: FateContext }) {
   );
 }
 
-/* C: never alive */
+/* the launchpad's launches that never had a real market against those that did, one bar (14 December 2026, Matej:
+ * instead of 100 dots), with this token's mark in the "never" part */
+function NeverBar({ never, sym }: { never: { k: number; n: number; share: number }; sym: string }) {
+  const grey = Math.round(never.share * 100);
+  return (
+    <figure className="fc-nbar-fig">
+      <div className="fc-nbar" role="img" aria-label={`${grey} in 100 never had a real market, ${100 - grey} did; ${sym} is among those that never did`}>
+        <i className="fc-nbar-never" style={{ width: `${grey}%` }} />
+        <i className="fc-nbar-did" style={{ width: `${100 - grey}%` }} />
+        <span className="fc-nbar-me" style={{ left: `${grey / 2}%` }} />
+      </div>
+      <figcaption className="fc-legend">
+        <span><i className="fc-k-never" />{`${grey} never`}</span>
+        <span><i className="fc-k-did" />{`${100 - grey} did`}</span>
+        <span><i className="fc-k-me" />{`$${sym}`}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/* C: never alive (24 h or older) */
 function Never({ f, c }: { f: F<"NEVER_ALIVE">; c: FateContext }) {
   const n = f.neverAlive;
-  const grey = n ? Math.round(n.share * 100) : 0;
   return (
-    <div className="fc-main fc-main-c">
-      <div className="fc-lead">
-        <span className="fc-kicker">What usually happens to a token like this</span>
-        <div className="fc-state"><i className="fc-dot" data-s="never" /><span className="fc-state-word muted">{`Never alive${c.ageText ? ` · ${c.ageText} since launch` : ""}`}</span><Info text={LABEL_RULE} /></div>
-        <span className="fc-big">{f.headline.big}</span>
-        <p className="fc-sentence">{nb(f.headline.text)}</p>
-        <span className="fc-def">{`No 24 h window ever reached ${c.defBar} (${c.defName} definition).`}</span>
-        <span className="fc-note">{`${n ? `${int(n.k)} of ${int(n.n)} launches · ` : ""}${c.lpName ?? "its launchpad"}${c.sampleSpan ? `, ${c.sampleSpan}` : ""}`}</span>
+    <>
+      <div className="fc-main fc-main-c">
+        <div className="fc-lead">
+          <span className="fc-kicker">What usually happens to a token like this</span>
+          <div className="fc-state"><i className="fc-dot" data-s="never" /><span className="fc-state-word muted">{`Never alive${c.ageText ? ` · ${c.ageText} since launch` : ""}`}</span><Info text={LABEL_RULE} /></div>
+          <span className="fc-big">{f.headline.big}</span>
+          <p className="fc-sentence">{nb(f.headline.text)}</p>
+          {n && <NeverBar never={n} sym={c.sym} />}
+          <span className="fc-def">{`No 24 h window ever reached ${c.defBar} (${c.defName} definition).`}</span>
+          <span className="fc-note">{`${n ? `${int(n.k)} of ${int(n.n)} launches · ` : ""}${c.lpName ?? "its launchpad"}${c.sampleSpan ? `, ${c.sampleSpan}` : ""}`}</span>
+        </div>
       </div>
-      {n && (
-        <figure className="fc-dots-fig">
-          <div role="img" aria-label={`100 dots: ${grey} never had a real market, ${100 - grey} did`} className="fc-dots">
-            {Array.from({ length: 100 }, (_, i) => <span key={i} data-on={i >= grey || undefined} data-me={i === Math.floor(grey / 2) || undefined} />)}
-          </div>
-          <figcaption className="fc-legend">
-            <span><i className="fc-k-never" />{`${grey} never had a real market`}</span>
-            <span><i className="fc-k-did" />{`${100 - grey} did`}</span>
-            <span><i className="fc-k-me" />this token</span>
-          </figcaption>
-        </figure>
-      )}
-    </div>
+      <Traits f={f} c={c} />
+    </>
+  );
+}
+
+/* No real market yet (14 December 2026, Matej): younger than 24 h and under the bar so far, not "never alive". The
+ * launchpad's share that ever got a real market, its launch traits as for an alive token, and its live signals */
+function NoMarketYet({ f, c }: { f: F<"NO_MARKET_YET">; c: FateContext }) {
+  const e = f.everAlive;
+  return (
+    <>
+      <div className="fc-main fc-main-c">
+        <div className="fc-lead">
+          <span className="fc-kicker">What usually happens to a token like this</span>
+          <div className="fc-state"><i className="fc-dot" data-s="never" /><span className="fc-state-word muted">{`No real market yet${c.ageText ? ` · ${c.ageText} old` : ""}`}</span><Info text={LABEL_RULE} /></div>
+          <span className="fc-title">No real market yet</span>
+          {e && <span className="fc-big">{e.text}</span>}
+          <p className="fc-sentence">{nb(e ? `${c.lpName} launches ever got a real market (${int(e.k)} of ${int(e.n)} in our sample).` : f.headline.text)}</p>
+          <span className="fc-def">{`So far no 24 h window reached ${c.defBar} (${c.defName} definition); a token gets until it is 24 h old before we call it never alive.`}</span>
+          {c.sampleSpan && <span className="fc-note">{`${c.lpName ?? "its launchpad"}, ${c.sampleSpan}`}</span>}
+        </div>
+      </div>
+      <Traits f={f} c={c} />
+      <Signals f={f} c={c} />
+    </>
   );
 }
 
@@ -462,6 +499,7 @@ export function FateCard({ fate, ctx, statusText }: { fate: Fate; ctx: FateConte
       {"view" in fate ? <Alive f={fate} c={ctx} />
         : fate.state === "DEAD" ? <Dead f={fate} c={ctx} />
           : fate.state === "NEVER_ALIVE" ? <Never f={fate} c={ctx} />
+            : fate.state === "NO_MARKET_YET" ? <NoMarketYet f={fate} c={ctx} />
             : fate.state === "GRADUATED" ? <Graduated f={fate} c={ctx} statusText={statusText} />
               : <Established f={fate} c={ctx} />}
       <Foot />

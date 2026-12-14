@@ -28,7 +28,7 @@ export function GainersLosers({ movers, asOf }: { movers: Mover[]; asOf?: string
   const width = (m: Mover) => `${Math.max(2, (Math.log10(1 + Math.abs(m.h24!)) / maxLog) * 100).toFixed(2)}%`;
   const rows = Array.from({ length: Math.max(gainers.length, losers.length) }, (_, i) => i);
   const coin = (m: Mover, side: "l" | "r") => (
-    <Link href={href(m)} className={`mv-coin mv-coin-${side}`}>{side === "r" && <TokenLogo src={m.image} symbol={m.symbol} size={18} />}<span>{m.symbol}</span>{side === "l" && <TokenLogo src={m.image} symbol={m.symbol} size={18} />}</Link>
+    <Link prefetch={false} href={href(m)} className={`mv-coin mv-coin-${side}`}>{side === "r" && <TokenLogo src={m.image} symbol={m.symbol} size={18} />}<span>{m.symbol}</span>{side === "l" && <TokenLogo src={m.image} symbol={m.symbol} size={18} />}</Link>
   );
   return (
     <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -66,7 +66,7 @@ export function GainersLosers({ movers, asOf }: { movers: Mover[]; asOf?: string
             <div key={tone} className="mv-stack-list">
               <b className={tone}>{title}</b>
               {list.map((m, i) => (
-                <Link key={m.id} href={href(m)} className="mv-stack-row">
+                <Link prefetch={false} key={m.id} href={href(m)} className="mv-stack-row">
                   <span className="mv-rank">{i + 1}</span>
                   <TokenLogo src={m.image} symbol={m.symbol} size={20} />
                   <span className="mv-stack-sym">{m.symbol}</span>
@@ -87,7 +87,7 @@ function BarList({ rows }: { rows: Array<{ m: Mover; value: string; share: numbe
   return (
     <div className="mv-list">
       {rows.map(({ m, value, share, color, sub }) => (
-        <Link key={m.id} href={href(m)} className="mv-list-row">
+        <Link prefetch={false} key={m.id} href={href(m)} className="mv-list-row">
           <TokenLogo src={m.image} symbol={m.symbol} size={20} />
           <span className="mv-list-name"><b>{m.symbol}</b>{sub && <span className="etf-sub">{sub}</span>}</span>
           <span className="mv-track"><i style={{ width: `${Math.max(1.5, share * 100).toFixed(2)}%`, backgroundColor: color }} /></span>

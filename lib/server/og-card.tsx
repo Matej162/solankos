@@ -40,7 +40,7 @@ export function OgCard({ kicker, hero, title, numbers, foot }: { kicker: string;
 }
 
 /* the Token report's card (13 December 2026, Matej): the same frame, the token and its status, the report's sentence */
-const STATUS_COLOR = { Alive: "#4cd47a", Dead: "#ff7b72", "Never alive": "#ff7b72" } as const;
+const STATUS_COLOR = { Alive: "#4cd47a", Dead: "#ff7b72", "Never had a real market": "#ff7b72", "No real market yet": "#b9b4c8" } as const;
 const pill = (color: string) => ({ display: "flex", alignItems: "center", padding: "8px 20px", borderRadius: 999, fontSize: 28, fontWeight: 700, color, border: `2px solid ${color}`, background: "#18181d" });
 
 export function OgToken({ sym, name, place, age, status, graduated, sentence }: { sym: string; name: string | null; place: string; age: string; status: keyof typeof STATUS_COLOR; graduated: boolean; sentence: string }) {

@@ -42,7 +42,7 @@ function PoolTable({ title, rows, more }: { title: string; rows: PoolRow[]; more
           {rows.map((p, i) => (
             <tr key={p.address} style={{ cursor: p.baseAddress ? "pointer" : "default" }}>
               <td style={{ color: "var(--dim)" }}>{i + 1}</td>
-              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}{more?.get(p.address)?.length ? <span className="mono pool-more" title={more.get(p.address)!.map((x) => `${x.name} · ${x.dex} · ${usd(x.volume24)}${x.baseAddress !== p.baseAddress ? " · another token with the same name" : ""}`).join(" | ")}>{`+${more.get(p.address)!.length} more pool${more.get(p.address)!.length > 1 ? "s" : ""}`}</span> : null}</span></td>
+              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link prefetch={false} href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}{more?.get(p.address)?.length ? <span className="mono pool-more" title={more.get(p.address)!.map((x) => `${x.name} · ${x.dex} · ${usd(x.volume24)}${x.baseAddress !== p.baseAddress ? " · another token with the same name" : ""}`).join(" | ")}>{`+${more.get(p.address)!.length} more pool${more.get(p.address)!.length > 1 ? "s" : ""}`}</span> : null}</span></td>
               <td className="pool-dex">{p.dex}</td>
               <td>{usd(p.volume24)}</td>
               <td className={p.ageHours !== null && p.ageHours < 24 ? "" : p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{change(p)}</td>
@@ -101,7 +101,7 @@ export default async function HighlightsPage() {
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Longest-living sampled token</span>
               {h.longest ? (<>
-                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.longest.image} symbol={h.longest.symbol} size={28} />{h.longest.address ? <Link href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
+                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.longest.image} symbol={h.longest.symbol} size={28} />{h.longest.address ? <Link prefetch={false} href={`/token?address=${h.longest.address}`}>${h.longest.symbol}</Link> : `$${h.longest.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--up)" }}>{hrs(h.longest.hours)} alive</span></span>
                 <span className="section-note">{launchpadName(h.longest.launchpad)} launch, still meeting the {defLabel(def)} rule.</span>
               </>) : <span className="section-note">No sampled token is alive now.</span>}
             </div>
@@ -115,7 +115,7 @@ export default async function HighlightsPage() {
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day<Info text={`Measurement floor: a token needs ${h.floorMinutes} traded minutes to count as alive, so no death before about ${h.floorMinutes} min can be seen.`} /></span>
               {h.fastestDeath ? (<>
-                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
+                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link prefetch={false} href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
                 <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: its last real trade came {hrs(h.fastestDeath.hours)} after launch.</span>
               </>) : <span className="section-note">No death among tokens that had a market in today&apos;s sample.</span>}
             </div>

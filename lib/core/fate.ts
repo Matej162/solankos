@@ -15,13 +15,14 @@ import type { TraitRow } from "./token-traits";
  *   SURVIVOR      alive and older than 7 days: the A layout with the "past our curve" look
  *   ALIVE         any other live token, graduated or not: on its launchpad's curve when the curve reaches its age
  *   GRADUATED     a graduate that is dead or never had a real market (pump.fun → PumpSwap; Meteora DBC → DAMM v2 …)
- *   NEVER_ALIVE   never had a real market
+ *   NO_MARKET_YET younger than 24 h with no real market yet (14 December 2026, Matej): not "never alive" so early
+ *   NEVER_ALIVE   24 h or older and never had a real market
  *   DEAD          had a real market and lost it
  *
  * A dead or never alive token is never "outside our curves": with a known launchpad its numbers come from that
  * launchpad's curve at any age.
  */
-export type FateState = "ALIVE" | "SURVIVOR" | "DEAD" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED";
+export type FateState = "ALIVE" | "SURVIVOR" | "DEAD" | "NO_MARKET_YET" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED";
 
 /** One launchpad's curve as the survival cache stores it (scripts/pulse/workspace.ts weightedCurve). */
 export type FateCurve = {
@@ -153,11 +154,13 @@ const lastShownPoints = (curve: FateCurve) => curve.points.filter((p) => p.atRis
 const plainAt = (plain: Plain | undefined | null, hours: number) => { const kn = plain?.[hours]; return kn && kn[1] > 0 ? { hours, k: kn[0], n: kn[1] } : null; };
 
 /** How we label a token (14 December 2026, Matej): the "i" next to every status on the report, and Method. */
-export const LABEL_RULE = "How we label a token, in this order. Established: alive, older than 30 days, with a coin page on CoinGecko. Survivor: alive and older than 7 days. Alive: any other live token, whatever its launchpad, graduated or not. Graduated: left its launchpad's curve for a new pool and is now dead or never had a real market there. Dead: had a real market and lost it. Never alive: never had a real market. Age counts from its launchpad launch; with no launch pool among its top pools, from the oldest top pool (a floor).";
+export const LABEL_RULE = "How we label a token, in this order. Established: alive, older than 30 days, with a coin page on CoinGecko. Survivor: alive and older than 7 days. Alive: any other live token, whatever its launchpad, graduated or not. Graduated: left its launchpad's curve for a new pool and is now dead or never had a real market there. Dead: had a real market and lost it. No real market yet: younger than 24 h and has not reached the bar. Never alive: 24 h or older and never had a real market. Age counts from its launchpad launch; with no launch pool among its top pools, from the oldest top pool (a floor).";
 
 /** E needs this many days alive and a coin page on CoinGecko; a survivor is alive past 7 days (14 December 2026, Matej) */
 export const ESTABLISHED_DAYS = 30;
 export const SURVIVOR_HOURS = 168;
+/** under this age a token with no real market is "No real market yet", from it "Never had a real market" */
+export const NO_MARKET_YET_HOURS = 24;
 
 /** What graduates of a launchpad did after graduation (Odds) and the new pool's liquidity against their median
  * (Graduation theater): the graduate state (D) and an alive graduate (A) share it. */
@@ -225,11 +228,24 @@ export function fate(x: FateInput) {
     };
   }
 
+  /* the launch traits (Odds) and the live signals: an alive token's cards, also for a token with no real market */
+  const traitsNote = lp && lp !== x.traitsLaunchpad && x.traits.length ? `measured on ${dexName(x.traitsLaunchpad)} tokens` : null;
+  const marketless = { traits: x.traits, traitsNote, signals: liveSignals(x.signals) };
+  const everK = curve ? curve.everK ?? Math.round((curve.pools * curve.everAlivePct) / 100) : 0;
+
+  /* younger than 24 h with no real market yet (14 December 2026, Matej): the launchpad's share that ever got one */
+  if (!status.everAlive && launch.known && launch.ageHours < NO_MARKET_YET_HOURS) {
+    const ever = lp && curve && curve.pools ? count(everK, curve.pools, curve.everAlivePct) : null;
+    const text = ever ? `Of ${name} launches in our sample, ${ever.text} ever got a real market.` : "Its launchpad is not one we sample, so there is no share to compare it with.";
+    return { state: "NO_MARKET_YET" as const, ...base, ...marketless, everAlive: ever,
+      headline: { big: ever ? ever.text : "No real market yet", text, share: `$SYM has no real market yet at ${hoursText(launch.ageHours)}.${ever ? ` ${text}` : ""}` } satisfies Headline };
+  }
+
   if (!status.everAlive) {
     /* never alive, as on the cohort card: 100 − the curve's (weighted) ever-alive share; the count from everK */
-    const never = lp && curve && curve.pools ? count(curve.pools - (curve.everK ?? Math.round((curve.pools * curve.everAlivePct) / 100)), curve.pools, 100 - curve.everAlivePct) : null;
+    const never = lp && curve && curve.pools ? count(curve.pools - everK, curve.pools, 100 - curve.everAlivePct) : null;
     const text = never ? `Like ${never.text} ${name} launches in our sample.` : "Its launch pool is not among its top pools, so there is no launchpad to compare it with.";
-    return { state: "NEVER_ALIVE" as const, ...base, neverAlive: never, text: never ? `Like ${never.text} sampled tokens of its launchpad, it never had a real market.` : null,
+    return { state: "NEVER_ALIVE" as const, ...base, ...marketless, neverAlive: never, text: never ? `Like ${never.text} sampled tokens of its launchpad, it never had a real market.` : null,
       headline: { big: "Never had a real market", text, share: never ? `$SYM never had a real market, like ${never.text} ${name} launches in our sample.` : "$SYM never had a real market." } satisfies Headline };
   }
 

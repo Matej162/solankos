@@ -5,7 +5,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * CoinGecko call. The text is signed, so nobody can make a card on this site say something the report did not.
  * The key is a server secret that never leaves the server (Vercel's CRON_SECRET, else the database URL).
  */
-export type TokenCard = { sym: string; name: string | null; place: string; age: string; status: "Alive" | "Dead" | "Never alive"; graduated: boolean; sentence: string };
+export type TokenCard = { sym: string; name: string | null; place: string; age: string; status: "Alive" | "Dead" | "Never had a real market" | "No real market yet"; graduated: boolean; sentence: string };
 
 const secret = () => process.env.CRON_SECRET || process.env.PULSE_DATABASE_URL || "local-dev";
 const mac = (d: string) => createHmac("sha256", secret()).update(d).digest("base64url").slice(0, 22);

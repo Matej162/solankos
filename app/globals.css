@@ -1059,7 +1059,7 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .fc-main { display: grid; gap: 40px; padding: 28px 32px 24px; }
 .fc-main-a { grid-template-columns: 440px minmax(0, 1fr); }
 .fc-main-b { grid-template-columns: 380px minmax(0, 1fr); gap: 36px; }
-.fc-main-c { grid-template-columns: minmax(0, 1fr) 330px; align-items: center; }
+.fc-main-c { grid-template-columns: minmax(0, 1fr); align-items: center; }
 .fc-main-d { grid-template-columns: minmax(0, 1fr) 400px; }
 .fc-main-e { grid-template-columns: minmax(0, 1fr); gap: 22px; }
 .fc-lead { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -1154,6 +1154,15 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .fc-k-did { background: var(--up); }
 .fc-k-me { background: oklch(0.45 0.01 285); box-shadow: 0 0 0 2px var(--acc); }
 .fc-k-ten { border: 1px dashed var(--text); }
+/* C: one bar of never vs did with this token's mark (14 December 2026); no real market yet: its title */
+.fc-nbar-fig { margin: 4px 0 0; display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
+.fc-nbar { position: relative; display: flex; height: 14px; border-radius: 7px; overflow: visible; }
+.fc-nbar i { display: block; height: 100%; }
+.fc-nbar-never { background: oklch(0.45 0.01 285); border-radius: 7px 0 0 7px; }
+.fc-nbar-did { background: var(--up); border-radius: 0 7px 7px 0; min-width: 3px; }
+.fc-nbar-me { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: oklch(0.45 0.01 285); box-shadow: 0 0 0 2px var(--acc), 0 0 0 4px var(--bg); }
+.fc-nbar-fig .fc-legend { flex-direction: row; flex-wrap: wrap; gap: 8px 18px; }
+.fc-title { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); }
 .fc-squares { display: flex; flex-wrap: wrap; gap: 5px; max-width: 560px; }
 .fc-squares span { width: 14px; height: 14px; border-radius: 4px; background: oklch(0.42 0.01 285); }
 .fc-squares span[data-on] { background: var(--up); }

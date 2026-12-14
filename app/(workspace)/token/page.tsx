@@ -66,7 +66,6 @@ const captureSpan = (cards: StartCard[]) => {
   return a === b ? a : `${a} – ${b}`;
 };
 const BONK = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
-const STATUS = { alive: "Alive", dead: "Dead", never: "Never alive" } as const;
 /* the time of this request (the page is dynamic): ages count from launch to now */
 const renderedAt = () => Date.now();
 
@@ -94,7 +93,8 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
    * dead one (B), and BONK (established, E) */
   const pace = DEFINITIONS[def].minVolumeUsd * HOURLY_RATE_SHARE;
   const trading = (c: StartCard) => { const x = ok?.get(c.address!); return !ok || (!!x && x.hourTrades > 0 && x.hourVolume >= pace); };
-  const alive = aliveList.find((c) => opens(c) && own(c) && trading(c)) ?? null;
+  /* at least 2 h old (14 December 2026, Matej): an example that shows state A for sure */
+  const alive = aliveList.find((c) => opens(c) && own(c) && trading(c) && now - Date.parse(c.createdAt) >= 2 * 3_600_000) ?? null;
   const dead = deadList.find((c) => opens(c) && own(c) && c.lifetimeHours !== null) ?? null;
   const tries = [
     alive ? { href: `/token?address=${alive.address}`, symbol: alive.symbol, image: alive.image, note: `alive · ${shortAge((now - Date.parse(alive.createdAt)) / 3_600_000)}` } : null,
@@ -109,25 +109,24 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
         <CheckToken hero button="Open report" />
         {message && <p className="err" role="alert" style={{ margin: 0 }}>{message}</p>}
         <div className="tk-try">
-          <span className="kicker" style={{ display: "inline-flex", alignItems: "center" }}>Try one<Info text={`Picked from our latest sample by the ${defName} definition: the newest token alive at our last read that still trades at the definition's hourly pace now, and the newest that died (its lifetime as we measured it). BONK is an established token. Each has a pool on CoinGecko, so its report opens.`} /></span>
+          <span className="kicker" style={{ display: "inline-flex", alignItems: "center" }}>Try one<Info text={`Picked from our latest sample by the ${defName} definition: the newest token at least 2 h old, alive at our last read and still trading at the definition's hourly pace now, and the newest that died (its lifetime as we measured it). BONK is an established token. Each has a pool on CoinGecko, so its report opens.`} /></span>
           {tries.map((t) => (
-            <Link key={t.href} href={t.href} className="btn tk-try-btn"><TokenLogo src={t.image} symbol={t.symbol} size={18} /><b>{t.symbol.replace(/^\$+/, "")}</b><span>{`· ${t.note}`}</span></Link>
+            <Link prefetch={false} key={t.href} href={t.href} className="btn tk-try-btn"><TokenLogo src={t.image} symbol={t.symbol} size={18} /><b>{t.symbol.replace(/^\$+/, "")}</b><span>{`· ${t.note}`}</span></Link>
           ))}
         </div>
       </section>
       {start && cards.length > 0 && (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(cards)} (UTC), last read ${utcDay(cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), cards[0].readAt))}. Only tokens CoinGecko still lists a pool for, so each one opens. Status at our last read, by the ${defName} definition chosen in the sidebar; age from launch to now. Open one for its live report.`} /></div>
+          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(cards)} (UTC), last read ${utcDay(cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), cards[0].readAt))}. Only tokens CoinGecko still lists a pool for, so each one opens. Age from launch to now; open one for its live status.`} /></div>
           <div className="tk-cards">
             {cards.map((c) => (
-              <Link key={c.address} href={`/token?address=${c.address}`} className="tk-card">
+              <Link prefetch={false} key={c.address} href={`/token?address=${c.address}`} className="tk-card">
                 <TokenLogo src={c.image} symbol={c.symbol} size={30} />
                 <span className="tk-card-mid"><b className="tk-sym">{`$${c.symbol.replace(/^\$+/, "")}`}</b><span className="tk-lp"><LaunchpadLabel id={c.launchpad} size={12} />{`${c.graduated ? " · graduated" : ""} · ${age(c.createdAt)}`}</span></span>
-                <span className={`tk-pill tk-${c.status}`}>{STATUS[c.status]}</span>
               </Link>
             ))}
           </div>
-          <span className="src">{`status at our last read · ${defName} definition · sample updated ${new Date(start.computedAt).toUTCString().slice(5, 22)} UTC`}</span>
+          <span className="src">{`sample updated ${new Date(start.computedAt).toUTCString().slice(5, 22)} UTC`}</span>
         </section>
       )}
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -169,7 +168,8 @@ function cardOf(r: Report, d: ReturnType<typeof derive>): TokenCard {
     sym, name: r.name && r.name.replace(/^\$+/, "") !== sym ? r.name : null,
     place: grad && newPoolDex ? `${dexName(lp!)} → ${dexName(newPoolDex)}` : lp ? dexName(lp) : dexName(r.launch.dex),
     age: ageHours === null ? `oldest pool ${new Date(r.launch.oldestAt * 1000).toUTCString().slice(5, 16)}` : `${hrs(ageHours)} old`,
-    status: statusWord, graduated: grad, sentence: share,
+    /* the shared-link card says what the fate card says (14 December 2026): "No real market yet" under 24 h */
+    status: f.state === "NO_MARKET_YET" ? "No real market yet" : statusWord === "Never alive" ? "Never had a real market" : statusWord, graduated: grad, sentence: share,
   };
 }
 
@@ -239,7 +239,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const flowEmpty = dayTrades === 0;
 
   const faq = [
-    { q: "What does the card at the top say?", a: <p>{`What happened to tokens like this one in our daily sample of new launches, in one of five states: alive and young (its launchpad's curve from its age on), dead (how many of its launchpad's launches were dead by the same age), never alive, graduated (what graduates did after moving to a new pool) or established (older than our curves, or not a new launch). Counts are written as on Odds: "24 in 100" from ${MIN_ALIVE} tokens, "k of n" below that, and a curve is drawn only where ${MIN_ALIVE} or more tokens are alive.`}</p> },
+    { q: "What does the card at the top say?", a: <p>{`What happened to tokens like this one in our daily sample of new launches, in one of these states: alive and young (its launchpad's curve from its age on), dead (how many of its launchpad's launches were dead by the same age), no real market yet (under 24 h old: the share of its launchpad's launches that ever got one), never alive (24 h or older), graduated (what graduates did after moving to a new pool) or established (older than our curves, or not a new launch). Counts are written as on Odds: "24 in 100" from ${MIN_ALIVE} tokens, "k of n" below that, and a curve is drawn only where ${MIN_ALIVE} or more tokens are alive.`}</p> },
     { q: "What is the GT Score?", a: <p>{`${GT_SCORE_TEXT} Here the score is read live from Token Info and placed in the Odds bands, which were measured at launch.`}</p> },
     { q: "How is “still alive a day later” worked out?", a: <p>{`From our daily sample of the same launchpad: of the sampled tokens alive at this token's age (whole hours) that were read long enough after creation to reach a day later, how many were still alive then, as k of n. The curve has a point every hour up to 24 h and every day after that, so for a token under a day old the later age is the next day on the curve, and the sentence names it. The remaining half-life is read on the launchpad's Kaplan–Meier curve: the age at which half of the tokens alive at its age were dead, between grid hours by a straight line.`}</p> },
     { q: "What is the volume half-life?", a: <p>{`We add up the hourly volume of its top pools (${v.hourPools.join(", ") || "none"}) and fit a straight line through the logarithm of each of the last 72 complete hours that had trades. If the line slopes down and at least ${HALF_LIFE_MIN_POINTS} hours had trades, the half-life is how long hourly volume takes to halve at that pace. It describes the last three days, not the future, and it is not measured against outcomes.`}</p> },

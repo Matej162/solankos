@@ -1387,7 +1387,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
     };
     const shown = (text: string) => (/^[\d.]+h$/.test(text) ? Number(text.slice(0, -1)) : /^[\d.]+d$/.test(text) ? Number(text.slice(0, -1)) * 24 : text);
     /* the start page (no calls): Try one (newest sampled pump.fun token, BONK), today's sample, What you get */
-    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", "What usually happens", "Its whole life", `/token?address=${tokens.BONK}`, "status at our last read"], mustNot: ["cached for 5 minutes", "Each report is read live"] });
+    expect.push({ path: "/token", what: "Token report start page", must: ["Try one", "From our latest sample", "What you get", "What usually happens", "Its whole life", `/token?address=${tokens.BONK}`, "sample updated"], mustNot: ["cached for 5 minutes", "Each report is read live", "tk-pill", "Too many reports"] });
     const wrong: string[] = [];
     console.log("\nToken report: active tokens are never dead (strict, live):");
     for (const [name, address] of Object.entries(tokens)) {
@@ -1432,7 +1432,12 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       if (state !== "none" && !html.includes("What is the GT Score?")) wrong.push(`${name}: no "What is the GT Score?" in About`);
       const small = html.includes("A record of similar tokens, not a forecast");
       if (state !== "none" && !small) wrong.push(`${name}: fate card without "A record of similar tokens, not a forecast"`);
-      if (!["ALIVE", "SURVIVOR"].includes(state) && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside an alive state`);
+      /* traits: alive states and, from 14 December 2026, a token with no real market (yet or ever) */
+      if (!["ALIVE", "SURVIVOR", "NO_MARKET_YET", "NEVER_ALIVE"].includes(state) && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list in state ${state}`);
+      /* under 24 h with no real market: "No real market yet", never "Never alive" (14 December 2026) */
+      if (state === "NO_MARKET_YET" && (!html.includes("No real market yet") || /fc-state-word[^>]*>Never alive/.test(html))) wrong.push(`${name}: no real market yet, but the card does not say so`);
+      if (state === "NEVER_ALIVE" && html.includes("fc-dots")) wrong.push(`${name}: never alive still draws the 100 dots`);
+      if (/Too many reports/.test(html)) wrong.push(`${name}: the old limit text`);
       if (["ALIVE", "SURVIVOR"].includes(state) && !html.includes("Right now · not part of our survival math")) wrong.push(`${name}: live signals without their label`);
       /* 14 December 2026: a graduate's status is not mixed with its curve; B's axis is fitted and says so; C names $ */
       if (state === "GRADUATED" && (/ · left the /.test(html) || !/fc-state-word">Graduated to /.test(html))) wrong.push(`${name}: graduate's status line not "Graduated to …"`);
