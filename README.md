@@ -111,21 +111,27 @@ pump.fun (and PumpSwap graduates) · Raydium LaunchLab · Meteora DBC · Bags ·
 
 ### Install and run
 
-Needs Node 24 (the local database uses the built-in `node:sqlite`).
+Needs Node 24 (the local database uses the built-in `node:sqlite`) and a CoinGecko Pro API key (Analyst plan or
+higher; the sample reads the on-chain megafilter). No database server: without `PULSE_DATABASE_URL` everything goes
+into a local SQLite file, `data/pulse.sqlite`.
 
 ```sh
 npm install
 cp .env.example .env      # then fill in COINGECKO_PRO_API_KEY
+npm run seed              # a small first sample: about 450 CoinGecko calls, 3–5 minutes
 npm run dev               # http://localhost:3001
 ```
 
-Without `PULSE_DATABASE_URL` the app and the jobs use a local SQLite file, `data/pulse.sqlite`, which the daily job
-creates. Until its first run the pages, the Token report included (it compares a token with the measured curves), say
-they could not load their data. Run the job once:
+`npm run seed` captures the last 24 hours of launches at a small size (about 180 tokens: 60 pump.fun, the other
+launchpads 10–40 each), reads their lifetimes and builds the pages' data. Every page then works, the Token report
+included, but its numbers come from this small sample, not from the live site's 30,000 tokens, and many show
+“too few tokens” until more days are captured.
+
+For the full sample, run the daily job once a day (as production does):
 
 ```sh
-npx tsx scripts/pulse/daily.ts              # capture, lifetimes and the pages' cache (uses CoinGecko calls)
-npx tsx scripts/pulse/daily.ts --cache-only # only recompute the pages' cache from the database (no API calls)
+npx tsx scripts/pulse/daily.ts              # capture, lifetimes and the pages' data (about 12,500 calls a day, 30 min to 2 h)
+npx tsx scripts/pulse/daily.ts --cache-only # only recompute the pages' data from the database (no API calls)
 ```
 
 The Token report's token data and the market numbers are read live from CoinGecko.
