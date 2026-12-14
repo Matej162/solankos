@@ -6,11 +6,11 @@
  *
  * Environment (Vercel → Settings → Environment Variables, entered by Matej, never printed):
  *   CRON_SECRET            Vercel sends it as "Authorization: Bearer …" on cron calls; anything else gets 401
- *   GITHUB_DISPATCH_TOKEN  fine-grained token, repository solana-pulse only, Actions: read and write
+ *   GITHUB_DISPATCH_TOKEN  fine-grained token, repository solankos (renamed from solana-pulse) only, Actions: read and write
  */
 export const dynamic = "force-dynamic";
 
-const REPO = "Matej162/solana-pulse";
+const REPO = "Matej162/solankos"; // renamed from solana-pulse on 14 December 2026
 const WORKFLOW = "daily.yml";
 
 export async function GET(request: Request) {
