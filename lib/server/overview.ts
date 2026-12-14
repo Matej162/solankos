@@ -7,7 +7,7 @@ type Part = { k: number; n: number; pct: number | null };
 type Cohort = { window: string; windows?: string[]; windowEnd: string | null; windowHours?: number | null; sampled: number; eligible1h: number; alive1h: number; alive1hPct: number | null; launchesPerDay: number; today?: { never: Part; died: Part; alive: Part } } | null;
 type Insight = { id: string; highlight: string; text: string; n?: string; note: string; link: string };
 type EtfDay = { date: string; total: { flow: { value: number | null; reason?: string }; assets: { value: number | null } } };
-type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null };
+type DegenWindow = { window: string; sampled: number; launches: number; alive24hShare: number | null; graduationShare: number | null; statusRead24?: number };
 
 const pctChange = (now: number, before: number) => (before ? ((now - before) / before) * 100 : null);
 
@@ -142,8 +142,9 @@ export function defFrom(value: string | undefined): Def {
   return value === "strict" ? "strict" : "default";
 }
 
-/** The site's address in shared posts: PULSE_SITE_URL (e.g. https://pulse.coinlee.app later), else the Vercel address. */
-export const siteUrl = () => (process.env.PULSE_SITE_URL || "https://solana-pulse-five.vercel.app").replace(/\/$/, "");
+/** The site's address in shared posts, link cards and embed snippets: PULSE_SITE_URL, else the public domain
+ * (15 December 2026: https://solankos.vercel.app; one place, lib/site.ts). */
+export { siteUrl } from "@/lib/site";
 
 /**
  * Three of today's market numbers for the News page's "Pulse today" box (8 December 2026): SOL price, Solana memecoins'

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { siteUrl } from "@/lib/site";
 import { cookies } from "next/headers";
 import { EmbedButton } from "@/components/EmbedButton";
 import { Faq } from "@/components/Faq";
@@ -107,7 +108,7 @@ export default async function SurvivalPage() {
         <div className="dz-block">
           <SurvivalCurves curves={d.curves.map(leanCurve) as unknown as DCurve[]} leads={leads}
             head={<><h3>Survival curves by launchpad</h3><Info text={`Share of each launchpad's sampled tokens still alive by hours since launch (Kaplan–Meier, weighted by launches). A point needs at least ${MIN_ALIVE} tokens alive and observed at that age; the ring marks where a line ends. A line ends where fewer than ${MIN_ALIVE} of that launchpad's tokens are still alive: most have died by then, and the younger ones have not reached that age yet. “Observed” counts the tokens whose state at that age is known; the rest of n had not reached that age at their last read and were still alive then.`} /><span className="mono">n={d.pools.toLocaleString("en-US")}</span></>}
-            right={<EmbedButton path="/embed/survival" title="Survival curves by launchpad" />} />
+            right={<EmbedButton path="/embed/survival" title="Survival curves by launchpad" site={siteUrl()} />} />
         </div>
 
         <div className="dz-split">

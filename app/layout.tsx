@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { siteUrl } from "@/lib/site";
 import { Geist, Geist_Mono } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
@@ -8,7 +9,7 @@ const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono"
 
 export const metadata: Metadata = {
   /* absolute URLs for the shared-link cards (PULSE_SITE_URL, as in "Share on X") */
-  metadataBase: new URL((process.env.PULSE_SITE_URL || "https://solana-pulse-five.vercel.app").replace(/\/$/, "")),
+  metadataBase: new URL(siteUrl()),
   applicationName: "Solankos",
   openGraph: { siteName: "Solankos", type: "website" },
   title: { default: "Solankos · memecoin survival, measured", template: "%s · Solankos" },

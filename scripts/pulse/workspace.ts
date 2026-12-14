@@ -291,7 +291,7 @@ export function degenComponents(pools: Pool[], definition: Definition) {
     windows.get(key)!.push(p);
   }
   return [...windows.entries()].sort((a, b) => (a[0].split("|")[1] < b[0].split("|")[1] ? -1 : 1)).map(([key, group]) => {
-    let launches = 0, alive24w = 0, eligible24w = 0, volume24 = 0, gradW = 0, gradEligibleW = 0, alive24k = 0;
+    let launches = 0, alive24w = 0, eligible24w = 0, volume24 = 0, gradW = 0, gradEligibleW = 0, alive24k = 0, statusRead = 0;
     const byLaunchpad = new Map<string, Pool[]>();
     for (const p of group) {
       if (!byLaunchpad.has(p.launchpad)) byLaunchpad.set(p.launchpad, []);
@@ -310,6 +310,7 @@ export function degenComponents(pools: Pool[], definition: Definition) {
           if (life.hours > 24) { alive24w += w; alive24k += 1; }
         }
         if (Number(p.status_age_hours ?? 0) >= 24) {
+          statusRead += 1;
           gradEligibleW += w;
           if (p.curve_completed === 1 || (p.migrated_pool && p.migrated_pool !== p.address)) gradW += w;
         }
@@ -320,6 +321,9 @@ export function degenComponents(pools: Pool[], definition: Definition) {
       /* null under MIN_ALIVE tokens alive at 24 h (lib/core/best.ts) */
       alive24hShare: eligible24w && enoughAlive(alive24k) ? alive24w / eligible24w : null, alive24k,
       graduationShare: gradEligibleW ? gradW / gradEligibleW : null,
+      /* the share of the window's sampled tokens whose status was read at 24 h or older (15 December 2026): Market uses a
+       * window's graduation share only from 90 %, so a window read only at its first minutes does not stand for it */
+      statusRead24: group.length ? statusRead / group.length : 0,
       volumeFirst24hUsd: Math.round(volume24),
     };
   });

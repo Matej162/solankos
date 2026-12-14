@@ -32,8 +32,12 @@ export default async function MarketPage() {
   /* Degen Index parts (12 December 2026, Matej): no "first value" date, the index itself comes after the hackathon. The
    * two shares are the ones the daily job already computes per capture window (degenComponents), taken from the latest
    * window that has them: its tokens were read 24 h after launch or later. */
+  const STATUS_READ_MIN = 0.9;
   const lastWith = (key: "alive24hShare" | "graduationShare") => [...(o.degen?.windows ?? [])].reverse().find((w) => w[key] !== null) ?? null;
-  const w24 = lastWith("alive24hShare"), wGrad = lastWith("graduationShare");
+  /* "Graduated" (15 December 2026, Matej): the latest window with a status read at 24 h or older for at least 90 % of its
+   * sample; with none (or a cache written before statusRead24), the latest window that has a share at all */
+  const graduatedReady = [...(o.degen?.windows ?? [])].reverse().find((w) => w.graduationShare !== null && (w.statusRead24 ?? 0) >= STATUS_READ_MIN) ?? null;
+  const w24 = lastWith("alive24hShare"), wGrad = graduatedReady ?? lastWith("graduationShare");
   const winDay = (w: { window: string } | null) => (w ? new Date(w.window.split("|")[1]).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "");
   /* the card's sentence, its n, the attribution and a link to the page with the data (8 December 2026) */
   const shareText = insight ? `${insight.highlight} ${insight.text}${insight.n ? ` (${insight.n})` : ""}. Data by CoinGecko API, via Solankos ${siteUrl()}/` : "";
@@ -123,7 +127,7 @@ export default async function MarketPage() {
             <SolPriceChart initial={o.solPoints} head={<>
               <h3 className="section-title" style={{ fontSize: 14.5 }}>SOL Price</h3>
               <span className="kicker">Mkt cap <b style={{ color: "var(--text)" }}>{usd(o.sol?.usd_market_cap)}</b> · 24h {change(o.sol?.usd_24h_change)}</span>
-              <EmbedButton path="/embed/sol-price" title="SOL price" />
+              <EmbedButton path="/embed/sol-price" title="SOL price" site={siteUrl()} />
             </>} />
           </div>
 
@@ -131,7 +135,7 @@ export default async function MarketPage() {
             <MemeCapChart points={o.memeSeries} head={<>
               <h3 className="section-title" style={{ fontSize: 14.5 }}>Solana Memecoins Market Cap</h3>
               <span className="kicker">Now <b style={{ color: "var(--text)" }}>{usd(o.meme?.market_cap)}</b> · 24h {change(o.meme?.market_cap_change_24h)} · dominance <b style={{ color: "var(--text)" }}>{o.memeDom?.toFixed(1) ?? "–"}%</b></span>
-              <EmbedButton path="/embed/memecoins" title="Solana memecoins market cap" />
+              <EmbedButton path="/embed/memecoins" title="Solana memecoins market cap" site={siteUrl()} />
             </>} />
             <ReconLegend measuredFrom={o.measuredFrom} top={o.recon?.top ?? 50} />
           </div>

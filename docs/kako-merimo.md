@@ -18,7 +18,7 @@ tednu, in kako se to razlikuje med launchpadi. Data by CoinGecko API.
 
 Žeton je **živ**, če v 24 urah doseže vse tri pogoje:
 
-| | Privzeta definicija | Stroga definicija |
+| | Ohlapna definicija (Loose) | Stroga definicija (Strict) |
 |---|---|---|
 | Volumen | ≥ 500 $ | ≥ 5.000 $ |
 | Posli | ≥ 10 | ≥ 25 |
@@ -37,7 +37,7 @@ tednu, in kako se to razlikuje med launchpadi. Data by CoinGecko API.
   bil vsaj en posel.
 - **Zadnji pravi posel** je zadnja minuta, za katero velja oboje:
   - 24 ur do te minute izpolni definicijo;
-  - v zadnji uri do te minute je bilo vsaj 1/24 dnevnega praga volumna (privzeto 21 $, strogo 208 $).
+  - v zadnji uri do te minute je bilo vsaj 1/24 dnevnega praga volumna (ohlapno 21 $, strogo 208 $).
 
   Drugi pogoj je potreben, ker bi sicer drobni posli za enim samim izbruhom »življenje« podaljšali do 24 ur, čeprav
   trga ni več. Življenjska doba je čas od nastanka poola do zadnjega pravega posla. Žeton, ki definicije ne izpolni

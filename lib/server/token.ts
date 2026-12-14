@@ -7,8 +7,8 @@ import { liquidityByLaunchpad } from "../core/liquidity";
 import type { TraitBand } from "../core/odds";
 import { launchOf, poolsShowMarket } from "../core/pools";
 import { fromPeak, holderShares, sumFlow, sumHourly, tradersSummary, volumeHalfLife, type Trader } from "../core/token-metrics";
-import { cached } from "./db";
-import { cg, cgFresh } from "./coingecko";
+import { cachedMemo, plainText } from "./db";
+import { cg, cgBusy, cgFresh } from "./coingecko";
 import type { Def } from "./overview";
 import type { SurvivalData } from "./survival";
 
@@ -77,7 +77,7 @@ export async function tokenReport(address: string, def: Def) {
     get<{ data?: { attributes?: { token_holders_list?: Array<[string, number]> } } }>(`/onchain/networks/solana/tokens/${address}/holders_chart`, { days: 30 }),
     get<{ data?: { attributes?: { traders?: Trader[] } } }>(`/onchain/networks/solana/tokens/${address}/top_traders`, { traders: 50, sort: "realized_pnl_usd_desc" }),
   ]);
-  if (!token?.data) return { error: "CoinGecko has no on-chain data for this address on Solana." } as const;
+  if (!token?.data) return { error: token === null && cgBusy() ? "CoinGecko is not answering right now (busy or rate-limited). Try again in a minute." : "CoinGecko has no on-chain data for this address on Solana." } as const;
   const t = token.data.attributes, i = info?.data?.attributes ?? {};
   /* Only pools where this token is the base token: in a pool where it is the quote, the candles price the other token. */
   const pools = (token.included ?? []).filter((x) => x.type === "pool" && String(x.relationships?.base_token?.data?.id ?? "") === `solana_${address}`).map((p) => ({
@@ -129,7 +129,7 @@ export async function tokenReport(address: string, def: Def) {
   const ageHours = (now - launch.createdAt) / 3600;
 
   /* Cohort: the launchpad of the launch pool, if we track it */
-  const surv = await cached<SurvivalData>(`survival:${def}`);
+  const surv = await cachedMemo<SurvivalData>(`survival:${def}`);
   const launchpadId = found.known && !graduated && surv?.curves.some((c) => c.launchpad === launch.dex) ? launch.dex : null;
   /* a launchpad we do not sample has no cohort (5 December 2026): no curve, no outlook, the page says so */
   const curve = launchpadId ? surv!.curves.find((c) => c.launchpad === launchpadId)! : null;
@@ -219,7 +219,7 @@ export async function tokenReport(address: string, def: Def) {
 
   const report = {
     address, def,
-    name: String(t.name ?? i.name ?? ""), symbol: String(t.symbol ?? i.symbol ?? ""), image: (i.image_url as string) ?? null,
+    name: plainText(String(t.name ?? i.name ?? "")), symbol: plainText(String(t.symbol ?? i.symbol ?? "")), image: (i.image_url as string) ?? null,
     priceUsd: t.price_usd ? Number(t.price_usd) : null, fdvUsd: t.fdv_usd ? Number(t.fdv_usd) : null, coingeckoId: (i.coingecko_coin_id as string) ?? null,
     launch: { pool: launch.address, dex: launch.dex, createdAt: launch.createdAt, ageHours, launchpadId, known: found.known, oldestAt },
     pools: pools.slice(0, 5),
@@ -298,8 +298,8 @@ export async function tokenReport(address: string, def: Def) {
 
   /* fate (lib/core/fate.ts): the cache's Odds and Graduation theater, no CoinGecko call */
   const [odds, league] = await Promise.all([
-    cached<{ traits?: { traits: Array<{ id: string; bands: TraitBand[] }> }; chasing?: { bands: TraitBand[] }; lottery?: Array<{ launchpads: string[]; after?: { measured: number; reached: Array<{ multiple: number; k: number; n: number }> } }> }>(`odds:${def}`),
-    cached<{ dots: Array<{ launchpad: string; dex: string | null; reserve: number | null }>; rows?: Array<{ launchpad: string; graduated: { k: number; n: number; share?: number } | null }> }>(`league:${def}`),
+    cachedMemo<{ traits?: { traits: Array<{ id: string; bands: TraitBand[] }> }; chasing?: { bands: TraitBand[] }; lottery?: Array<{ launchpads: string[]; after?: { measured: number; reached: Array<{ multiple: number; k: number; n: number }> } }> }>(`odds:${def}`),
+    cachedMemo<{ dots: Array<{ launchpad: string; dex: string | null; reserve: number | null }>; rows?: Array<{ launchpad: string; graduated: { k: number; n: number; share?: number } | null }> }>(`league:${def}`),
   ]);
   const fateLaunchpad = graduation?.launchpad ?? (found.known ? launch.dex : null);
   /* a graduate's age from its launchpad launch: a pump.fun graduate's clock here starts at graduation, so its pump.fun

@@ -4,6 +4,11 @@
  */
 const BASE = "https://pro-api.coingecko.com/api/v3";
 
+/* When CoinGecko last refused or failed (429, 5xx, network), per server instance: the Token report then says
+ * "CoinGecko is busy" instead of "no data" (15 December 2026, final audit). */
+let busyAt = 0;
+export const cgBusy = () => Date.now() - busyAt < 60_000;
+
 /* revalidate 0 (8 December 2026): no cache at all. Next serves a cached response stale-while-revalidate: the first
  * request after the period still gets the old copy and only refreshes it in the background. For a live Token report
  * that copy could be a day old (the last visit), while the age is counted from now, so an active token read "Dead". */
@@ -14,9 +19,13 @@ export async function cg<T>(path: string, params: Record<string, string | number
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
   try {
     const response = await fetch(url, { headers: { accept: "application/json", "x-cg-pro-api-key": key }, ...(revalidate === 0 ? { cache: "no-store" as const } : { next: { revalidate } }) });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (response.status === 429 || response.status >= 500) busyAt = Date.now();
+      return null;
+    }
     return (await response.json()) as T;
   } catch {
+    busyAt = Date.now();
     return null;
   }
 }

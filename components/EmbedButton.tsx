@@ -3,10 +3,11 @@ import { useState } from "react";
 import { IconEmbed } from "./Icons";
 
 /** "Embed": an iframe snippet for a chart that stays live (the embed page fetches fresh data itself). */
-export function EmbedButton({ path, title }: { path: string; title: string }) {
+export function EmbedButton({ path, title, site }: { path: string; title: string; site?: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const src = typeof window === "undefined" ? path : `${window.location.origin}${path}`;
+  /* the public address from the server (lib/site.ts), never the deployment's own */
+  const src = site ? `${site}${path}` : typeof window === "undefined" ? path : `${window.location.origin}${path}`;
   const code = `<iframe src="${src}" title="${title} · Solankos" width="100%" height="380" style="border:0;border-radius:12px" loading="lazy"></iframe>`;
   return (
     <div className="embed-btn" style={{ position: "relative" }}>
