@@ -256,7 +256,8 @@ async function tokenStart(db: Store, all: Pool[], definition: Definition) {
     seen.add(tok); seen.add(sym);
     return true;
   }).slice(0, 12).map(card);
-  const fresh = launches.find((p) => p.launchpad === "pump-fun");
+  /* not graduated, so "fresh" and "graduated" are two different tokens (14 December 2026) */
+  const fresh = launches.find((p) => p.launchpad === "pump-fun" && !(p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address)));
   const grad = launches.find((p) => p.launchpad === "pump-fun" && (p.curve_completed === 1 || (!!p.migrated_pool && p.migrated_pool !== p.address)));
   return { cards, fresh: fresh ? card(fresh) : null, graduated: grad ? card(grad) : null };
 }

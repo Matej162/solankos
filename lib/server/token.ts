@@ -50,6 +50,19 @@ async function minutesOf(pool: string, createdAt: number, maxPages: number, get:
   return { minutes, complete };
 }
 
+/** Which of these tokens open as a report (14 December 2026, Matej: "Try one" offers only those): CoinGecko lists a
+ * Solana pool where the token is the base token. One tokens/multi call for up to 30 addresses, kept 30 minutes.
+ * null when the call fails (the caller then shows its list unchecked). */
+export async function openableTokens(addresses: string[]): Promise<Set<string> | null> {
+  const list = [...new Set(addresses.filter((a) => B58.test(a)))].slice(0, 30);
+  if (!list.length) return new Set();
+  const r = await cg<{ data?: Array<{ attributes?: { address?: string } }>; included?: Array<{ type: string; relationships?: Attr }> }>(`/onchain/networks/solana/tokens/multi/${list.join(",")}`, { include: "top_pools" }, 1800);
+  if (!r?.data) return null;
+  const ok = new Set<string>();
+  for (const p of r.included ?? []) if (p.type === "pool") { const b = String(p.relationships?.base_token?.data?.id ?? ""); if (b.startsWith("solana_")) ok.add(b.slice(7)); }
+  return new Set(list.filter((a) => ok.has(a)));
+}
+
 export type TokenReport = Awaited<ReturnType<typeof tokenReport>>;
 
 /** Everything about one token, live: identity, launch, status by the chosen definition, place on its launchpad's curve. */
@@ -74,7 +87,7 @@ export async function tokenReport(address: string, def: Def) {
     volume6: Number(p.attributes.volume_usd?.h6 ?? 0), change24: p.attributes.price_change_percentage?.h24 !== undefined && p.attributes.price_change_percentage?.h24 !== null ? Number(p.attributes.price_change_percentage.h24) : null,
     transactions: p.attributes.transactions as Record<string, { buys?: number; sells?: number; buyers?: number; sellers?: number }> | undefined,
   }));
-  if (!pools.length) return { error: "This token has no pool on Solana (as base token) that CoinGecko tracks." } as const;
+  if (!pools.length) return { error: "CoinGecko doesn't track a pool for this token yet. Fresh launches can take a few minutes to appear." } as const;
   /* The launch (lib/core/pools.ts): known only when the oldest top pool is a launchpad's, or, for a graduated pump.fun
    * token, when CoinGecko gives the graduation time (launchpad_details.completed_at). Otherwise (old tokens: their launch
    * pool is no longer among the top pools, and many pools carry a re-index date) the page shows no age (8 December 2026).
@@ -174,18 +187,34 @@ export async function tokenReport(address: string, def: Def) {
   /* only a share CoinGecko can mean (0–100 %): it sometimes gives a negative one for a curve that emptied */
   const filledRaw = details && !details.completed && details.graduation_percentage !== undefined && details.graduation_percentage !== null ? Number(details.graduation_percentage) : null;
   const curveFilled = filledRaw !== null && filledRaw >= 0 && filledRaw <= 100 ? filledRaw : null;
-  /* ALL for a token under 7 days (Token report v3): its own minute candles, already read, in 10-minute buckets (30 min
-   * past a day), when they reach back to launch; no call */
-  const bucket = ageHours <= 24 ? 600 : 1800;
-  const sinceLaunch = found.known && !graduated && complete && ageHours < 168 ? (() => {
+  /* The price chart's "Life" view (14 December 2026, Matej): a token under 7 days, and every dead or never-alive one,
+   * from launch (a graduated pump.fun token: from graduation, its clock here) to now, or for a dead or never-alive token
+   * to a little past its last trade. About 100–300 points: the minute candles already read, when they reach back to
+   * launch, in 1, 5, 15, 30 or 60 min buckets; otherwise the top pool's hourly candles already read (1 h, 4 h, 1 day).
+   * No call. A dead token carries the age it died (its last real trade by the definition). */
+  const lastTraded = minutes.reduce((m, c) => (c.volume > 0 && c.t > m ? c.t : m), 0) || null;
+  const lifeView = found.known && (ageHours < 168 || !life.censored) ? (() => {
+    const start = launch.createdAt;
+    const over = !life.censored;
+    const diedAt = over && life.everAlive ? start + life.hours * 3600 : null;
+    const lastAt = Math.max(lastTraded ?? start, diedAt ?? start);
+    const end = over ? Math.min(now, lastAt + Math.max(1800, (lastAt - start) * 0.25)) : now;
+    const span = Math.max(60, end - start);
+    const hourList = (hourly[0]?.data?.attributes?.ohlcv_list ?? []).map(([t, , , , close, volume]) => ({ t, close, volume: volume ?? 0 }));
+    const fromMinutes = complete && minutes.length > 0;
+    const src = fromMinutes ? minutes.map((m) => ({ t: m.t, close: m.close ?? 0, volume: m.volume })) : hourList;
+    const sizes = fromMinutes ? [60, 300, 900, 1800, 3600] : [3600, 14_400, 86_400];
+    const step = sizes.find((x) => span / x <= 300) ?? sizes.at(-1)!;
     const by = new Map<number, { t: number; close: number; volume: number; last: number }>();
-    for (const m of minutes) {
-      if (!(m.close && m.close > 0)) continue;
-      const b = Math.floor(m.t / bucket) * bucket, e = by.get(b);
-      if (!e) by.set(b, { t: b, close: m.close, volume: m.volume, last: m.t });
+    for (const m of src) {
+      if (!(m.close > 0) || m.t < start - step || m.t > end) continue;
+      const k = Math.floor(m.t / step) * step, e = by.get(k);
+      if (!e) by.set(k, { t: k, close: m.close, volume: m.volume, last: m.t });
       else { e.volume += m.volume; if (m.t > e.last) { e.close = m.close; e.last = m.t; } }
     }
-    return { step: bucket, points: [...by.values()].sort((a, b) => a.t - b.t).map(({ t, close, volume }) => ({ t, close, volume })) };
+    /* ended: the life ends before now (the page says "to last trade"); decided here, not in the browser's clock */
+    return { step, start, end, ended: end < now - 600, diedAt, from: graduated ? "graduation" as const : "launch" as const, source: fromMinutes ? "minutes" as const : "hours" as const,
+      points: [...by.values()].sort((x, y) => x.t - y.t).map(({ t, close, volume }) => ({ t, close, volume })) };
   })() : null;
 
   const report = {
@@ -213,7 +242,7 @@ export async function tokenReport(address: string, def: Def) {
     /* one launchpad only: plain counts (lib/core/outlook.ts); a token of an unsampled launchpad gets no outlook */
     outlook: curve && launchpadId && life.censored ? outlook(ageHours, curve.pairs, curve.aliveByHour) : null,
     sampleDays: surv?.days ?? null,
-    dayLater, beyond, launchTraits, curveFilled, sinceLaunch,
+    dayLater, beyond, launchTraits, curveFilled, lifeView,
     /* graduated pump.fun token, with or without CoinGecko's graduation time (the page's graduate sentence) */
     wasGraduated: found.graduated,
     v2: (() => {

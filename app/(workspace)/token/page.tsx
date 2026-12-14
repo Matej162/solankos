@@ -13,11 +13,11 @@ import { MIN_ALIVE } from "@/lib/core/best";
 import { defFrom, siteUrl } from "@/lib/server/overview";
 import { signCard, type TokenCard } from "@/lib/server/og-sign";
 import { cache } from "react";
-import { allowReport, mintFromCoin, tokenReport, type TokenReport } from "@/lib/server/token";
+import { allowReport, mintFromCoin, openableTokens, tokenReport, type TokenReport } from "@/lib/server/token";
 type Report = Exclude<TokenReport, { error: string }>;
 import { dexName, LAUNCHPAD_DEXES } from "@/lib/core/pools";
 import { DEFINITIONS, defLabel } from "@/lib/core/survival-rules";
-import { FLOW_WINDOWS, HALF_LIFE_MIN_POINTS, priceText } from "@/lib/core/token-metrics";
+import { FLOW_WINDOWS, HALF_LIFE_MIN_POINTS, LIFE_MIN_POINTS, priceText } from "@/lib/core/token-metrics";
 import { HoldersLine, PriceVolume } from "@/components/TokenCharts";
 
 /* One live read per request (13 December 2026): generateMetadata (the shared-link card) and the page share it, and
@@ -72,9 +72,17 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
   const start = await cached<Start>(`token-start:${def}`);
   const now = renderedAt();
   const age = (iso: string) => hrs((now - Date.parse(iso)) / 3_600_000);
+  /* only tokens that open (14 December 2026, Matej): CoinGecko must list a pool for them (one tokens/multi call, kept
+   * 30 min); a dead pump.fun token can drop out of it. If the check fails, the list stays as it is. */
+  const all = [start?.fresh, start?.graduated, ...(start?.cards ?? [])].filter((c): c is StartCard => !!c?.address);
+  const ok = all.length ? await openableTokens(all.map((c) => c.address!)) : null;
+  const opens = (c: StartCard | null | undefined): c is StartCard => !!c?.address && (!ok || ok.has(c.address));
+  const cards = (start?.cards ?? []).filter(opens);
+  const fresh = [start?.fresh, ...cards].find((c) => opens(c) && c.launchpad === "pump-fun" && !c.graduated) ?? null;
+  const grad = [start?.graduated, ...cards].find((c) => opens(c) && c.graduated && c.address !== fresh?.address) ?? null;
   const tries = [
-    start?.fresh?.address ? { href: `/token?address=${start.fresh.address}`, symbol: start.fresh.symbol, image: start.fresh.image, note: "fresh pump.fun launch" } : null,
-    start?.graduated?.address ? { href: `/token?address=${start.graduated.address}`, symbol: start.graduated.symbol, image: start.graduated.image, note: "graduated pump.fun token" } : null,
+    fresh ? { href: `/token?address=${fresh.address}`, symbol: fresh.symbol, image: fresh.image, note: "fresh pump.fun launch" } : null,
+    grad ? { href: `/token?address=${grad.address}`, symbol: grad.symbol, image: grad.image, note: `graduated ${dexName(grad.launchpad)} token` } : null,
     { href: `/token?address=${BONK}`, symbol: "BONK", image: "/logos/bonk.jpg", note: "well-known memecoin" },
   ].filter((x) => x !== null);
   return (
@@ -91,11 +99,11 @@ async function Search({ message, def }: { message?: string; def: "strict" | "def
           ))}
         </div>
       </section>
-      {start && start.cards.length > 0 && (
+      {start && cards.length > 0 && (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(start.cards)} (UTC), last read ${utcDay(start.cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), start.cards[0].readAt))}. Status at our last read, by the ${defLabel(def)} definition; age from launch to now. Open one for its live report.`} /></div>
+          <div className="section-head"><h2 className="section-title">From our latest sample</h2><Info text={`The newest tokens of our latest random sample (every capture window of the last ~24 h before it, PumpSwap left out): launched ${captureSpan(cards)} (UTC), last read ${utcDay(cards.reduce((m, c) => (c.readAt > m ? c.readAt : m), cards[0].readAt))}. Only tokens CoinGecko still lists a pool for, so each one opens. Status at our last read, by the ${defLabel(def)} definition; age from launch to now. Open one for its live report.`} /></div>
           <div className="tk-cards">
-            {start.cards.filter((c) => c.address).map((c) => (
+            {cards.map((c) => (
               <Link key={c.address} href={`/token?address=${c.address}`} className="tk-card">
                 <TokenLogo src={c.image} symbol={c.symbol} size={30} />
                 <span className="tk-card-mid"><b className="tk-sym">{`$${c.symbol.replace(/^\$+/, "")}`}</b><span className="tk-lp"><LaunchpadLabel id={c.launchpad} size={12} />{`${c.graduated ? " · graduated" : ""} · ${age(c.createdAt)}`}</span></span>
@@ -185,7 +193,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const chipWhy = known ? null : "The launch pool is not among the top pools CoinGecko lists, and old pools often carry the date CoinGecko re-indexed them. So there is no age and no launch curve to compare with; this is the date of the oldest top pool.";
   const ctx: FateContext = {
     sym, lpName, defName: defLabel(def),
-    defBar: `${DEFINITIONS[def].minVolumeUsd.toLocaleString("en-US")} volume and ${DEFINITIONS[def].minTrades} traded minutes`,
+    defBar: `$${DEFINITIONS[def].minVolumeUsd.toLocaleString("en-US")} volume and ${DEFINITIONS[def].minTrades} traded minutes`,
     sampleSpan: r.sampleDays ? `launched ${shortDay(r.sampleDays.first)} to ${shortDay(r.sampleDays.last)}` : null,
     ageText: known ? hrs(r.launch.ageHours) : null,
     hourTrades: v.flow.h1.buys + v.flow.h1.sells,
@@ -197,8 +205,12 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const onCurve = !!onlyPool && LAUNCHPAD_DEXES.has(onlyPool.dex);
   const tradersCard = !!v.traders;
   const holdersHistory = !!v.holders && v.holders.chart.length > 1;
-  /* no empty boxes: no candles since launch for a young token, or no trade in 24 h, is one line */
-  const priceEmpty = known && r.launch.ageHours < 168 && (r.sinceLaunch?.points.length ?? 0) < 2 && v.week.length < 2;
+  /* no empty boxes, and never a chart of two points (14 December 2026): a life with too few traded candles is one line */
+  const lv = r.lifeView;
+  const priceEmpty = !!lv && lv.points.length < LIFE_MIN_POINTS;
+  const lifeStep = lv ? ({ 60: "minute", 300: "5-minute", 900: "15-minute", 1800: "30-minute", 3600: "hourly", 14_400: "4-hour", 86_400: "daily" } as Record<number, string>)[lv.step] ?? "" : "";
+  const priceLine = !lv ? "" : lv.points.length === 0 ? `CoinGecko returns no traded candles for ${sym} since ${lv.from}.`
+    : `Too few trades for a chart: ${sym} traded in ${lv.points.length} ${lifeStep} candle${lv.points.length === 1 ? "" : "s"} since ${lv.from}${lv.diedAt !== null ? `, and died ${hrs((lv.diedAt - lv.start) / 3600)} after it` : ""}.`;
   const flowEmpty = dayTrades === 0;
 
   const faq = [
@@ -244,7 +256,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       <div className="tk3-details-head"><b>Details</b><span>live market data · CoinGecko on-chain</span></div>
       <div className="tk3-row2" style={priceEmpty || flowEmpty ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}>
         {!priceEmpty && <section className="panel panel-pad tk2-panel">
-          <PriceVolume week={v.week} month={v.month} pool={v.topPool} fitFrom={hl.from} fitTo={hl.to} sym={sym} ageHours={known ? r.launch.ageHours : null} sinceLaunch={r.sinceLaunch}
+          <PriceVolume week={v.week} month={v.month} pool={v.topPool} fitFrom={hl.from} fitTo={hl.to} sym={sym} ageHours={known ? r.launch.ageHours : null} life={lv}
             info={`Price: the top pool (${v.hourPools[0] ?? "none"}), close per candle. Volume: 7D adds up the top pools (${v.hourPools.join(", ") || "none"}) per hour; 30D (4 h) and ALL (daily) are the top pool only.`} />
         </section>}
         {!flowEmpty && <section className="panel panel-pad tk2-panel">
@@ -263,7 +275,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           })}
         </section>}
       </div>
-      {priceEmpty && <div className="tk3-line"><b>Price and volume</b><span>{`CoinGecko returns no traded candles for ${sym} since launch.`}</span></div>}
+      {priceEmpty && <div className="tk3-line"><b>Price and volume</b><span>{priceLine}</span></div>}
       {flowEmpty && <div className="tk3-line"><b>Buy / sell pressure</b><span>No buys or sells in the last 24 hours in its top pools.</span></div>}
 
       <div className="tk3-row3" style={tradersCard ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 320px), 1fr))" }}>

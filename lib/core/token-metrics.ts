@@ -100,3 +100,6 @@ export function holderShares(dist: Record<string, string | number | null | undef
   parts.push({ label: "Rest", pct: Math.max(0, rest) });
   return parts.filter((x) => x.pct >= 0.05);
 }
+
+/** A price chart needs at least this many traded candles; fewer is a line of text, never a chart of two points (14 December 2026, Matej). */
+export const LIFE_MIN_POINTS = 5;

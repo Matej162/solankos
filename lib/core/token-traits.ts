@@ -32,7 +32,7 @@ export function devPatternClear(bands: TraitBand[]) {
 }
 
 export type Mark = "better" | "worse" | "none";
-export type TraitRow = { id: string; name: string; value: string; band: string; share: string; outcome: string; other: { band: string; share: string } | null; mark: Mark; note?: string };
+export type TraitRow = { id: string; name: string; value: string; short: string; band: string; share: string; outcome: string; other: { band: string; share: string } | null; mark: Mark; note?: string };
 
 /**
  * One row: the token's band, its measured share, the other band of the comparison and the mark.
@@ -40,7 +40,7 @@ export type TraitRow = { id: string; name: string; value: string; band: string; 
  *  - compare: the bands Odds compares (Early trading: the two ends; momentum: 2–5× against under 1×); a band outside them: "·";
  *  - "·" also when the gap does not pass the rule, or the trait shows no clear pattern on Odds.
  */
-export function traitRow(o: { id: string; name: string; value: string; band: string | null; bands: TraitBand[]; compare?: string[]; outcome: string; label: (band: string) => string; clear?: boolean }): TraitRow | null {
+export function traitRow(o: { id: string; name: string; value: string; short?: string; band: string | null; bands: TraitBand[]; compare?: string[]; outcome: string; label: (band: string) => string; clear?: boolean }): TraitRow | null {
   const b = o.band ? o.bands.find((x) => x.label === o.band) : undefined;
   if (!b) return null;
   const pair = o.compare ? o.bands.filter((x) => o.compare!.includes(x.label)) : o.bands;
@@ -55,7 +55,7 @@ export function traitRow(o: { id: string; name: string; value: string; band: str
     : !inPair ? "Odds compares only the groups at either end"
       : o.clear === false ? "no clear pattern on Odds"
         : c.gap === null ? "no clear difference by the Odds rule" : undefined;
-  return { id: o.id, name: o.name, value: o.value, band: o.label(b.label), share: counted ? per100(b) : `${b.k.toLocaleString("en-US")} of ${b.n.toLocaleString("en-US")}`, outcome: o.outcome, other, mark, note };
+  return { id: o.id, name: o.name, value: o.value, short: o.short ?? o.name, band: o.label(b.label), share: counted ? per100(b) : `${b.k.toLocaleString("en-US")} of ${b.n.toLocaleString("en-US")}`, outcome: o.outcome, other, mark, note };
 }
 
 /** The report's launch traits (lib/server/token.ts launchTraits), read from this report's own Token Info and minute candles. */
@@ -69,10 +69,10 @@ const MOM: Record<string, string> = { "Under 1×": "below its first trade", "1�
 export function launchTraitRows(lt: LaunchTraits, ageHours: number, bandsOf: (id: string) => TraitBand[], chasingBands: TraitBand[] | null): TraitRow[] {
   const first24 = ageHours < 24;
   return [
-    first24 && lt.gt !== null ? traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}` }) : null,
-    traitRow({ id: "socials", name: "Socials", value: lt.socials === "xweb" ? "an X account or a website" : "no website, X, Telegram or Discord", band: socialsBand(lt.socials), bands: bandsOf("socials"), outcome: "ever had a real market", label: (b) => (b === "Has X or website" ? "with X or a website" : "with no socials") }),
-    lt.early !== null ? traitRow({ id: "early", name: "Early trading", value: `traded in ${lt.early} of its first 15 minutes`, band: earlyBand(lt.early), bands: bandsOf("early"), compare: ["0–2 min", "10–15 min"], outcome: "were still trading a day later", label: (b) => `traded in ${b.replace(" min", "")} of the first 15 minutes` }) : null,
-    first24 && lt.devShare !== null ? traitRow({ id: "dev", name: "Developer share", value: lt.devShare === 0 ? "the developer holds nothing" : `the developer holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, band: devBand(lt.devShare, lt.hasDeveloper), bands: bandsOf("dev"), outcome: "ever had a real market", label: (b) => `developer held ${b === "Over 5%" ? "over 5%" : b === "0%" ? "nothing" : "up to 5%"}`, clear: devPatternClear(bandsOf("dev")) }) : null,
-    lt.momentum !== null && chasingBands ? traitRow({ id: "momentum", name: "Momentum", value: `at minutes 5–15 its price was ${lt.momentum.toFixed(1)}× its first trade`, band: momentumBand(lt.momentum), bands: chasingBands, compare: ["2–5×", "Under 1×"], outcome: "doubled again", label: (b) => MOM[b] ?? b }) : null,
+    first24 && lt.gt !== null ? traitRow({ id: "gt", name: "GT Score", value: String(Math.round(lt.gt)), short: `GT Score ${Math.round(lt.gt)}`, band: gtBand(lt.gt), bands: bandsOf("gt"), outcome: "ever had a real market", label: (b) => `GT Score ${b === "Under 40" ? "under 40" : b === "70 or higher" ? "70 or higher" : b}` }) : null,
+    traitRow({ id: "socials", name: "Socials", value: lt.socials === "xweb" ? "an X account or a website" : "no website, X, Telegram or Discord", short: lt.socials === "xweb" ? "Has X or website" : "No socials", band: socialsBand(lt.socials), bands: bandsOf("socials"), outcome: "ever had a real market", label: (b) => (b === "Has X or website" ? "with X or a website" : "with no socials") }),
+    lt.early !== null ? traitRow({ id: "early", name: "Early trading", value: `traded in ${lt.early} of its first 15 minutes`, short: `Traded in ${lt.early} of first 15 min`, band: earlyBand(lt.early), bands: bandsOf("early"), compare: ["0–2 min", "10–15 min"], outcome: "were still trading a day later", label: (b) => `traded in ${b.replace(" min", "")} of the first 15 minutes` }) : null,
+    first24 && lt.devShare !== null ? traitRow({ id: "dev", name: "Developer share", value: lt.devShare === 0 ? "the developer holds nothing" : `the developer holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, short: lt.devShare === 0 ? "Dev wallet holds nothing" : `Dev wallet holds ${lt.devShare < 0.1 ? "under 0.1" : lt.devShare.toFixed(1)}%`, band: devBand(lt.devShare, lt.hasDeveloper), bands: bandsOf("dev"), outcome: "ever had a real market", label: (b) => `developer held ${b === "Over 5%" ? "over 5%" : b === "0%" ? "nothing" : "up to 5%"}`, clear: devPatternClear(bandsOf("dev")) }) : null,
+    lt.momentum !== null && chasingBands ? traitRow({ id: "momentum", name: "Momentum", value: `at minutes 5–15 its price was ${lt.momentum.toFixed(1)}× its first trade`, short: `Momentum ${lt.momentum.toFixed(1)}× by minute 15`, band: momentumBand(lt.momentum), bands: chasingBands, compare: ["2–5×", "Under 1×"], outcome: "doubled again", label: (b) => MOM[b] ?? b }) : null,
   ].filter((x): x is TraitRow => x !== null);
 }

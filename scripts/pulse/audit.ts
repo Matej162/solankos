@@ -1401,6 +1401,14 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       if (state !== "none" && !small) wrong.push(`${name}: fate card without "Not a forecast."`);
       if (state !== "ALIVE_YOUNG" && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside state A`);
       if (state === "ALIVE_YOUNG" && !html.includes("live, not measured against outcomes")) wrong.push(`${name}: live signals without their label`);
+      /* 14 December 2026: a graduate's status is not mixed with its curve; B's axis is fitted and says so; C names $ */
+      if (state === "GRADUATED" && (/ · left the /.test(html) || !/fc-state-word">Graduated · /.test(html))) wrong.push(`${name}: graduate's status line not "Graduated · …"`);
+      if (state === "DEAD" && html.includes("fc-plot-b") && !html.includes("% of all launches still alive")) wrong.push(`${name}: B curve without its axis label`);
+      if (state === "NEVER_ALIVE" && /reached \d[\d,]* volume/.test(html)) wrong.push(`${name}: definition without "$"`);
+      /* the price chart is the token's life (young, dead or never alive), never a chart of two points */
+      const lifeChart = html.includes("Price and volume, life, "), lifeLine = /Too few trades for a chart|CoinGecko returns no traded candles/.test(html);
+      if (["DEAD", "NEVER_ALIVE"].includes(state) && ageKnown && !lifeChart && !lifeLine) wrong.push(`${name}: ${state} but the price chart is not its life`);
+      if (state === "DEAD" && lifeChart && !html.includes("died · ")) wrong.push(`${name}: life chart without the death mark`);
       const badAge = ageKnown ? !["Age", "Graduated"].includes(ageCard) : !(ageCard === "Oldest pool" || (isGrad && ageCard === "Graduated")) || /last real trade \d/.test(html);
       if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
       /* buys and sells: the page's four windows against the pools' own counts, read after the page (no trade in 24 h: one line) */
@@ -1417,7 +1425,8 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const hp = vol.filter((x, k) => k === 0 || x.v >= 0.05 * total).slice(0, 2);
       const lists = await Promise.all(hp.map(async (x) => ((await cg(`/onchain/networks/solana/pools/${x.p.attributes.address}/ohlcv/hour`, { aggregate: 1, limit: 168, currency: "usd" })).body as { data?: { attributes?: { ohlcv_list?: number[][] } } } | null)?.data?.attributes?.ohlcv_list ?? []));
       const mine = fitHalfLife(lists);
-      const sig = html.match(/fc-sig-v"[^>]*>(Half-life ([\d.]+) (h|d)|Rising|Too little trading)</);
+      /* "Thin trading" on the card (14 December 2026) is the fit's "Too little trading" */
+      const sig = html.replace(/>Thin trading</, ">Too little trading<").match(/fc-sig-v"[^>]*>(Half-life ([\d.]+) (h|d)|Rising|Too little trading)</);
       const onPage = !sig ? "none" : sig[2] ? Number(sig[2]) * (sig[3] === "d" ? 24 : 1) : sig[1] === "Rising" ? "Volume growing" : sig[1];
       const hlOk = state !== "ALIVE_YOUNG" ? true : typeof mine === "number" ? typeof onPage === "number" && Math.abs(onPage - mine) <= Math.max(1, 0.1 * mine) : onPage === mine;
       if (!hlOk) wrong.push(`${name}: half-life on the page "${onPage}", fitted here ${typeof mine === "number" ? `${mine.toFixed(1)} h` : mine}`);
