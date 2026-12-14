@@ -16,7 +16,7 @@ import { ciText, gridLabel, kOfN, pairShare } from "@/lib/core/outlook";
 import { launchpadColor, launchpadName } from "@/lib/launchpads";
 import { cached } from "@/lib/server/db";
 import { asOf, defFrom, memeMovers, overview, sampleText } from "@/lib/server/overview";
-import { fmtHours, type SurvivalData } from "@/lib/server/survival";
+import { fmtHours, survival } from "@/lib/server/survival";
 
 export const revalidate = 300;
 /* the shared link's card: today's Insight of the day (app/api/og/insight, 8 December 2026) */
@@ -48,7 +48,6 @@ const change = (v: number | null | undefined) => (v === null || v === undefined 
 const padLabel = (l: Life) => (l.launchpad === "pump-fun" && l.graduated ? "pump.fun (graduated)" : launchpadName(l.launchpad));
 /* the horizons a conditional share may compare (each needs MIN_ALIVE tokens alive) */
 const HORIZONS = [1, 3, 6, 12, 24, 48, 72, 168];
-const short = (h: number) => (h === 0 ? "launch" : h < 48 ? `${h}h` : `${h / 24}d`);
 /* kill-zone bin edges (scripts/pulse/workspace.ts BINS), for "red up to the median" as in the design */
 const BIN_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];
 /* Highlights card rows (12 December 2026): fill the card's height without growing it */
@@ -68,7 +67,8 @@ function Card({ href, kicker, action, info, grow = 1, basis = 300, children }: {
 export default async function OverviewPage() {
   const def = defFrom((await cookies()).get("pulse_def")?.value);
   const [o, movers, surv, odds, hl, wk] = await Promise.all([
-    overview(def), memeMovers(), cached<SurvivalData>(`survival:${def}`), cached<Odds>(`odds:${def}`),
+    /* the Survival page's loader (15 December 2026): new launches only, PumpSwap out, so n is the same on both pages */
+    overview(def), memeMovers(), survival(def), cached<Odds>(`odds:${def}`),
     cached<Highlights>(`highlights:${def}`), cached<{ current: Week }>(`weekly:${def}`),
   ]);
   const defName = def === "strict" ? "Strict" : "Loose";
@@ -76,10 +76,15 @@ export default async function OverviewPage() {
   /* ---- hero card: pump.fun alone, plain counts (lib/core/outlook.ts): A → B between horizons with MIN_ALIVE alive;
    * k of n = alive at B of the tokens alive at A that had time to reach B ---- */
   const pf = surv?.curves.find((c) => c.launchpad === "pump-fun") ?? null;
+  /* 15 December 2026 (Matej): from 24 h, the longest horizon (7 d, then 3 d) whose group has at least HERO_MIN_GROUP
+   * tokens (n), else 24 h → 3 d; before the sample reaches that, the old rule (the last horizon with 5 alive, from 1 h) */
+  const HERO_MIN_GROUP = 30;
+  const fromDay = [168, 72].map((b) => ({ B: b, s: pairShare(pf?.pairs, 24, b) })).filter((x) => x.s && x.s.k >= MIN_ALIVE);
+  const pick = fromDay.find((x) => x.s!.n >= HERO_MIN_GROUP) ?? fromDay.find((x) => x.B === 72) ?? null;
   const shownH = HORIZONS.filter((h) => (pf?.plain?.[h]?.[0] ?? 0) >= MIN_ALIVE);
-  const B = shownH.at(-1) ?? null;
-  const A = B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
-  const pair = A !== null && B !== null && B > A ? pairShare(pf?.pairs, A, B) : null;
+  const B = pick ? pick.B : shownH.at(-1) ?? null;
+  const A = pick ? 24 : B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
+  const pair = pick ? pick.s : A !== null && B !== null && B > A ? pairShare(pf?.pairs, A, B) : null;
   const cond = pair && pair.k >= MIN_ALIVE ? { A: A!, B: B!, ...pair } : null;
   /* 12 December 2026 (Matej): no line under the headline. The points of a line came from different groups (each
    * later hour had its own n), so it could rise; the card shows the headline's one group in two steps instead. */
@@ -92,7 +97,6 @@ export default async function OverviewPage() {
   const kz = surv?.killZone.all ?? null;
   const median = kz?.deathQuartilesAmongAlive[1] ?? null;
   const shownBins = (kz?.histogram ?? []).map((b, i) => ({ ...b, from: BIN_FROM[i] ?? 0 })).filter((b) => !b.tooFew);
-  const hiddenBins = (kz?.histogram ?? []).length - shownBins.length;
   const medianBin = median === null ? -1 : shownBins.findLastIndex((b) => b.from <= median);
 
   /* ---- Odds card: all launches (no PumpSwap), weighted; the "1 in N" rule of lib/core/odds.ts ---- */
@@ -147,12 +151,12 @@ export default async function OverviewPage() {
           <div className="ov-hero-main">
             <span className="ov-eyebrow">Solankos · memecoin survival, measured</span>
             <h1 className="ov-title">How long does a memecoin <span className="sol-text">really live?</span></h1>
-            <p className="ov-sub">Paste any Solana token. We compare it with {surv ? n(surv.pools) : "the"} tokens from the same launchpad at the same age, and show how many of them were still trading later.</p>
+            <p className="ov-sub">{`Paste any Solana token. We compare it with ${surv ? n(surv.pools) : "the"} sampled new launches: tokens from the same launchpad at the same age, and show how many of them were still trading later.`}</p>
             <CheckToken hero button="Open token report" />
             <div className="ov-steps">
               {[
                 ["01", "Paste the address", "Any token from pump.fun, Meteora DBC, Raydium LaunchLab, Bags, LetsBonk or Moonit."],
-                ["02", "We find its cohort", "Same launchpad, same age. For a graduated pump.fun token we have no reliable cohort yet."],
+                ["02", "We find its cohort", "Same launchpad, same age. Graduated, older and established tokens get their own view."],
                 ["03", "See what happened", "How many of that cohort were still alive later, with n. A record, not a forecast."],
               ].map(([k, t, d]) => (<div key={k} className="ov-step"><span className="mono">{k}</span><b>{t}</b><span>{d}</span></div>))}
             </div>
@@ -305,12 +309,8 @@ export default async function OverviewPage() {
       </div>
 
       <Faq title="About Overview" items={[
-        { q: "What is “Today's sample”?", a: <p>{cohort ? `Each capture takes a random sample of the new tokens of its window on every launchpad except PumpSwap (the daily capture, and a catch-up window when a run was missed). Today's sample joins every window of the last ~24 h: ${sampleText(cohort)}, counting tokens at least an hour old at their last read; the three parts are weighted by how many tokens each launchpad launches.` : "Our daily random sample of new launches; none yet."}</p> },
         { q: "What does “alive” mean?", a: <p>{`A token counts as alive while it has real volume and trades over the past 24 hours (the ${defName.toLowerCase()} definition; switch it in the sidebar). Its lifetime runs from launch to its last real trade.`}</p> },
         { q: "What does “k of n” and the 95% interval mean?", a: <p>k of n is how many tokens counted (k) out of how many could have (n): on the pump.fun card, the tokens alive at the later age out of those alive at the first that had time to get there. The 95% interval is the range the true share most likely sits in, given only n tokens.</p> },
-        { q: "Why do the kill zone and the curves stop early?", a: <p>{`A number needs at least ${MIN_ALIVE} sampled tokens alive at that age. The daily capture started on 1 Dec 2026, so older ages fill in as the sample ages${kz?.observedHours !== undefined ? ` (${observedFor(kz.observedHours)})` : ""}.${hiddenBins > 0 ? ` The kill zone shows ages up to ${shownBins.at(-1)?.label} so far.` : ""}`}</p> },
-        { q: "Why does the Launchpads card change what it shows?", a: <p>{`It shows the share alive at 24 h once at least one launchpad has ${MIN_ALIVE} sampled tokens alive at 24 h; until then it shows the share that ever had a real market. A launchpad is named best only when at least two launchpads pass the rule (${BEST_RULE_TEXT}).`}</p> },
-        { q: "Why is PumpSwap left out?", a: <p>Most new PumpSwap pools in our sample are not graduated pump.fun tokens: other tokens open pools there too. So new PumpSwap pools are neither counted as launches nor shown as a group of graduates; graduation is measured directly from the tokens we follow, on the Launchpads page.</p> },
         { q: "Where does the data come from?", a: <p>Launch numbers come from our daily random sample of new tokens on each launchpad (CoinGecko on-chain pools and minute OHLCV), weighted by launches so each launchpad counts as much as it launches; PumpSwap is left out of them. Market numbers and movers come from the CoinGecko API.</p> },
       ]} />
 

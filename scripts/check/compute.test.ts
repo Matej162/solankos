@@ -160,7 +160,7 @@ await test("outlook: plain k of n from the token's grid hour, Wilson on the same
   assert.deepEqual(o.halfGone, { at: 6, after: 4 });
   assert.deepEqual(o.horizons.map((h) => h.to), [3, 5, 6]); /* A+1, A+3 and the last shown hour */
   assert.deepEqual(outlook(6.5, { 6: { 7: [3, 9] } }, alive), { kind: "tooFew", from: 6, at: 7, k: 3 });
-  assert.deepEqual(outlook(30, pairs, { 24: 1 }), { kind: "tooFew", from: 24, at: 24, k: 1 });
+  assert.deepEqual(outlook(24.5, pairs, { 24: 1 }), { kind: "tooFew", from: 24, at: 24, k: 1 }); /* hourly grid: 24.5 h → 24 h */
 });
 
 test("traits: best vs worst band, × gap only with 30 tokens per band and 5 alive in the better one", () => {

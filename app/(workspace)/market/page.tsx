@@ -53,10 +53,13 @@ export default async function MarketPage() {
           <h2 className="section-title">Market Overview</h2><span className="live-dot">LIVE</span>
         </div>
         <div className="panel">
-          <div className="grid-kpi grid-kpi-7">
+          {/* 15 December 2026: the seventh cell is the memecoin category's 24 h volume (the categories call already made);
+           * without it the six cells span the row */}
+          <div className={`grid-kpi ${o.meme?.volume_24h ? "grid-kpi-7" : "grid-kpi-6"}`}>
             <div className="kpi" id="sol"><span className="kicker">SOL price</span><span className="kpi-value" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><TokenLogo src={o.logos.sol} symbol="SOL" size={20} />{o.sol ? `$${o.sol.usd.toFixed(2)}` : "–"}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
             <div className="kpi"><span className="kicker">SOL market cap</span><span className="kpi-value">{usd(o.sol?.usd_market_cap)}</span><span className="kpi-sub">{change(o.sol?.usd_24h_change)} 24h</span></div>
             <div className="kpi" id="memecoins"><span className="kicker">Solana memecoins</span><span className="kpi-value">{usd(o.meme?.market_cap)}</span><span className="kpi-sub">{change(o.meme?.market_cap_change_24h)} 24h</span></div>
+            {o.meme?.volume_24h ? <div className="kpi"><span className="kicker">Memecoin volume 24h</span><span className="kpi-value">{usd(o.meme.volume_24h)}</span><span className="kpi-sub">{o.meme.market_cap ? `${((o.meme.volume_24h / o.meme.market_cap) * 100).toFixed(1)}% of their market cap` : "Solana memecoins"}</span></div> : null}
             <div className="kpi">
               <span className="kicker">Meme dominance<Info text="Solana memecoins' market cap (CoinGecko category “Solana Meme”) as a share of SOL's market cap." /></span>
               <span className="kpi-value">{o.memeDom !== null ? `${o.memeDom.toFixed(1)}%` : "–"} <span style={{ fontSize: 12, color: "var(--dim)", fontWeight: 400 }}>of SOL</span></span>

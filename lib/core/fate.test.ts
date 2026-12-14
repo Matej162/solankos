@@ -13,8 +13,8 @@ const test = async (name: string, fn: () => void | Promise<void>) => {
 const fc: FateCurve = {
   launchpad: "pump-fun", pools: 1000, everAlivePct: 10, everK: 100, everGraduated: 12,
   points: [{ hours: 0, survival: 0.1, atRisk: 100 }, { hours: 1, survival: 0.08, atRisk: 80 }, { hours: 2, survival: 0.05, atRisk: 50 }, { hours: 3, survival: 0.04, atRisk: 40 }, { hours: 4, survival: 0.035, atRisk: 35 }, { hours: 24, survival: 0.01, atRisk: 6 }],
-  plain: { 1: [80, 1000], 2: [50, 990], 24: [6, 600], 48: [3, 500], 168: [1, 300] },
-  pairs: { 0: { 24: [6, 100] }, 1: { 48: [6, 70] } }, aliveByHour: { 0: 100, 1: 80, 2: 50, 3: 40, 24: 6 },
+  plain: { 1: [80, 1000], 2: [50, 990], 24: [6, 600], 48: [3, 500], 50: [3, 500], 168: [1, 300] },
+  pairs: { 0: { 24: [6, 100] }, 1: { 25: [6, 70] } }, aliveByHour: { 0: 100, 1: 80, 2: 50, 3: 40, 24: 6 },
 };
 const fin = (o: Partial<FateInput> & { status: FateInput["status"] }): FateInput => ({
   launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 1.5, oldestAt: 0 }, coinPage: false, graduation: null, curve: fc,
@@ -30,8 +30,8 @@ await test("fate A: alive and young on its curve (day later, remaining half-life
   assert.equal(f.gridHour, 1);
   const f0 = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 0.5 }, launch: { known: true, launchpad: "pump-fun", createdAt: 0, ageHours: 0.5, oldestAt: 0 } }));
   if ("view" in f0 && f0.view === "curve") assert.equal(f0.dayLater.text, "Of pump.fun tokens that had a real market, about 6 in 100 were still alive a day later."); else assert.fail(f0.state);
-  assert.equal(f.dayLater.text, "Of pump.fun tokens still alive at 1 h, about 9 in 100 were still alive at 2 days.");
-  assert.deepEqual([f.headline.big, f.headline.share], ["about 9 in 100", "$SYM is alive at 1.5 h. Of pump.fun tokens still alive at 1 h, about 9 in 100 were still alive at 2 days."]);
+  assert.equal(f.dayLater.text, "Of pump.fun tokens still alive at 1 h, about 9 in 100 were still alive a day later.");
+  assert.deepEqual([f.headline.big, f.headline.share], ["about 9 in 100", "$SYM is alive at 1.5 h. Of pump.fun tokens still alive at 1 h, about 9 in 100 were still alive a day later."]);
   /* the curve to draw: ever-alive base (0.1 → 100 in 100), only points with 5+ alive */
   assert.deepEqual(f.curve.map((p) => [p.hours, Math.round(p.pct * 100)]), [[0, 100], [1, 80], [2, 50], [3, 40], [4, 35], [24, 10]]);
   /* S(t)/S(1) = 0.625 at 2 h, 0.5 at 3 h: within 2 h of 1 h */
@@ -46,7 +46,7 @@ await test("fate: remaining half-life not reached, and too few", () => {
   const h = remainingHalfLife(short, 0.2);
   assert.equal(h.kind, "notReached");
   if (h.kind === "notReached") assert.equal(Math.round(h.stillAlive * 100), 80);
-  assert.equal(remainingHalfLife(fc, 30).kind, "notReached"); // 24 h: 6 alive, none shown after
+  assert.equal(remainingHalfLife(fc, 24.5).kind, "notReached"); // 24 h: 6 alive, none shown after
   assert.equal(remainingHalfLife(fc, 50).kind, "tooFew");
 });
 
@@ -75,10 +75,10 @@ await test("fate C: never alive, like k in 100 of its launchpad", () => {
 
 await test("fate D: a graduate that is dead or never alive; an alive graduate is A", () => {
   const grad = { launchpad: "meteora-dbc", at: 3600, newPool: "damm", newPoolDex: "meteora-damm-v2", liquidity: 500 };
-  const f = fate(fin({ status: { alive: false, everAlive: true, lifetimeHours: 5 }, graduation: grad }));
+  const f = fate(fin({ status: { alive: false, everAlive: true, lifetimeHours: 5 }, graduation: grad, graduatedOf: { k: 349, n: 19_720, share: 0.018 } }));
   assert.equal(f.state, "GRADUATED");
   if (f.state !== "GRADUATED") return;
-  assert.deepEqual([f.launchpad, f.liquidity.ratio, f.liquidity.median, f.afterGraduation?.doubled?.text, f.afterGraduation?.tenX?.text, f.graduatedShare?.text], ["meteora-dbc", 0.25, 2000, "24 in 100", "3 of 200", "about 1 in 100"]);
+  assert.deepEqual([f.launchpad, f.liquidity.ratio, f.liquidity.median, f.afterGraduation?.doubled?.text, f.afterGraduation?.tenX?.text, f.graduatedShare?.text], ["meteora-dbc", 0.25, 2000, "24 in 100", "3 of 200", "about 2 in 100"]);
   assert.ok(Math.abs((f.hoursSinceGraduation ?? 0) - 0.5) < 1e-9);
   assert.equal(f.headline.text, "Of Meteora DBC graduates in our sample, 24 in 100 doubled from their first price on the new pool; 3 of 200 reached 10×.");
   assert.match(f.headline.big, /^Graduated to .+ · 1 Jan$/);

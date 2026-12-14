@@ -41,10 +41,10 @@ function Cell({ r, weighted }: { r: Reach; weighted: boolean }) {
 }
 
 /** A phone's ladder (9 December 2026): one card per launchpad, a row per level, "after graduation" as a card inside. */
-function LadderCard({ title, mark, n, reached, weighted, sub, empty }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; weighted: boolean; sub?: React.ReactNode; empty?: string }) {
+function LadderCard({ title, mark, n, reached, weighted, sub, empty, few }: { title: React.ReactNode; mark?: React.ReactNode; n: string; reached: Reach[]; weighted: boolean; sub?: React.ReactNode; empty?: string; few?: boolean }) {
   return (
-    <div className="od-card">
-      <div className="od-card-head">{mark}<b>{title}</b><Info text={n} />{empty && <span className="od-card-empty">{empty}</span>}</div>
+    <div className="od-card" data-few={few || undefined}>
+      <div className="od-card-head">{mark}<b>{title}</b><Info text={n} />{empty ? <span className="od-card-empty">{empty}</span> : few ? <span className="od-card-empty">too few measured yet</span> : null}</div>
       {!empty && reached.map((r) => {
         const c = cellOf(r, weighted);
         return (
@@ -62,6 +62,8 @@ function LadderCard({ title, mark, n, reached, weighted, sub, empty }: { title: 
 const EMPTY_POOLS = ["meteora-dbc", "bags-fm"];
 /* "after graduation" with fewer graduates is one line, not four cells of "none of 2" (Matej, 9 December 2026) */
 const MIN_AFTER = 10;
+/* a launchpad row with fewer measured tokens is dimmed, "too few measured yet" (15 December 2026; Moonit had 1) */
+const MIN_MEASURED = 30;
 
 /** The ladder: one row per launchpad (unweighted), "All launches" weighted first. */
 export function Ladder({ rows, head, lead, leadInfo, liquidity = {} }: { rows: LotteryRow[]; head: React.ReactNode; lead: string; leadInfo?: string; liquidity?: PoolLiquidity }) {
@@ -81,14 +83,15 @@ export function Ladder({ rows, head, lead, leadInfo, liquidity = {} }: { rows: L
               /* "nearly empty" only where it holds (Matej): Meteora DBC and Bags */
               const liq = all || !EMPTY_POOLS.includes(l.launchpads[0]) ? undefined : liquidity[l.launchpads[0]];
               const after = l.after && l.after.measured > 0 ? l.after : null;
+              const few = l.measured > 0 && l.measured < MIN_MEASURED;
               return (
                 <Fragment key={l.launchpads.join()}>
-                  <tr>
+                  <tr data-few={few || undefined}>
                     <td className="od-name">
                       <LaunchpadMark id={all ? "all" : l.launchpads[0]} />
                       <span>
                         <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
-                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
+                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${few ? " · too few measured yet" : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
                       </span>
                     </td>
                     {l.measured > 0 ? l.reached.map((r) => <Cell key={r.multiple} r={r} weighted={all} />) : <td colSpan={levels.length} className="od-line">no measured tokens yet</td>}
@@ -117,7 +120,7 @@ export function Ladder({ rows, head, lead, leadInfo, liquidity = {} }: { rows: L
           const after = l.after && l.after.measured > 0 ? l.after : null;
           const n = `n=${big(l.measured)} measured of ${big(l.priced)}${l.mixedEntry ? ` · ${big(l.mixedEntry)} left out: they graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool` : ""}`;
           return (
-            <LadderCard key={l.launchpads.join()} weighted={all} reached={l.reached} n={n} empty={l.measured > 0 ? undefined : "no measured tokens yet"}
+            <LadderCard key={l.launchpads.join()} weighted={all} reached={l.reached} n={n} empty={l.measured > 0 ? undefined : "no measured tokens yet"} few={l.measured > 0 && l.measured < MIN_MEASURED}
               mark={<LaunchpadMark id={all ? "all" : l.launchpads[0]} />} title={all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}
               sub={after ? <LadderCard weighted={false} reached={after.reached} title="after graduation" empty={after.measured >= MIN_AFTER ? undefined : `too few graduates yet (${big(after.measured)})`}
                 n={`n=${big(after.measured)} graduates · base: first price on the new pool${liq && liq.median !== null ? ` · new pools are nearly empty (median liquidity ${fmtLiquidity(liq.median)}, n=${big(liq.known)} graduates with a known liquidity), so these peaks can rarely be sold` : ""}`} /> : undefined} />

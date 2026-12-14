@@ -8,7 +8,7 @@ import { measuredLead, summarizeMeasured, type Measured } from "@/lib/core/gradu
 import { GraduationSecondCard, GraduationTheater, League, type GraduationSecond } from "@/components/LaunchpadParts";
 import { cached } from "@/lib/server/db";
 import { defFrom } from "@/lib/server/overview";
-import { survival } from "@/lib/server/survival";
+import { leanCurve, survival } from "@/lib/server/survival";
 import { launchpadName } from "@/lib/launchpads";
 import { fmtLiquidity, medianOf } from "@/lib/core/liquidity";
 import { BEST_RULE_TEXT, TOO_FEW_LAUNCHPADS, bestOf, type Backing } from "@/lib/core/best";
@@ -38,6 +38,10 @@ export default async function LaunchpadsPage() {
   /* named only under the best-launchpad rule (lib/core/best.ts) */
   const { best, reason: bestWhy } = bestOf(launchRows, (r) => r.everAlivePct, (r) => r.everBacking);
   const none = launchRows.filter((r) => r.everAlivePct === 0);
+  /* 15 December 2026 (Matej): the headline measures alive at 24 h, as Overview (the curve's 24 h point and what stands
+   * behind it, the same best-launchpad rule); "ever had a real market" only until no launchpad has a 24 h point */
+  const at24 = s.curves.map((c) => ({ c, p: c.points.find((x) => x.hours === 24) ?? null })).filter((x) => x.p && x.p.backing);
+  const best24 = at24.length ? bestOf(at24, (x) => x.p!.survival, (x) => x.p!.backing!) : null;
   const indexed = launchRows.reduce((s, r) => s + (r.launchesPerDay ?? 0), 0);
   const medians = [...new Set(l.dots.map((d) => d.launchpad))].map((lp) => ({ lp, m: median(l.dots.filter((d) => d.launchpad === lp).map((d) => d.reserve))!, n: l.dots.filter((d) => d.launchpad === lp).length })).filter((x) => x.n >= 10).sort((a, b) => b.m - a.m);
   const hi = medians[0], lo = medians.at(-1);
@@ -65,12 +69,16 @@ export default async function LaunchpadsPage() {
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="section-head"><h2 className="section-title">League table</h2><Info text="Every launchpad's sampled tokens: ever alive, alive at 24 h, median life and graduation, weighted by launches. Click a row for its curve." /><span className="mono">{`n=${s.pools.toLocaleString("en-US")} sampled · ${defLabel(def)}`}</span></div>
         <p className="section-note" style={{ margin: 0 }}>
-          {best
+          {best24
+            ? best24.best
+              ? `Under the ${defLabel(def)} definition, ${launchpadName(best24.best.c.launchpad)} keeps the most of its sampled tokens alive at 24 h: ${(best24.best.p!.survival * 100).toFixed(1)}% (${best24.best.p!.backing!.alive.toLocaleString("en-US")} alive of ${best24.best.p!.backing!.known.toLocaleString("en-US")} observed).`
+              : best24.reason === "fewLaunchpads" ? `Under the ${defLabel(def)} definition, ${TOO_FEW_LAUNCHPADS}.` : `Under the ${defLabel(def)} definition, too few tokens alive at 24 h to name the launchpad that keeps the most.`
+          : best
             ? `Under the ${defLabel(def)} definition, ${launchpadName(best.launchpad)} has the most new tokens that ever had a real market (${best.everAlivePct.toFixed(1)}%, ${best.everBacking!.alive.toLocaleString("en-US")} of ${best.sampled.toLocaleString("en-US")}).`
             : bestWhy === "fewLaunchpads" ? `Under the ${defLabel(def)} definition, ${TOO_FEW_LAUNCHPADS}.` : `Under the ${defLabel(def)} definition, too few tokens to name the launchpad with the most tokens that ever had a real market.`}
           {none.length ? ` None of ${none.map((r) => `${launchpadName(r.launchpad)}'s ${r.sampled}`).join(", ")} sampled tokens did.` : ""}
         </p>
-        <League rows={rows} curves={s.curves} all={s.all} indexed={indexed} />
+        <League rows={rows} curves={s.curves.map(leanCurve)} all={leanCurve(s.all)} indexed={indexed} />
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>

@@ -22,7 +22,7 @@ export type DCurve = { launchpad: string; pools: number; everAlivePct: number; p
 const RANGES: Array<[number, string]> = [[24, "24H"], [72, "3D"], [168, "7D"]];
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 const name = (id: string) => launchpadName(id);
-const hrs = (h: number) => (h < 48 ? `${h} h` : `${h / 24} d`);
+const hrs = (h: number) => (h < 48 ? `${h} h` : h % 24 === 0 ? `${h / 24} d` : `${+(h / 24).toFixed(1)} d`);
 
 /** A range button: one without data yet is disabled, with "not enough data yet" on hover (the span takes the hover). */
 function RangeButton({ on, disabled, label, onClick }: { on: boolean; disabled: boolean; label: string; onClick: () => void }) {
@@ -182,6 +182,16 @@ export function KillZone({ bins, deaths, median, floorMinutes, medianLabel, head
         </div>
       </div>
       )}
+      {/* 15 December 2026: what the bar styles mean (the same rules as the bars above) */}
+      {!table && (
+        <div className="kz-legend mono">
+          <span><i className="kz-key" data-k="red" />up to the median</span>
+          <span><i className="kz-key" data-k="grey" />after the median</span>
+          {vals.some((v) => v.partlyBelowFloor) && <span><i className="kz-key" data-k="dim" />partly below the floor</span>}
+          {vals.some((v) => v.belowFloor) && <span><i className="kz-key" data-k="hatch" />{`below the floor (~${floorMinutes} min)`}</span>}
+          {vals.some((v) => v.tooFew) && <span><i className="kz-key" data-k="dash" />{`fewer than ${MIN_ALIVE} alive yet`}</span>}
+        </div>
+      )}
     </>
   );
 }
@@ -197,6 +207,8 @@ export function FunnelBars({ launched, stages }: { launched: number; stages: Arr
   const grads = ["var(--seg)", ...["#8a7dff", "#6f8cff", "#5f9bff", "#3bb7f0", "#2bc4dc", "#1fd0c6", "#14f195"].map((c) => `linear-gradient(90deg,#9945ff,${c})`)];
   return (
     <div style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 9, minHeight: 0 }}>
+      {/* column heads (15 December 2026) */}
+      <div className="dz-funnel-row dz-funnel-head mono" aria-hidden><span /><span /><span>of all launches</span><span>of previous step</span></div>
       {rows.map((r, i) => {
         const prev = i > 0 ? rows[i - 1].pct : null;
         const ofPrev = r.pct !== null && prev ? (r.pct / prev) * 100 : null;

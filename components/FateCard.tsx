@@ -270,6 +270,7 @@ function Traits({ f, c }: { f: AliveF; c: FateContext }) {
   );
 }
 
+const HOLDERS_SMALL_START = 20;
 function Signals({ f, c }: { f: AliveF; c: FateContext }) {
   const s = f.signals;
   const v = s.volume, h = s.holders, b = s.buySell24, t = s.tradersExited;
@@ -277,8 +278,9 @@ function Signals({ f, c }: { f: AliveF; c: FateContext }) {
   const cards = [
     { k: "Volume trend", v: !v ? "–" : v.direction === "falling" ? `Half-life ${v.halfLifeHours! < 72 ? `${v.halfLifeHours!.toFixed(v.halfLifeHours! < 10 ? 1 : 0)} h` : `${(v.halfLifeHours! / 24).toFixed(1)} d`}` : v.direction === "rising" ? "Rising" : "Thin trading",
       s: !v ? "no hourly candles" : v.direction === "falling" ? "hourly volume falling, last 72 h" : v.direction === "rising" ? "hourly volume rose over the last 72 h" : `${v.tradedHours ?? 0} of the last 72 hours traded; 24 needed`, col: "var(--acc)", spark: spark(c.volumeSpark) },
-    { k: "Holders", v: h && h.change !== null ? `${h.change >= 0 ? "+" : "−"}${Math.abs(h.change * 100).toFixed(Math.abs(h.change) >= 0.1 ? 0 : 1)}%\u00a0in ${h.days}\u00a0d` : c.holdersNow !== null ? int(c.holdersNow) : "–",
-      s: h ? `${int(h.to)} wallets now` : c.holdersNow !== null ? "wallets now · no daily history yet" : "no holder data yet", col: h && h.change !== null && h.change < 0 ? "var(--down)" : "var(--up)", spark: spark(c.holdersSpark) },
+    { k: "Holders", /* from a very small start (under HOLDERS_SMALL_START wallets) a percentage misleads: "from 1 to 518" (15 December 2026) */
+      v: h && h.from < HOLDERS_SMALL_START ? `${int(h.from)}\u00a0→\u00a0${int(h.to)}` : h && h.change !== null ? `${h.change >= 0 ? "+" : "−"}${Math.abs(h.change * 100).toFixed(Math.abs(h.change) >= 0.1 ? 0 : 1)}%\u00a0in ${h.days}\u00a0d` : c.holdersNow !== null ? int(c.holdersNow) : "–",
+      s: h ? (h.from < HOLDERS_SMALL_START ? `from ${int(h.from)} to ${int(h.to)} wallets in ${h.days} d` : `${int(h.to)} wallets now`) : c.holdersNow !== null ? "wallets now · no daily history yet" : "no holder data yet", col: h && h.change !== null && h.change < 0 ? "var(--down)" : "var(--up)", spark: spark(c.holdersSpark) },
     { k: "Buy / sell · 24 h", v: !b || b.buys + b.sells === 0 ? "No trades" : ratio === null ? "Buys only" : ratio >= 1 ? `Buyers ${ratio.toFixed(1)}:1` : `Sellers ${(1 / ratio).toFixed(1)}:1`,
       s: b ? `${int(b.buys)} buys, ${int(b.sells)} sells` : "", col: ratio !== null && ratio < 1 ? "var(--down)" : "var(--up)", spark: null },
     { k: "Top traders", v: t ? `${t.text} exited` : "–", s: t ? "of its top traders by realized PnL sold out fully" : "CoinGecko lists no top traders for it", col: "var(--text2)", spark: null },
@@ -399,7 +401,7 @@ function Graduated({ f, c, statusText }: { f: F<"GRADUATED">; c: FateContext; st
             </div>
           </>
         )}
-        <span className="fc-note">{`${a ? `${int(a.measured)} ` : ""}${lpName} graduates priced on their new pool, as on Odds${f.graduatedShare ? ` · ${f.graduatedShare.text} ${lpName} launches graduated` : ""} · a record, not a forecast`}<Info text={`Two bases, both from our sample. Doubled and 10×: the ${lpName} graduates we could price from their first price on the new pool (Odds, after graduation). The liquidity median: every ${lpName} graduate whose new pool's liquidity CoinGecko gave us (Launchpads, Graduation theater), so its count is larger.`} /></span>
+        <span className="fc-note">{`${a ? `${int(a.measured)} ` : ""}${lpName} graduates priced on their new pool, as on Odds${f.graduatedShare ? ` · ${(f.graduatedShare.share * 100).toFixed(1)}% of ${lpName} launches graduated (${int(f.graduatedShare.k)} of ${int(f.graduatedShare.n)}, as on Launchpads)` : ""} · a record, not a forecast`}<Info text={`Two bases, both from our sample. Doubled and 10×: the ${lpName} graduates we could price from their first price on the new pool (Odds, after graduation). The liquidity median: every ${lpName} graduate whose new pool's liquidity CoinGecko gave us (Launchpads, Graduation theater), so its count is larger.`} /></span>
       </div>
       <div className="fc-liq">
         <b>New-pool liquidity</b>

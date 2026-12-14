@@ -9,7 +9,7 @@ import { rangeFor, axisFrac, axisStart, axisTicks, reaches7d } from "@/lib/time-
 export type CurvePoint = { hours: number; survival: number; atRisk: number };
 export type Curve = { launchpad: string; pools: number; everAlivePct: number; points: CurvePoint[] };
 
-const label = (h: number) => (h < 24 ? `${h}h` : `${h / 24}d`);
+const label = (h: number) => (h < 24 || h % 24 ? `${h}h` : `${h / 24}d`);
 const pct = (v: number) => (v >= 0.1 ? `${(v * 100).toFixed(0)}%` : `${(v * 100).toFixed(1)}%`);
 
 /**

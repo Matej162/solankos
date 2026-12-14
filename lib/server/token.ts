@@ -1,5 +1,5 @@
 import { lotteryEntry, lotteryMultiple } from "../core/odds";
-import { CURVE_HOURS, gridHourAt, outlook, shareOf, type Share } from "../core/outlook";
+import { curveHourAt, dayAfter, outlook, shareOf, type Share } from "../core/outlook";
 import { DEFINITIONS, lifetime, tradedMinutes, type Minute } from "../core/survival-rules";
 import { launchTraitRows, socialsOf, type LaunchTraits } from "../core/token-traits";
 import { fate, type FateCurve } from "../core/fate";
@@ -140,15 +140,15 @@ export async function tokenReport(address: string, def: Def) {
    * with at least 5 alive. Not a sampled launchpad: the all-launches curve, weighted (launchpads mixed). */
   const at = (h: number): (Partial<Share> & { share: number }) | null => {
     if (!launchpadId) { const p = pointAt(h); return p ? { share: p.survival } : null; }
-    const kn = curve?.plain?.[gridHourAt(Math.min(h, 168))];
+    const kn = curve?.plain?.[curveHourAt(curve?.plain, Math.min(h, 168))];
     return kn && kn[0] >= 5 ? shareOf(kn[0], kn[1]) : null;
   };
   const cohortAtAge = at(ageHours);
   /* "Will it survive another day?" (13 December 2026, Matej): of the launchpad's tokens alive at A (the grid hour at its
-   * age), how many were alive a day later. The curve's grid is hourly to 24 h, then daily, so B is A + 24 h where the
-   * grid has it (A = 0, 24, 48 h …) and otherwise the first grid hour after A + 24 h (A = 6 h → 2 days); the page names B.
+   * age), how many were alive a day later. The curve's grid is hourly to 7 days (15 December 2026), so B is A + 24 h
+   * for every A up to 6 days; the page names B.
    * Plain counts of one launchpad, as the outlook (lib/core/outlook.ts). */
-  const dayFrom = gridHourAt(ageHours), dayTo = CURVE_HOURS.find((h) => h >= dayFrom + 24) ?? null;
+  const dayFrom = curveHourAt(curve?.plain, ageHours), dayTo = dayAfter(curve?.pairs, dayFrom);
   const dayKn = curve && dayTo !== null ? curve.pairs?.[dayFrom]?.[dayTo] : undefined;
   const dayLater = curve && launchpadId ? { from: dayFrom, to: dayTo, aliveAtA: Number(curve.aliveByHour?.[dayFrom] ?? 0), k: dayKn?.[0] ?? null, n: dayKn?.[1] ?? null } : null;
   /* older than the curves, or no curve: the longest grid hour with tokens read that long (plain counts) */
@@ -299,7 +299,7 @@ export async function tokenReport(address: string, def: Def) {
   /* fate (lib/core/fate.ts): the cache's Odds and Graduation theater, no CoinGecko call */
   const [odds, league] = await Promise.all([
     cached<{ traits?: { traits: Array<{ id: string; bands: TraitBand[] }> }; chasing?: { bands: TraitBand[] }; lottery?: Array<{ launchpads: string[]; after?: { measured: number; reached: Array<{ multiple: number; k: number; n: number }> } }> }>(`odds:${def}`),
-    cached<{ dots: Array<{ launchpad: string; dex: string | null; reserve: number | null }> }>(`league:${def}`),
+    cached<{ dots: Array<{ launchpad: string; dex: string | null; reserve: number | null }>; rows?: Array<{ launchpad: string; graduated: { k: number; n: number; share?: number } | null }> }>(`league:${def}`),
   ]);
   const fateLaunchpad = graduation?.launchpad ?? (found.known ? launch.dex : null);
   /* a graduate's age from its launchpad launch: a pump.fun graduate's clock here starts at graduation, so its pump.fun
@@ -323,6 +323,7 @@ export async function tokenReport(address: string, def: Def) {
       traitsLaunchpad: "pump-fun",
       signals: { halfLife: v.halfLife, holders: v.holders?.chart ?? [], flow24: v.flow.h24, traders: v.traders ? { n: v.traders.n, exited: v.traders.exited } : null },
       graduates: fateLaunchpad && league?.dots ? liquidityByLaunchpad(league.dots)[fateLaunchpad] ?? null : null,
+      graduatedOf: fateLaunchpad ? league?.rows?.find((r) => r.launchpad === fateLaunchpad)?.graduated ?? null : null,
       afterGraduation: fateLaunchpad ? odds?.lottery?.find((l) => l.launchpads.length === 1 && l.launchpads[0] === fateLaunchpad)?.after ?? null : null,
     }),
   };

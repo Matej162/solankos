@@ -25,14 +25,14 @@ type Odds = {
 const n = (v: number) => Math.round(v).toLocaleString("en-US");
 
 /** A lottery card (Design's look): "1 in N" from 5 tokens, else the count and the best case (lib/core/odds.ts). */
-function Card({ r, measured, rarest }: { r: Reach; measured: number; rarest: boolean }) {
+function Card({ r, rarest }: { r: Reach; rarest: boolean }) {
   const c = lotteryText(r, true);
   /* 12 December 2026: the interval only in the "i", in plain words (lotteryTip) */
   return (
     <div className="dz-kpi" data-tone={rarest ? "acc" : undefined} data-rarest={rarest || undefined}>
       <span className="dz-kpi-label" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{`Chance of ${r.multiple.toLocaleString("en-US")}×`}<Info text={lotteryTip(r, true)} /></span>
       <span className="dz-kpi-value" style={c.kind === "point" ? undefined : { fontSize: 17, lineHeight: 1.25 }}>{c.main}</span>
-      <span className="dz-kpi-foot"><span>{c.kind === "point" ? `${n(r.k)} of ${n(r.n)}` : ""}</span><span className="mono">{`n=${n(measured)}`}</span></span>
+      <span className="dz-kpi-foot"><span>{c.kind === "point" ? `${n(r.k)} of ${n(r.n)}` : ""}</span></span>
     </div>
   );
 }
@@ -88,7 +88,7 @@ export default async function OddsPage() {
 
       <div className="dz-panel">
         <div className="dz-kpis" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))" }}>
-          {all.reached.map((r) => <Card key={r.multiple} r={r} measured={all.measured} rarest={r.multiple === rarest} />)}
+          {all.reached.map((r) => <Card key={r.multiple} r={r} rarest={r.multiple === rarest} />)}
         </div>
         {/* the ladder by launchpad back under the cards (13 December 2026, Matej), as before the tabs */}
         <Ladder rows={[all, ...rows]} lead={ladderLead} leadInfo={ladderInfo} liquidity={d.newPoolLiquidity}

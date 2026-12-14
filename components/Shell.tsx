@@ -8,17 +8,18 @@ import { applyTheme, setCookie, storage } from "@/lib/client-prefs";
 import { IconCalendar, IconChart, IconClose, IconCurve, IconDice, IconGrid, IconMenu, IconNews, IconPanel, IconRocket, IconSearch, IconSettings, IconSpark } from "./Icons";
 
 type Item = { href: string; label: string; icon: React.ReactNode };
-/* Every page has its own icon (3 December 2026): the dashboards, a divider, then the tools. */
+/* Every page has its own icon (3 December 2026). Order (15 December 2026, Matej): Overview, Token report, the launch
+ * pages, Market and Highlights, a divider, then News and the Weekly report; Method and "What is Solankos?" stay below. */
 const DASHBOARDS: Item[] = [
   { href: "/", label: "Overview", icon: <IconGrid /> },
-  { href: "/market", label: "Market", icon: <IconChart /> },
-  { href: "/highlights", label: "Highlights", icon: <IconSpark /> },
+  { href: "/token", label: "Token report", icon: <IconSearch /> },
   { href: "/survival", label: "Survival", icon: <IconCurve /> },
   { href: "/odds", label: "Odds", icon: <IconDice /> },
   { href: "/launchpads", label: "Launchpads", icon: <IconRocket /> },
+  { href: "/market", label: "Market", icon: <IconChart /> },
+  { href: "/highlights", label: "Highlights", icon: <IconSpark /> },
 ];
 const TOOLS: Item[] = [
-  { href: "/token", label: "Token report", icon: <IconSearch /> },
   { href: "/news", label: "News", icon: <IconNews /> },
   { href: "/weekly", label: "Weekly report", icon: <IconCalendar /> },
 ];

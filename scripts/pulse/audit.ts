@@ -535,7 +535,7 @@ function lotterySet(from: number, to: number, keep = (lp: string) => lp !== "pum
   if (lp?.example) expect.push({ path: "/launchpads", what: "graduation second: example labelled", must: ["lp-example-kicker", ">graduation</span>", "Example: "], mustNot: [] });
   /* PumpSwap sample not shown (7 December 2026): no PumpSwap row, line, chip or cohort; the new question on each page */
   for (const path of ["/survival", "/odds", "/launchpads"]) expect.push({ path, what: "no PumpSwap row or cohort; question why", must: ["Why is PumpSwap not shown as its own row?"], mustNot: ["<b>PumpSwap</b>", "PumpSwap (graduated pump.fun)", "PumpSwap (after graduation)", "after graduation, not ranked", "after graduation, not in All", "Why is PumpSwap at the bottom", "Why is PumpSwap a separate row?", "likelier than fresh pump.fun", "compared with PumpSwap pools", "PumpSwap curve", "PumpSwap pools are graduated pump.fun tokens", "PumpSwap holds graduated pump.fun tokens"] });
-  expect.push({ path: "/", what: "Overview: no PumpSwap cohort", must: ["For a graduated pump.fun token we have no reliable cohort yet."], mustNot: ["compared with PumpSwap pools", "likelier than fresh pump.fun"] });
+  expect.push({ path: "/", what: "Overview: no PumpSwap cohort", must: ["Graduated, older and established tokens get their own view."], mustNot: ["For a graduated pump.fun token we have no reliable cohort yet.", "compared with PumpSwap pools", "likelier than fresh pump.fun"] });
   expect.push({ path: "/method", what: "Method: PumpSwap not shown as a group", must: ["not shown as a group"], mustNot: ["the PumpSwap curve is conditional", "shown only after graduation"] });
   expect.push({ path: "/launchpads", what: "league heads: no footnote marks; new question", must: ["Median life", "Launches / day", "What happens in the last minute before graduation?", "The graduation second"], mustNot: ["Median lifetime*", "read ≥ 24 h†", "all sampled‡"] });
   /* default chart */
@@ -773,12 +773,14 @@ const top = <T extends { b: { alive: number } }>(list: T[], share: (x: T) => num
   return { named: ok && passing >= 2 ? best : null, contenders: c.length, few: ok && passing < 2, passing };
 };
 const FEW = "too few launchpads with enough tokens to compare yet";
-const HOURS = [...Array.from({ length: 25 }, (_, h) => h), 48, 72, 96, 120, 144, 168];
+/* the curves' grid: every hour to 7 days (15 December 2026) */
+const HOURS = Array.from({ length: 169 }, (_, h) => h);
 const above: string[] = [];
 for (const def of ["strict", "default"] as Def[]) {
   const s = cache.get(`survival:${def}`);
   const lg = cache.get(`league:${def}`);
   const d3: Array<{ lp: string; s72: number; b: ReturnType<typeof backed> }> = [];
+  const d24: Array<{ lp: string; s24: number; b: ReturnType<typeof backed> }> = [];
   const ever: Array<{ lp: string; pct: number; n: number; b: ReturnType<typeof backed> }> = [];
   for (const lp of [...new Set(measured.map((p) => p.launchpad))].filter((x) => x !== "pumpswap").sort()) {
     const items = measured.filter((p) => p.launchpad === lp).map((p) => ({ p, w: weight(p), l: life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def) }));
@@ -809,6 +811,7 @@ for (const def of ["strict", "default"] as Def[]) {
     add(`${def}: ${lp} 3 d, tokens observed`, pt(72)?.backing?.known, gate(b72.alive, b72.known), "");
     add(`${def}: ${lp} 3 d, largest window's weight (%)`, pt(72)?.backing ? pt(72).backing.topWindowShare * 100 : null, gate(b72.alive, b72.top! * 100), "%");
     d3.push({ lp, s72: km(items, 72), b: b72 });
+    d24.push({ lp, s24: km(items, 24), b: backed(items.map((x) => ({ alive: aliveAt(x.l, 24), known: knownAt(x.l, 24), w: x.w, window: windowOf(x.p) }))) });
     ever.push({ lp, pct: everPct, n: items.length, b: backed(items.map((x) => ({ alive: x.l.ever, known: true, w: x.w, window: windowOf(x.p) }))) });
   }
   /* insight: launchpad of the day (Highlights), both definitions: today's windows, observed >= 1 h, alive past 1 h */
@@ -826,8 +829,15 @@ for (const def of ["strict", "default"] as Def[]) {
   else if (n3.few) expect.push({ path: "/survival", what: "best at 3 d: one launchpad passes, none named", must: [`after 3 days, ${FEW}`], mustNot: ["after 3 days the best launchpad"] });
   else if (!n3.contenders) expect.push({ path: "/survival", what: "best at 3 d: no launchpad with 5 alive", must: [`no launchpad has ${MIN_ALIVE} sampled tokens still alive at 3 days yet`], mustNot: ["after 3 days the best launchpad"] });
   else expect.push({ path: "/survival", what: "best at 3 d: too few to name", must: ["after 3 days too few tokens are still observed to name a best launchpad"], mustNot: ["after 3 days the best launchpad"] });
+  /* Launchpads' League headline (15 December 2026): alive at 24 h, as Overview; "ever had a real market" only while no
+   * launchpad has a 24 h point (MIN_ALIVE alive) */
+  const n24 = top(d24, (x) => x.s24);
   const ne = top(ever, (x) => x.pct);
-  if (ne.named) expect.push({ path: "/launchpads", what: `most ever alive: ${ne.named.lp}`, must: [`${ne.named.pct.toFixed(1)}%, ${ne.named.b.alive} of ${big(ne.named.n)})`], mustNot: [] });
+  if (n24.contenders) {
+    if (n24.named) expect.push({ path: "/launchpads", what: `most alive at 24 h: ${n24.named.lp}`, must: [`${launchpadName(n24.named.lp)} keeps the most of its sampled tokens alive at 24 h`, `${n24.named.b.alive.toLocaleString("en-US")} alive of ${n24.named.b.known.toLocaleString("en-US")} observed)`], mustNot: ["has the most new tokens that ever had a real market"] });
+    else if (n24.few) expect.push({ path: "/launchpads", what: "most alive at 24 h: one launchpad passes, none named", must: [FEW], mustNot: ["keeps the most of its sampled tokens alive at 24 h"] });
+    else expect.push({ path: "/launchpads", what: "most alive at 24 h: too few to name", must: ["too few tokens alive at 24 h to name the launchpad"], mustNot: ["keeps the most of its sampled tokens alive at 24 h"] });
+  } else if (ne.named) expect.push({ path: "/launchpads", what: `most ever alive: ${ne.named.lp}`, must: [`${ne.named.pct.toFixed(1)}%, ${ne.named.b.alive} of ${big(ne.named.n)})`], mustNot: [] });
   else if (ne.few) expect.push({ path: "/launchpads", what: "most ever alive: one launchpad passes, none named", must: [FEW], mustNot: ["has the most new tokens"] });
   else expect.push({ path: "/launchpads", what: "most ever alive: too few to name", must: ["too few tokens to name the launchpad"], mustNot: ["has the most new tokens"] });
   /* Highlights: latest sample (daily or catch-up window), new launches observed >= 1 h, alive past 1 h; one window by design */
@@ -905,17 +915,24 @@ for (const def of ["strict", "default"] as Def[]) {
   const lifeOf = (p: (typeof pools)[number]) => life(p.address, Date.parse(p.created_at) / 1000, Date.parse(p.observed_at!) / 1000, def);
   const itemsOf = (lp: string) => measured.filter((p) => p.launchpad === lp).map((p) => ({ p, w: weight(p), l: lifeOf(p) }));
   add(`${def}: Overview hero, tokens sampled`, s?.pools, measured.length, "");
+  /* the hero's n is the Survival page's: new launches, PumpSwap out (15 December 2026) */
+  if (s?.launches) expect.push({ path: "/", def, what: `hero (${def}): sample n as on Survival`, must: [`We compare it with ${s.launches.toLocaleString("en-US")} sampled new launches`], mustNot: [] });
   /* hero card: pump.fun alone, plain counts. k of n = of the tokens alive at A read at least B hours after creation
    * (time to reach B, whatever happened), those alive at B; share = k / n; Wilson interval on the same k and n */
   const span = (x: { p: (typeof pools)[number] }) => (Date.parse(x.p.observed_at!) - Date.parse(x.p.created_at)) / 3_600_000;
   const pairK = <T extends { p: (typeof pools)[number]; l: Life }>(items: T[], a: number, b: number) => { const n = items.filter((x) => aliveAt(x.l, a) && span(x) >= b); return { k: n.filter((x) => aliveAt(x.l, b)).length, n: n.length }; };
   const pfItems = itemsOf("pump-fun");
+  /* 15 December 2026 (Matej): from 24 h, the longest of 7 d and 3 d whose group has 30+ tokens (n), else 24 h → 3 d;
+   * before that, the last horizon with 5 alive, from 1 h */
+  const heroPick = (kn: (b: number) => { k: number; n: number } | null) => { const c = [168, 72].map((b) => ({ b, x: kn(b) })).filter((y) => y.x && y.x.k >= MIN_ALIVE); return c.find((y) => y.x!.n >= 30) ?? c.find((y) => y.b === 72) ?? null; };
+  const mineDay = heroPick((b) => pairK(pfItems, 24, b));
   const shownH = [1, 3, 6, 12, 24, 48, 72, 168].filter((h) => aliveCount(pfItems, h) >= MIN_ALIVE);
-  const B = shownH.at(-1) ?? null;
-  const A = B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
+  const B = mineDay ? mineDay.b : shownH.at(-1) ?? null;
+  const A = mineDay ? 24 : B !== null ? (B >= 72 && shownH.includes(24) ? 24 : 1) : null;
   const pf = s?.curves.find((c: { launchpad: string }) => c.launchpad === "pump-fun");
+  const pageDay = heroPick((b) => { const kn = pf?.pairs?.[24]?.[b]; return kn ? { k: kn[0], n: kn[1] } : null; });
   const pageShown = [1, 3, 6, 12, 24, 48, 72, 168].filter((h) => (pf?.plain?.[h]?.[0] ?? 0) >= MIN_ALIVE);
-  const pB = pageShown.at(-1) ?? null, pA = pB !== null ? (pB >= 72 && pageShown.includes(24) ? 24 : 1) : null;
+  const pB = pageDay ? pageDay.b : pageShown.at(-1) ?? null, pA = pageDay ? 24 : pB !== null ? (pB >= 72 && pageShown.includes(24) ? 24 : 1) : null;
   add(`${def}: Overview hero, pump.fun from (h)`, pA, A, "");
   add(`${def}: Overview hero, pump.fun to (h; axis end)`, pB, B, "");
   const ok = A !== null && B !== null && B > A && pairK(pfItems, A, B).k >= MIN_ALIVE;
@@ -1097,7 +1114,7 @@ for (const def of ["strict", "default"] as Def[]) {
  * A+1, A+3, A+6, A+12, 24 h, 2, 3, 7 d and B where shown; half gone = the first shown B with k / n <= 0.5; Wilson
  * interval on k and n. Otherwise "too few" with the count. Ages: at the token's last read, and a seeded age inside the
  * observed span (most tokens are read past the end of the curve). */
-const { outlook } = await import("../../lib/core/outlook.ts");
+const { outlook, pairTargets } = await import("../../lib/core/outlook.ts");
 {
   const argv = process.argv.slice(2);
   let tseed = argv.includes("--seed") ? Number(argv[argv.indexOf("--seed") + 1]) : 20261204;
@@ -1114,7 +1131,8 @@ const { outlook } = await import("../../lib/core/outlook.ts");
         const items = measured.filter((x) => x.launchpad === lp).map((x) => ({ p: x, l: life(x.address, Date.parse(x.created_at) / 1000, Date.parse(x.observed_at!) / 1000, def), span: (Date.parse(x.observed_at!) - Date.parse(x.created_at)) / 3_600_000 }));
         const a = HOURS.filter((x) => x <= age).at(-1) ?? 0;
         const kn = (b: number) => { const n = items.filter((x) => aliveAt(x.l, a) && x.span >= b); return { k: n.filter((x) => aliveAt(x.l, b)).length, n: n.length }; };
-        const later = HOURS.filter((x) => x > a && kn(x).k >= MIN_ALIVE);
+        /* the horizons the cache keeps for A (lib/core/outlook.ts pairTargets, 15 December 2026) */
+        const later = pairTargets(a).filter((x) => x > a && kn(x).k >= MIN_ALIVE);
         const label = `${def}: token $${SYM(p)} (${lp}, ${which} ${age.toFixed(1)} h)`;
         if (aliveCount(items, a) < MIN_ALIVE || !later.length) {
           const at = aliveCount(items, a) < MIN_ALIVE ? a : HOURS.find((x) => x > a) ?? a;

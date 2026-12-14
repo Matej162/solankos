@@ -11,8 +11,14 @@
  * alive (lib/core/best.ts). A horizon B is shown only with k >= 5. With none, the page says there are too few tokens
  * observed this long yet. No imports: safe in Node scripts and in the Next.js server.
  */
-export const CURVE_HOURS = [...Array.from({ length: 25 }, (_, hour) => hour), ...[2, 3, 4, 5, 6, 7].map((day) => day * 24)];
+/* every hour to 7 days (15 December 2026, Matej): the same method and rules, denser points, so a token is placed at
+ * its own age (to the hour) and "a day later" is always +24 h */
+export const CURVE_HOURS = Array.from({ length: 169 }, (_, hour) => hour);
 const MIN_ALIVE = 5; /* = MIN_ALIVE in lib/core/best.ts (no imports here) */
+
+/** The horizons b kept for each a in pairs (15 December 2026, with the hourly grid): what the pages read, a+1, a+3,
+ * a+6, a+12 and a day later (a+24), and every whole day; the full a × b matrix would be about 14,000 cells a curve. */
+export const pairTargets = (a: number) => [...new Set([a + 1, a + 3, a + 6, a + 12, a + 24, 1, 3, 6, 12, 24, 48, 72, 96, 120, 144, 168])].filter((b) => b > a && b <= 168).sort((x, y) => x - y);
 
 /** pairs[a][b] = [k, n] as above; plain[t] = [k, n]: of all tokens read at least t hours after creation, k alive at t. */
 export type Pairs = Record<string | number, Record<string | number, [number, number]>>;
@@ -37,6 +43,20 @@ export const countsText = (c: { k: number; n: number; low: number; high: number 
 
 /** The grid hour a token of this age is compared at: the largest grid hour not after its age. */
 export const gridHourAt = (ageHours: number) => CURVE_HOURS.filter((h) => h <= Math.max(0, ageHours)).at(-1) ?? 0;
+
+/** The grid hour of a token of this age in a given cache: its curve's own grid (the hours its plain counts carry), so a
+ * cache written before the hourly grid (hourly to 24 h, then daily) still reads right until it is computed again. */
+export const curveHourAt = (plain: Plain | undefined | null, ageHours: number) => {
+  const hours = plain ? Object.keys(plain).map(Number).filter(Number.isFinite) : [];
+  return hours.length ? hours.filter((h) => h <= Math.max(0, ageHours)).sort((a, b) => a - b).at(-1) ?? 0 : gridHourAt(ageHours);
+};
+/** A day after A in a cache: A + 24 h where its pairs have it, else the first later hour they have (the older grid). */
+export const dayAfter = (pairs: Pairs | undefined | null, a: number) => {
+  const row = pairs?.[a];
+  if (!row) return CURVE_HOURS.includes(a + 24) ? a + 24 : null;
+  if (row[a + 24]) return a + 24;
+  return Object.keys(row).map(Number).filter((b) => b >= a + 24).sort((x, y) => x - y)[0] ?? null;
+};
 
 /** k of n from A to B (null when the cache has no such pair). */
 export const pairShare = (pairs: Pairs | undefined, a: number, b: number) => { const kn = pairs?.[a]?.[b]; return kn ? shareOf(kn[0], kn[1]) : null; };
@@ -64,7 +84,7 @@ export function outlook(ageHours: number, pairs: Pairs | undefined, aliveByHour:
 }
 
 /** "5 h", "2 days", "launch": a grid hour in words. */
-export const gridLabel = (h: number) => (h === 0 ? "launch" : h < 48 ? `${h} h` : `${h / 24} days`);
+export const gridLabel = (h: number) => (h === 0 ? "launch" : h < 48 ? `${h} h` : h % 24 === 0 ? `${h / 24} days` : `${+(h / 24).toFixed(1)} days`);
 
 /* 12 December 2026 (Matej): the interval is not visible text any more, only in an "i" or a tooltip, in plain words */
 /** "5 of 10" */

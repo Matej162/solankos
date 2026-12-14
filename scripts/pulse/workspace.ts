@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { pairTargets } from "../../lib/core/outlook.ts";
 import { resolve } from "node:path";
 import { openDb, type Store } from "./db.ts";
 import { DEFINITIONS, type Definition } from "./definitions.ts";
@@ -120,7 +121,7 @@ export function weightedCurve(launchpad: string, definition: Definition, group: 
      * interval on the same k and n. plain[t]: of all tokens read at least t hours after creation, k alive at t. */
     pairs: Object.fromEntries(at.filter((a) => enoughAlive(aliveAt(lives, a))).map((a) => {
       const fromA = lives.map((l, i) => ({ l, span: (group[i].observedAt - group[i].createdAt) / 3600 })).filter((x) => aliveAt([x.l], a) > 0);
-      return [a, Object.fromEntries(at.filter((b) => b > a).map((b) => { const n = fromA.filter((x) => x.span >= b); return [b, [n.filter((x) => aliveAt([x.l], b) > 0).length, n.length]]; }).filter(([, kn]) => (kn as number[])[1] > 0))];
+      return [a, Object.fromEntries(pairTargets(a).filter((b) => at.includes(b)).map((b) => { const n = fromA.filter((x) => x.span >= b); return [b, [n.filter((x) => aliveAt([x.l], b) > 0).length, n.length]]; }).filter(([, kn]) => (kn as number[])[1] > 0))];
     })) as Record<number, Record<number, [number, number]>>,
     plain: Object.fromEntries(at.map((t) => { const n = lives.filter((_, i) => (group[i].observedAt - group[i].createdAt) / 3600 >= t); return [t, [n.filter((l) => aliveAt([l], t) > 0).length, n.length]]; })) as Record<number, [number, number]>,
     /* ever alive and how many of them graduated: why a launchpad's curve can end at 1 h (5 December 2026) */

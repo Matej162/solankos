@@ -21,6 +21,9 @@ export type SurvivalData = {
 };
 
 /** The point at h, or null when the curve ends before h (fewer than MIN_ALIVE tokens alive by then). */
+/** A curve for a client component (15 December 2026): without the plain counts and the A → B pairs, which only the
+ * server reads; with the hourly grid they would be most of the page. */
+export const leanCurve = <C extends Curve>(c: C): Omit<C, "pairs" | "plain" | "aliveByHour"> => { const { pairs: _p, plain: _q, aliveByHour: _a, ...rest } = c; void _p; void _q; void _a; return rest; };
 export const atHours = (c: Curve, h: number) => c.points.find((p) => p.hours === h && p.atRisk >= MIN_ALIVE) ?? null;
 /** Where a curve ends: "observed for 3.5 days so far; the curve stops at 36 h, where fewer than 5 tokens are still alive". */
 export const curveEnd = (c: Curve) => {

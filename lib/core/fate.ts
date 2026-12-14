@@ -1,6 +1,6 @@
 import { MIN_ALIVE } from "./best";
 import { per100 } from "./odds";
-import { CURVE_HOURS, gridHourAt, gridLabel, type Pairs, type Plain } from "./outlook";
+import { curveHourAt, dayAfter, gridLabel, type Pairs, type Plain } from "./outlook";
 import { dexName } from "./pools";
 import type { HalfLife } from "./token-metrics";
 import type { TraitRow } from "./token-traits";
@@ -56,6 +56,9 @@ export type FateInput = {
   signals: { halfLife: HalfLife | null; holders: Array<{ t: number; n: number }>; flow24: Flow | null; traders: { n: number; exited: number } | null };
   /** Graduation theater for the launchpad: median new-pool liquidity and how many graduates it stands on */
   graduates: { median: number | null; known: number } | null;
+  /** the launchpad's graduation share as Launchpads' League table shows it (status read at 24 h or older, weighted by
+   * launches; 15 December 2026: before, ever-alive graduates over all launches, a different and smaller count) */
+  graduatedOf?: { k: number; n: number; share?: number } | null;
   /** Odds, "after graduation" row of the launchpad */
   afterGraduation: { measured: number; reached: Reached[] } | null;
 };
@@ -88,7 +91,7 @@ export type HalfLifeLeft =
  * S(t) / S(A) falls to one half. Only points with 5+ tokens alive (the curve stops before that); none past the last.
  */
 export function remainingHalfLife(curve: FateCurve, ageHours: number): HalfLifeLeft {
-  const from = gridHourAt(ageHours);
+  const from = curveHourAt(curve.plain, ageHours);
   const shown = curve.points.filter((p) => p.atRisk >= MIN_ALIVE).sort((a, b) => a.hours - b.hours);
   const a = shown.find((p) => p.hours === from);
   if (!a || a.survival <= 0) return { kind: "tooFew", from, text: `Fewer than ${MIN_ALIVE} tokens were still alive at ${gridLabel(from)}, too few to say.` };
@@ -109,9 +112,10 @@ export function remainingHalfLife(curve: FateCurve, ageHours: number): HalfLifeL
     : `More than half of the tokens alive at ${gridLabel(from)} were still alive at ${gridLabel(last.hours)} (${Math.round(still * 100)} in 100), the last age with ${MIN_ALIVE}+ alive.` };
 }
 
-/** Of the launchpad's tokens alive at A, alive at the first grid hour at least a day later (plain k of n; outlook.ts). */
+/** Of the launchpad's tokens alive at A (its age to the hour, rounded down: its state there is known), alive a day later (A + 24 h on
+ * the hourly grid; plain k of n; outlook.ts). */
 function dayLater(curve: FateCurve, ageHours: number, name: string) {
-  const from = gridHourAt(ageHours), to = CURVE_HOURS.find((h) => h >= from + 24) ?? null;
+  const from = curveHourAt(curve.plain, ageHours), to = dayAfter(curve.pairs, from);
   const aliveAtA = Number(curve.aliveByHour?.[from] ?? 0);
   const kn = to !== null ? curve.pairs?.[from]?.[to] : undefined;
   if (aliveAtA < MIN_ALIVE || to === null || !kn || !kn[1]) return { from, to, aliveAtA, count: null, text: `Too few ${name} tokens alive at ${gridLabel(from)} were observed that long yet.` };
@@ -172,7 +176,7 @@ function graduateFacts(x: FateInput, g: NonNullable<FateInput["graduation"]>, cu
     to, day, text,
     /** "Of pump.fun graduates, 25 in 100 doubled from their first price on the new pool" (one line, for an alive graduate) */
     line: after && doubled ? `Of ${gName} graduates, ${doubled.text} doubled from their first price on the new pool.` : text,
-    graduatedShare: curve?.everGraduated !== undefined && curve.pools ? count(curve.everGraduated, curve.pools) : null,
+    graduatedShare: x.graduatedOf && x.graduatedOf.n ? count(x.graduatedOf.k, x.graduatedOf.n, x.graduatedOf.share !== undefined ? x.graduatedOf.share * 100 : undefined) : null,
     afterGraduation: after ? { measured: after.measured, doubled, tenX } : null,
     liquidity: { newPool: g.newPool, newPoolDex: g.newPoolDex, usd: g.liquidity, median, graduates: m?.known ?? 0, ratio: g.liquidity !== null && median ? g.liquidity / median : null },
   };
@@ -225,7 +229,7 @@ export function fate(x: FateInput) {
   /* the largest grid hour not after its age at death, as the page (lib/server/token.ts cohortAtDeath), from 1 h;
    * plain counts of all tokens read that long: never alive ones are in n and never in k, so they count as dead by then.
    * With fewer than 5 tokens alive there, none (the curve rule). */
-  const at = Math.min(168, gridHourAt(Math.max(1, status.lifetimeHours)));
+  const at = Math.min(168, curveHourAt(curve?.plain, Math.max(1, status.lifetimeHours)));
   const kn = lp && curve ? plainAt(curve.plain, at) : null;
   const dead = kn && kn.k >= MIN_ALIVE ? count(kn.n - kn.k, kn.n) : null;
   const big = lp ? `Died at ${hoursText(status.lifetimeHours)}` : "Dead";
@@ -240,7 +244,7 @@ export function fate(x: FateInput) {
 /** plain counts of all launches at every grid hour with 5+ alive (never alive ones in n): B's and a survivor's curve */
 function plainCurve(curve: FateCurve | null): FatePoint[] {
   const drawn: FatePoint[] = [];
-  if (curve?.plain) for (const h of CURVE_HOURS) { const kn = curve.plain[h]; if (kn && kn[1] > 0 && kn[0] >= MIN_ALIVE) drawn.push({ hours: h, pct: kn[0] / kn[1], k: kn[0], n: kn[1] }); }
+  if (curve?.plain) for (const h of Object.keys(curve.plain).map(Number).filter(Number.isFinite).sort((a, b) => a - b)) { const kn = curve.plain[h]; if (kn && kn[1] > 0 && kn[0] >= MIN_ALIVE) drawn.push({ hours: h, pct: kn[0] / kn[1], k: kn[0], n: kn[1] }); }
   return drawn;
 }
 
@@ -281,11 +285,11 @@ function aliveFate(x: FateInput, base: Base, oldestDays: number) {
 
   /* A on its launchpad's curve: under 7 days, at a grid hour the curve still shows (5+ alive) */
   const lastShown = curve?.points.filter((p) => p.atRisk >= MIN_ALIVE).at(-1)?.hours ?? -1;
-  if (!survivor && lp && curve && age !== null && age < 168 && gridHourAt(age) <= lastShown) {
+  if (!survivor && lp && curve && age !== null && age < 168 && curveHourAt(curve.plain, age) <= lastShown) {
     const dl = dayLater(curve, age, name);
     const ever = curve.everAlivePct / 100;
     return {
-      state: "ALIVE" as const, view: "curve" as const, ...common, gridHour: gridHourAt(age),
+      state: "ALIVE" as const, view: "curve" as const, ...common, gridHour: curveHourAt(curve.plain, age),
       headline: { big: dl.count ? dl.count.text : "Too few yet", text: dl.text, share: `$SYM is alive at ${hoursText(age)}. ${dl.text}` } satisfies Headline,
       /* Kaplan–Meier of the launchpad's tokens that ever had a real market (survival / ever-alive share), 5+ alive */
       curve: ever > 0 ? lastShownPoints(curve).map((p): FatePoint => ({ hours: p.hours, pct: Math.min(1, p.survival / ever) })) : [],
@@ -302,7 +306,7 @@ function aliveFate(x: FateInput, base: Base, oldestDays: number) {
    * launchpad's launches lived this long, plain counts of all launches (never alive ones in n) */
   const placed = age ?? floor;
   if (lp && curve && placed !== null) {
-    const at = Math.min(168, gridHourAt(placed));
+    const at = Math.min(168, curveHourAt(curve.plain, placed));
     const kn = plainAt(curve.plain, at);
     const lived = kn ? count(kn.k, kn.n) : null;
     const long = at >= 168 ? "lived 7 days, the end of our curves" : "lived this long";
