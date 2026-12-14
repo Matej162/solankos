@@ -52,6 +52,8 @@ const HORIZONS = [1, 3, 6, 12, 24, 48, 72, 168];
 const BIN_FROM = [0, 5 / 60, 0.25, 1, 3, 6, 12, 24, 72, 168];
 /* Highlights card rows (12 December 2026): fill the card's height without growing it */
 const GAINERS = 7;
+/* Highlights "Top movers" default minimum 24 h volume (components/Movers.tsx, first threshold) */
+const MOVERS_MIN_VOLUME = 1e5;
 
 /** One Explore card: the whole card opens its page (stretched link); charts inside stay hoverable. */
 function Card({ href, kicker, action, info, grow = 1, basis = 300, children }: { href: string; kicker: string; action: string; info?: React.ReactNode; grow?: number; basis?: number; children: React.ReactNode }) {
@@ -139,7 +141,8 @@ export default async function OverviewPage() {
   const fastest = hl?.fastestList ?? (hl?.fastestDeath ? [hl.fastestDeath] : []);
 
   /* ---- Highlights: top gainers among the 150 most-traded memecoins (no token age: it would cost a call per coin) ---- */
-  const gainers = movers.filter((m) => m.h24 !== null).sort((a, b) => b.h24! - a.h24!).slice(0, GAINERS);
+  /* the same list as Highlights "Top movers" at its default (14 December 2026): 24 h volume of $100k or more */
+  const gainers = movers.filter((m) => m.h24 !== null && m.h24 > 0 && (m.volume ?? 0) >= MOVERS_MIN_VOLUME).sort((a, b) => b.h24! - a.h24!).slice(0, GAINERS);
 
   const w = wk?.current ?? null;
 
@@ -276,13 +279,14 @@ export default async function OverviewPage() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--down)" }}>Fastest death<Info text={hl ? `Measurement floor: a token needs ${hl.floorMinutes} traded minutes to count as alive, so no death before about ${hl.floorMinutes} min can be seen.` : "Measurement floor"} /></span>
-            {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{fmtHours(l.hours)}</span></div>))}
+            {/* a death under the measurement floor shows as the floor (14 December 2026, one rule with the Weekly report) */}
+            {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{hl && l.hours * 60 < hl.floorMinutes ? `~${hl.floorMinutes} min` : fmtHours(l.hours)}</span></div>))}
             {!fastest.length && <span className="ex-note">No death in today&apos;s sample.</span>}
           </div>
         </Card>
 
-        <Card href="/highlights" kicker="Highlights" action="Open highlights" info={`Top gainers in 24 h among the 150 most-traded Solana memecoins${asOf(movers) ? ` · ${asOf(movers)}` : ""}.`}>
-          <p className="ex-lead">{gainers[0] ? `${gainers[0].name} leads the most-traded Solana memecoins with ${gainers[0].h24! >= 0 ? "+" : ""}${gainers[0].h24!.toFixed(1)}% in 24 h.` : "Market data unavailable right now."}</p>
+        <Card href="/highlights" kicker="Highlights" action="Open highlights" info={`Top gainers in 24 h among the 150 most-traded Solana memecoins with at least $100k of 24 h volume, the same list as Top movers on Highlights${asOf(movers) ? ` · ${asOf(movers)}` : ""}.`}>
+          <p className="ex-lead">{gainers[0] ? `${gainers[0].name} leads the most-traded Solana memecoins ($100k+ volume) with ${gainers[0].h24! >= 0 ? "+" : ""}${gainers[0].h24!.toFixed(1)}% in 24 h.` : "Market data unavailable right now."}</p>
           <div style={{ display: "flex", flexDirection: "column" }}>
             {gainers.map((m) => (<div key={m.id} className="ex-life"><TokenLogo src={m.image} symbol={m.symbol} size={20} /><b>{m.name}</b><span>{m.symbol}</span><span className={`mono ${m.h24! >= 0 ? "up" : "down"}`}>{m.h24! >= 0 ? "+" : ""}{m.h24!.toFixed(1)}%</span></div>))}
           </div>

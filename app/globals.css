@@ -1007,7 +1007,9 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .seg-tip { flex: 1; display: flex; }
 .seg-tip > button { flex: 1; }
 /* foot: one line, links to CoinGecko */
-.powered { text-decoration: none; }
+/* centred and larger (14 December 2026, Matej, after Coinlee); hidden in the collapsed sidebar with the other foot text */
+.powered { text-decoration: none; display: block; text-align: center; font-size: 12.5px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.powered b { color: var(--text); font-weight: 600; }
 .powered:hover { color: var(--text); }
 /* straight left edge for the violet rail (rounded only on the right) */
 .nav-item:hover, .nav-item[data-active="true"] { border-radius: 3px 10px 10px 3px; }

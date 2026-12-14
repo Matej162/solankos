@@ -10,6 +10,7 @@ import { H, parseSpan, spanNote, spanText, type Span } from "./windows.ts";
  *
  *   npx tsx scripts/pulse/capture.ts                 the last 24 hours (run once a day)
  *   npx tsx scripts/pulse/capture.ts --backfill      days 1-7 before now, once (before the index empties, ~8-14 days)
+ *   ... --backfill --days 1                          only day 1 (24-48 h before now): the small first sample of seed.ts
  *   ... --span <from>/<to> --kind daily|catchup      one window in absolute UTC time (daily.ts, from 8 December 2026:
  *                                                    windows.ts plans them so they neither overlap nor leave holes)
  *   ... --dry-run                                    plan only: pages and sample sizes, no Token Info or OHLCV
@@ -145,7 +146,7 @@ async function readActivity(pool: { address: string; created_at: string }) {
 }
 
 const windows: CaptureWindow[] = backfill
-  ? [1, 2, 3, 4, 5, 6, 7].map((day) => ({ hourMin: 24 * day, hourMax: 24 * (day + 1) }))
+  ? [1, 2, 3, 4, 5, 6, 7].slice(0, args.includes("--days") ? Number(args[args.indexOf("--days") + 1]) : 7).map((day) => ({ hourMin: 24 * day, hourMax: 24 * (day + 1) }))
   : span ? [{ span }]
   : customWindow
     ? [{ hourMin: customWindow[0], hourMax: customWindow[1] }]

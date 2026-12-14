@@ -29,7 +29,7 @@ const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? 
 const age = (h: number | null) => (h === null ? "–" : h < 48 ? `${h.toFixed(0)} h` : `${(h / 24).toFixed(0)} d`);
 
 /** 24 h change of a pool: "new" when the pool is younger than 24 h (CoinGecko's 24 h change then starts mid-life). */
-const change = (p: PoolRow) => (p.ageHours !== null && p.ageHours < 24 ? <span style={{ color: "var(--text2)" }}>new</span> : p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24.toFixed(1)}%`);
+const change = (p: PoolRow) => (p.ageHours !== null && p.ageHours < 24 ? <span style={{ color: "var(--text2)" }}>new</span> : p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24 > -100 && p.change24 <= -99.95 ? p.change24.toFixed(2) : p.change24.toFixed(1)}%`);
 
 function PoolTable({ title, rows, more }: { title: string; rows: PoolRow[]; more?: Map<string, PoolRow[]> }) {
   return (
@@ -42,7 +42,7 @@ function PoolTable({ title, rows, more }: { title: string; rows: PoolRow[]; more
           {rows.map((p, i) => (
             <tr key={p.address} style={{ cursor: p.baseAddress ? "pointer" : "default" }}>
               <td style={{ color: "var(--dim)" }}>{i + 1}</td>
-              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}{more?.get(p.address)?.length ? <span className="mono pool-more" title={more.get(p.address)!.map((x) => `${x.name} · ${x.dex} · ${usd(x.volume24)}`).join(" | ")}>{`+${more.get(p.address)!.length} more pool${more.get(p.address)!.length > 1 ? "s" : ""}`}</span> : null}</span></td>
+              <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}{more?.get(p.address)?.length ? <span className="mono pool-more" title={more.get(p.address)!.map((x) => `${x.name} · ${x.dex} · ${usd(x.volume24)}${x.baseAddress !== p.baseAddress ? " · another token with the same name" : ""}`).join(" | ")}>{`+${more.get(p.address)!.length} more pool${more.get(p.address)!.length > 1 ? "s" : ""}`}</span> : null}</span></td>
               <td className="pool-dex">{p.dex}</td>
               <td>{usd(p.volume24)}</td>
               <td className={p.ageHours !== null && p.ageHours < 24 ? "" : p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{change(p)}</td>
@@ -69,9 +69,10 @@ export default async function HighlightsPage() {
   const medianDay = dailyN ? Math.round(sortedDaily[Math.floor(dailyN / 2)]) : null;
   const top10 = volume.slice(0, 10);
   /* the table shows one pool per token (its highest-volume pool); the token's other pools among these ten are "+N more
-   * pools" (9 December 2026); the sentence above still sums all ten pools */
+   * pools" (9 December 2026); the sentence above still sums all ten pools. One row per name too (14 December 2026,
+   * Matej): copies launched under the same name (two "Starknet / SOL" tokens) go into "+N more", marked as other tokens */
   const byToken = new Map<string, PoolRow[]>();
-  for (const p of top10) { const k = p.baseAddress ?? p.name; byToken.set(k, [...(byToken.get(k) ?? []), p]); }
+  for (const p of top10) { const k = p.name.split(" / ")[0].trim().toUpperCase(); byToken.set(k, [...(byToken.get(k) ?? []), p]); }
   const top10Tokens = [...byToken.values()].map((g) => g[0]);
   const morePools = new Map([...byToken.values()].map((g) => [g[0].address, g.slice(1)]));
   const stocks = top10.filter((p) => p.stock).length;

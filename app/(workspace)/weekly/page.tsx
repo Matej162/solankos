@@ -207,7 +207,7 @@ export default async function WeeklyPage() {
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <TokenLogo src={t.image} symbol={t.symbol} size={28} />
                     <span style={{ font: "600 22px/1 var(--font-geist), sans-serif" }}>{`$${t.symbol}`}</span>
-                    <span className={tone} style={{ font: "600 15px/1 var(--font-geist), sans-serif" }}>{tone === "up" ? (t.alive ? `${hrs(t.hours)} and still alive` : `lived ${hrs(t.hours)}`) : `dead at ${hrs(t.hours)}`}</span>
+                    <span className={tone} style={{ font: "600 15px/1 var(--font-geist), sans-serif" }}>{tone === "up" ? (t.alive ? `${hrs(t.hours)} and still alive` : `lived ${hrs(t.hours)}`) : t.hours * 60 < life!.floorMinutes ? `dead within about ${life!.floorMinutes} min` : `dead at ${hrs(t.hours)}`}</span>
                   </div>
                   <span style={{ font: "400 12.5px/1.4 var(--font-geist), sans-serif", color: "var(--muted)" }}>
                     {t.launchpad === "pump-fun" && t.graduated ? "pump.fun (graduated)" : launchpadName(t.launchpad)} · launched {d(t.createdAt)}

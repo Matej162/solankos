@@ -88,7 +88,7 @@ Daily capture (GitHub Actions, triggered by Vercel Cron)
 | `/news` | The News page: Solana and memecoin news. |
 | `/key` | The daily job: the month's remaining quota, which sets the day's call limit. |
 
-About 12,500 calls a day for the sample, plus a reserve so the Token report always works.
+About 12,500 calls a day for the sample, plus a daily reserve for the Token report.
 
 ---
 

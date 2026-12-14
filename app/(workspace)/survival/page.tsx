@@ -118,7 +118,7 @@ export default async function SurvivalPage() {
               lead={median !== null ? `Half of the new tokens that ever had a real market were dead within ${fmtHours(median)}.` : null} />
           </div>
           <div className="dz-block">
-            <div className="dz-block-head"><h3>Token life funnel</h3><Info text={`Bars on a log scale; the numbers in them are tokens, the shares are weighted by launches. Right column: share of the previous stage. A stage needs ${MIN_ALIVE} tokens alive. Graduation is not a stage: a graduated token can be dead.`} /><span className="mono">n={(fa?.launched ?? 0).toLocaleString("en-US")} launches</span></div>
+            <div className="dz-block-head"><h3>Token life funnel</h3><Info text={`Bars on a log scale. The numbers in them are tokens we saw alive at that age; fewer tokens have been watched for 3 or 7 days, so the counts fall faster than the shares, and their ratio is not the step’s survival. Both % columns are the same Kaplan–Meier estimate, weighted by launches: “of all launches”, and “of previous step” = that share divided by the one above it. A stage needs ${MIN_ALIVE} tokens alive. Graduation is not a stage: a graduated token can be dead.`} /><span className="mono">n={(fa?.launched ?? 0).toLocaleString("en-US")} launches</span></div>
             {fa && <p className="dz-lead">{`Of ${fa.launched.toLocaleString("en-US")} new tokens, ${sh(fa.stages.find((s) => s.id === "ever")?.pct)} ever had a real market.`}</p>}
             {fa && <FunnelBars launched={fa.launched} stages={fa.stages} />}
           </div>

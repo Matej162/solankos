@@ -9,7 +9,7 @@ import { IconCalendar, IconChart, IconClose, IconCurve, IconDice, IconGrid, Icon
 
 type Item = { href: string; label: string; icon: React.ReactNode };
 /* Every page has its own icon (3 December 2026). Order (14 December 2026, Matej): Overview, Token report, the launch
- * pages, Market and Highlights, a divider, then News and the Weekly report; Method and "What is Solankos?" stay below. */
+ * pages, Market and Highlights, a divider, then News and the Weekly report; Method and "About Solankos" stay below. */
 const DASHBOARDS: Item[] = [
   { href: "/", label: "Overview", icon: <IconGrid /> },
   { href: "/token", label: "Token report", icon: <IconSearch /> },
@@ -133,16 +133,16 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
           {/* open sidebar: the settings stand at the foot; collapsed: behind the gear (CSS decides, so the server render matches) */}
           <div className="settings-block">
             <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined} onClick={() => setOpen(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setOpen(false); }}>What is Solankos?</button></div>
+            <div className="foot-links"><Link href="/method" aria-current={path === "/method" ? "page" : undefined} onClick={() => setOpen(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setOpen(false); }}>About Solankos</button></div>
           </div>
           <button className="nav-item settings-gear" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-label="Settings"><span className="nav-icon"><IconSettings /></span><span className="nav-label">Settings</span><span className="side-tip" aria-hidden>Settings</span></button>
           {menu && (
             <div className="menu" role="menu">
               <Settings def={def} theme={theme} onDef={chooseDef} onTheme={chooseTheme} />
-              <div className="foot-links"><Link href="/method" onClick={() => setMenu(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setMenu(false); }}>What is Solankos?</button></div>
+              <div className="foot-links"><Link href="/method" onClick={() => setMenu(false)}>Method</Link><button onClick={() => { setIntroAgain(true); setMenu(false); }}>About Solankos</button></div>
             </div>
           )}
-          <a className="sidebar-foot-text powered" href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">Powered by CoinGecko</a>
+          <a className="sidebar-foot-text powered" href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">Powered by <b>CoinGecko</b></a>
         </div>
       </aside>
       <div className="main">
