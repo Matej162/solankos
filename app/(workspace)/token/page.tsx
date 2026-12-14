@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import { CheckToken } from "@/components/CheckToken";
 import { CopyButton } from "@/components/CopyButton";
-import { FateCard, type FateContext } from "@/components/FateCard";
+import { FateCard, HOLDERS_SMALL_START, type FateContext } from "@/components/FateCard";
 import { TokenLogo } from "@/components/TokenLogo";
 import { Faq } from "@/components/Faq";
 import { Info } from "@/components/Tooltip";
@@ -185,6 +185,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const lpName = fateLp ? dexName(fateLp) : null;
   const dayTrades = v.flow.h24.buys + v.flow.h24.sells;
   const hl = v.halfLife;
+  /* from a very small start a percentage misleads (15 December 2026): "1 → 518", as in the live signals */
   const holdersChange = v.holders && v.holders.chart.length > 1 ? { pct: v.holders.chart.at(-1)!.n / v.holders.chart[0].n - 1, days: Math.round((v.holders.chart.at(-1)!.t - v.holders.chart[0].t) / 86_400) } : null;
   const authority = (x: unknown) => (x === "no" || x === null ? "none" : x === "yes" ? "active" : null);
   const mint = authority(v.mint), freeze = authority(v.freeze);
@@ -194,9 +195,11 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
   const signedUsd = (n: number) => `${n < 0 ? "−" : "+"}${Math.abs(n) >= 100 && Math.abs(n) < 1000 ? `$${Math.round(Math.abs(n))}` : usd(Math.abs(n))}`;
   const grad = d.graduated;
   /* the chip under the name: launchpad and age; a graduate's route; no launch we can place: the oldest top pool's date */
-  const chip = grad ? `${lpName}${d.newPoolDex ? ` → ${dexName(d.newPoolDex)}` : ""} · ${d.ageHours !== null ? `${hrs(d.ageHours)} old` : "graduated"}`
+  /* an established token (15 December 2026, Matej): what makes it established, not its oldest pool's date */
+  const listing = f.state === "ESTABLISHED" && r.listing ? ["Listed on CoinGecko", r.listing.rank ? `rank #${int(r.listing.rank)}` : null, r.listing.marketCap ? `${usd(r.listing.marketCap)} market cap` : null].filter(Boolean).join(" · ") : null;
+  const chip = listing ? listing : grad ? `${lpName}${d.newPoolDex ? ` → ${dexName(d.newPoolDex)}` : ""} · ${d.ageHours !== null ? `${hrs(d.ageHours)} old` : "graduated"}`
     : known ? `${lpName ?? dexName(r.launch.dex)} · ${hrs(r.launch.ageHours)} old` : `oldest pool ${dayOf(r.launch.oldestAt)}`;
-  const chipWhy = known ? null : "The launch pool is not among the top pools CoinGecko lists, and old pools often carry the date CoinGecko re-indexed them. So there is no age and no launch curve to compare with; this is the date of the oldest top pool.";
+  const chipWhy = known || listing ? null : "The launch pool is not among the top pools CoinGecko lists, and old pools often carry the date CoinGecko re-indexed them. So there is no age and no launch curve to compare with; this is the date of the oldest top pool.";
   const ctx: FateContext = {
     sym, lpName, defName: defLabel(def),
     defBar: `$${DEFINITIONS[def].minVolumeUsd.toLocaleString("en-US")} volume and ${DEFINITIONS[def].minTrades} traded minutes`,
@@ -292,7 +295,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
             <>
               <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
                 <span className="tk2-num">{int(v.holders.count)}</span>
-                {holdersChange && <span className={`kpi-sub ${holdersChange.pct >= 0 ? "up" : "down"}`}>{`${holdersChange.pct >= 0 ? "+" : "−"}${Math.abs(holdersChange.pct * 100).toFixed(1)}% in ${holdersChange.days} d`}</span>}
+                {holdersChange && <span className={`kpi-sub ${holdersChange.pct >= 0 ? "up" : "down"}`}>{v.holders.chart[0].n < HOLDERS_SMALL_START ? `${int(v.holders.chart[0].n)}\u00a0→\u00a0${int(v.holders.chart.at(-1)!.n)} in ${holdersChange.days} d` : `${holdersChange.pct >= 0 ? "+" : "−"}${Math.abs(holdersChange.pct * 100).toFixed(1)}% in ${holdersChange.days} d`}</span>}
               </div>
               {holdersHistory && <HoldersLine points={v.holders.chart} label={`$${sym} holders per day`} />}
               {v.holders.dist.length > 0 && (
@@ -315,7 +318,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         <section className="panel panel-pad tk2-panel">
           <b>Liquidity</b>
           <div className="tk3-two">
-            <div className="tk2-stat"><span className="kicker">{onCurve ? "In bonding curve" : "Total, all pools"}</span><span className="tk2-num">{usd(v.liquidity)}</span></div>
+            <div className="tk2-stat"><span className="kicker" style={{ display: "inline-flex", alignItems: "center" }}>{onCurve ? "In bonding curve" : "Total, all pools"}{!onCurve && v.liquidityFrom !== "total" && <Info text={v.liquidityFrom === "poolsOverTotal" ? `CoinGecko's total for the token (${usd(v.liquidityTotal ?? 0)}) is less than its largest pool, so this is the sum of the top pools it lists.` : "CoinGecko gives no total for the token, so this is the sum of the top pools it lists."} />}</span><span className="tk2-num">{usd(v.liquidity)}</span></div>
             {r.fdvUsd ? <div className="tk2-stat"><span className="kicker">Liquidity / FDV</span><span className="tk2-num">{`${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%`}</span></div> : <span className="kpi-sub">no FDV from CoinGecko</span>}
           </div>
           {r.curveFilled !== null && (
@@ -328,9 +331,9 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
         </section>
         {tradersCard && v.traders && (
           <section className="panel panel-pad tk2-panel">
-            <b style={{ display: "inline-flex", alignItems: "center" }}>{`Top ${v.traders.n} trader${v.traders.n === 1 ? "" : "s"}`}<Info text="CoinGecko's top wallets by realized PnL. In profit: realized plus unrealized PnL above zero. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." /></b>
+            {/* 15 December 2026 (Matej): no "in profit": CoinGecko ranks these wallets by profit, so nearly all are in profit */}
+            <b style={{ display: "inline-flex", alignItems: "center" }}>{`Top ${v.traders.n} trader${v.traders.n === 1 ? "" : "s"} by realized profit`}<Info text="CoinGecko's top wallets for this token, ranked by realized profit. Fully exited: no balance left. Holds: balance as a share of the tokens it bought." /></b>
             <div className="tk3-two">
-              <div className="tk2-stat"><span className="kicker">In profit</span><span className="tk2-num">{`${v.traders.inProfit} of ${v.traders.n}`}</span></div>
               <div className="tk2-stat"><span className="kicker">Fully exited</span><span className="tk2-num">{`${v.traders.exited} of ${v.traders.n}`}</span></div>
             </div>
             <table className="table tk2-traders">
@@ -345,13 +348,13 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
       {!tradersCard && <div className="tk3-line"><b>Top traders</b><span>CoinGecko lists no top traders for this token.</span></div>}
       {v.holders && !holdersHistory && <div className="tk3-line"><b>Holders history</b><span>{`CoinGecko's daily holder count has no history for it yet. Count today: ${int(v.holders.count)} wallets.`}</span></div>}
       {onlyPool ? (
-        <div className="tk3-line"><b>Pools</b><span>{onCurve ? `Only the ${dexName(onlyPool.dex)} bonding curve so far.${onlyPool.dex === "pump-fun" ? " DEX pools appear after graduation." : ""}` : `Only one pool: ${onlyPool.name} on ${dexName(onlyPool.dex)}.`} <a className="tk2-pool-link" style={{ display: "inline" }} href={`https://www.geckoterminal.com/solana/pools/${onlyPool.address}`} target="_blank" rel="noopener">GeckoTerminal ↗</a></span></div>
+        <div className="tk3-line"><b>Pools</b><span>{onCurve ? `Only the ${dexName(onlyPool.dex)} bonding curve so far.${onlyPool.dex === "pump-fun" ? " DEX pools appear after graduation." : ""}` : `Only one pool: ${onlyPool.name} on ${dexName(onlyPool.dex)}.`} <a className="tk3-gt" href={`https://www.geckoterminal.com/solana/pools/${onlyPool.address}`} target="_blank" rel="noopener" aria-label={`${onlyPool.name} on GeckoTerminal (opens in a new tab)`}>GeckoTerminal ↗</a></span></div>
       ) : (
         <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div className="section-head"><h2 className="section-title" style={{ display: "inline-flex", alignItems: "center" }}>Pools<Info text="The token's top pools on Solana where it is the base token, read live from CoinGecko. Each row opens the pool on GeckoTerminal." /></h2></div>
+          <div className="section-head"><h2 className="section-title" style={{ display: "inline-flex", alignItems: "center" }}>Pools<Info text="The token's top pools on Solana where it is the base token, read live from CoinGecko. GeckoTerminal ↗ opens a pool there." /></h2></div>
           <div className="tbl-scroll"><table className="table tk2-pools" style={{ fontSize: 12.5 }}>
             <thead><tr><th>Pool</th><th>DEX</th><th>Liquidity</th><th>24h volume</th><th>24h trades</th></tr></thead>
-            <tbody>{r.pools.map((p) => (<tr key={p.address}><td><a className="tk2-pool-link" href={`https://www.geckoterminal.com/solana/pools/${p.address}`} target="_blank" rel="noopener" aria-label={`${p.name} on GeckoTerminal (opens in a new tab)`}><TokenLogo src={r.image} symbol={sym} size={18} />{p.name}<span className="tk2-ext" aria-hidden="true">↗</span></a></td><td style={{ textAlign: "left" }}>{dexName(p.dex)}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
+            <tbody>{r.pools.map((p) => (<tr key={p.address}><td><div className="tk2-pool-cell"><span className="tk2-pool-name"><TokenLogo src={r.image} symbol={sym} size={18} />{p.name}</span><a className="tk3-gt tk3-gt-sm" href={`https://www.geckoterminal.com/solana/pools/${p.address}`} target="_blank" rel="noopener" aria-label={`${p.name} on GeckoTerminal (opens in a new tab)`}>GeckoTerminal ↗</a></div></td><td style={{ textAlign: "left" }}>{dexName(p.dex)}</td><td>{usd(p.reserve)}</td><td>{usd(p.volume24)}</td><td>{p.tx24.toLocaleString("en-US")}</td></tr>))}</tbody>
           </table></div>
         </section>
       )}

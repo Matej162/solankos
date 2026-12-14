@@ -91,7 +91,7 @@ export function Ladder({ rows, head, lead, leadInfo, liquidity = {} }: { rows: L
                       <LaunchpadMark id={all ? "all" : l.launchpads[0]} />
                       <span>
                         <b>{all ? "All launches (weighted)" : launchpadName(l.launchpads[0])}</b>
-                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${few ? " · too few measured yet" : ""}`}{l.mixedEntry ? <Info text={`${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.`} /> : null}</span>
+                        <span className="mono">{`n=${big(l.measured)} measured of ${big(l.priced)}${few ? " · too few measured yet" : ""}`}<Info text={`Base: of the ${big(l.priced)} sampled launches with minute prices (fewer than all launches on Survival), ${big(l.measured)} traded in minutes 5–15, which sets the entry price these odds start from.${l.mixedEntry ? ` ${big(l.mixedEntry)} tokens graduated during minutes 4–15, so their entry price mixes the launch curve and the new pool; they are left out.` : ""}`} /></span>
                       </span>
                     </td>
                     {l.measured > 0 ? l.reached.map((r) => <Cell key={r.multiple} r={r} weighted={all} />) : <td colSpan={levels.length} className="od-line">no measured tokens yet</td>}

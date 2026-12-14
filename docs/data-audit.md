@@ -1,3 +1,5 @@
+> Working notes from development (dated). The app no longer shows SOL ETF data; see README for the current scope.
+
 # Revizija podatkov Solankos
 
 Stanje 4. 12. 2026, drugi krog: **samo dnevni zajemi** in **pravilo najmanj 5 živih** (prej istega dne: utež po straneh

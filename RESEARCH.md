@@ -1,3 +1,5 @@
+> Working notes from development (dated). The app no longer shows SOL ETF data; see README for the current scope.
+
 # Long Tail (CoinGecko API × Superteam): raziskava podatkov za Solano
 
 Stanje 1. 12. 2026. Vse številke so iz resničnih klicev s ključem Analyst (skripte v `scripts/`, odgovori v `out/`, ki ni

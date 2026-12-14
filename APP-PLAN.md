@@ -1,3 +1,5 @@
+> Working notes from development (dated). The app no longer shows SOL ETF data; see README for the current scope.
+
 # Solana Pulse: podatkovni model, API in selitev v oblak (2. 12. 2026)
 
 Jedro aplikacije je krivulja preživetja po launchpadu. Stranski panel kaže SOL ETF. Sled: Analytics.

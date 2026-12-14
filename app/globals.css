@@ -847,12 +847,9 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .tk2-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .tk2-chip { font-size: 12px; padding: 4px 9px; border-radius: 6px; background: var(--chip); color: var(--text2); }
 .tk2-warn { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 6px; color: var(--down); background: color-mix(in oklch, var(--down) 14%, transparent); }
-.tk2-pools tbody tr { position: relative; cursor: pointer; }
-.tk2-pools tbody tr:hover td { background: var(--chip); }
+.tk2-pools tbody tr { cursor: default; }
 .tk2-pool-link { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
-.tk2-pool-link::after { content: ""; position: absolute; inset: 0; }
 .tk2-ext { color: var(--dim); font-size: 11px; }
-.tk2-pools tbody tr:hover .tk2-ext { color: var(--acc); }
 .tk2-traders { font-size: 12px; width: 100%; table-layout: fixed; }
 .tk2-traders th, .tk2-traders td { padding-left: 4px; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk2-traders th:first-child, .tk2-traders td:first-child { width: 38%; }
@@ -1045,13 +1042,13 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .fc-lead { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .fc-lead-e { max-width: 760px; }
 .fc-kicker { font: 500 10.5px/1.2 var(--font-geist-mono), monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
-.fc-state { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.fc-state { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
 .fc-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--up); }
 .fc-dot[data-s="alive"] { box-shadow: 0 0 0 5px color-mix(in oklch, var(--up) 18%, transparent); }
 .fc-dot[data-s="dead"] { background: var(--down); }
 .fc-dot[data-s="never"] { background: transparent; border: 2px solid var(--muted); }
 .fc-dot[data-s="grad"] { background: var(--sol-gradient); }
-.fc-state-word { font-size: 15px; font-weight: 600; color: var(--text2); }
+.fc-state-word { font-size: 15px; font-weight: 600; color: var(--text2); min-width: 0; }
 .fc-main-a .fc-state-word, .fc-main-a .fc-state-age { font-size: 26px; letter-spacing: -0.02em; }
 .fc-state-word.up { color: var(--up); }
 .fc-state-word.down { color: var(--down); }
@@ -1206,6 +1203,7 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .fc-foot a { color: var(--acc); text-decoration: underline; text-underline-offset: 3px; }
 .fc-age figcaption { display: inline-flex; align-items: center; gap: 2px; }
 .tk-died { fill: var(--down); font-weight: 600; }
+.tk-grad { fill: oklch(0.8 0.17 160); font-weight: 600; }
 @media (max-width: 640px) { .fc-live-head { align-items: flex-start; } }
 .fc-dead-l { padding: 2px 6px; border-radius: 4px; background: color-mix(in oklch, var(--panel) 86%, transparent); }
 /* Token report: alive states (14 December 2026): today's value note, the graduate line, a label past the curve */
@@ -1243,3 +1241,27 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .dz-funnel-row { grid-template-columns: 110px minmax(0, 1fr) 56px 66px; }
 .dz-funnel-head span { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .dz-funnel-row { grid-template-columns: 82px minmax(0, 1fr) 44px 52px; } }
+
+/* Token report, 15 December 2026 (Matej): hover and tap on the fate curve; the marks' legend when they would not fit
+ * beside their lines (always on a phone) */
+.fc-hover { position: absolute; inset: 0; z-index: 2; cursor: crosshair; }
+.fc-hover-line { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--dim); pointer-events: none; }
+.fc-hover-dot { position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--text); border: 2px solid var(--panel); transform: translate(-50%, -50%); pointer-events: none; }
+.fc-hover-tip { position: absolute; transform: translate(10px, -50%); display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font: 500 11px/1.3 var(--font-geist-mono), monospace; color: var(--text2); white-space: nowrap; pointer-events: none; z-index: 3; }
+.fc-hover-tip[data-flip] { transform: translate(calc(-100% - 10px), -50%); }
+.fc-hover-tip b { color: var(--text); font-weight: 600; }
+.fc-marks { display: none; list-style: none; margin: 8px 0 0; padding: 0; flex-direction: column; gap: 4px; font: 500 11px/1.35 var(--font-geist-mono), monospace; color: var(--text2); }
+.fc-marks[data-always] { display: flex; }
+.fc-marks li { display: flex; align-items: center; gap: 8px; }
+.fc-marks i { flex: none; width: 0; height: 14px; border-left: 1px dashed color-mix(in oklch, var(--acc) 75%, transparent); }
+.fc-marks i[data-g] { border-left-color: oklch(0.8 0.17 160 / 0.85); }
+.fc-count-line { display: inline-flex; align-items: center; gap: 2px; font: 400 11.5px/1.4 var(--font-geist-mono), monospace; color: var(--text2); }
+@media (max-width: 640px) { .fc-marks { display: flex; } }
+
+/* GeckoTerminal only on an explicit button (15 December 2026, Matej): before, a stretched link on the pools line covered
+ * the whole report, the fate card included */
+.tk3-gt { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--text); font-size: 12px; text-decoration: none; white-space: nowrap; }
+.tk3-gt:hover { border-color: var(--acc); color: var(--acc); }
+.tk3-gt-sm { margin-top: 4px; padding: 2px 7px; font-size: 11px; }
+.tk2-pool-name { display: flex; align-items: center; gap: 8px; }
+.tk2-pool-cell { display: flex; flex-direction: column; align-items: flex-start; }

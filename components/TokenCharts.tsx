@@ -22,7 +22,7 @@ import { LIFE_MIN_POINTS, priceText } from "@/lib/core/token-metrics";
 const when = (t: number) => new Date(t * 1000).toUTCString().slice(5, 22) + " UTC";
 
 type Candle = { t: number; close: number; volume: number };
-export type LifeView = { step: number; start: number; end: number; ended: boolean; diedAt: number | null; from: "launch" | "graduation"; source: "minutes" | "hours"; points: Candle[] };
+export type LifeView = { step: number; start: number; end: number; ended: boolean; diedAt: number | null; graduatedAt?: number | null; from: "launch" | "graduation"; source: "minutes" | "hours"; points: Candle[] };
 const RANGE_LABEL = { LIFE: "life", "7D": "last 7 days", "30D": "last 30 days", ALL: "all time" } as const;
 type ChartRange = keyof typeof RANGE_LABEL;
 const STEP_WORDS: Record<number, string> = { 60: "1 min", 300: "5 min", 900: "15 min", 1800: "30 min", 3600: "hour", 14_400: "4 h", 86_400: "day" };
@@ -76,7 +76,8 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
   const line = points.map((p, i) => (i === 0 ? `M${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}` : `${isLife ? `L${x(p.t).toFixed(1)},${y(points[i - 1].close).toFixed(1)}` : ""}L${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}`)).join("") + (isLife && points.length ? `L${x(life!.end).toFixed(1)},${y(points.at(-1)!.close).toFixed(1)}` : "");
   const bw = Math.max(1, plotW / slots - 1);
   const total = H + gap + VH + 18;
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  /* pointer events (15 December 2026): a mouse, and a tap or a drag on a phone */
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     const mx = ((e.clientX - r.left) / r.width) * width, my = e.clientY - r.top;
     if (!points.length || mx < pad.l || mx > width - pad.r || my > H + gap + VH) { setHover(null); return; }
@@ -88,6 +89,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
   const stepWords = STEP_WORDS[step] ?? `${Math.round(step / 60)} min`;
   const over = isLife && life!.ended;
   const died = isLife && life!.diedAt !== null ? life!.diedAt : null;
+  const gradAt = isLife && life!.graduatedAt != null ? life!.graduatedAt : null;
   const axisNote = isLife ? `price and volume per ${stepWords}, ${life!.source === "minutes" ? "its own pools" : "top pool"}` : range === "7D" ? "volume per hour · brighter = last 72 h used for the half-life" : range === "30D" ? "price and volume per 4 h, top pool" : "price and volume per day, top pool";
   const day = (t: number) => new Date(t * 1000).toUTCString().slice(5, 16);
   /* a phone: the caption goes under the chart (it would run into "7d ago" and "now"), the tooltip stays in the card */
@@ -96,7 +98,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
   const month1 = (t: number) => new Date(t * 1000).toLocaleString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
   const lifeWords = life ? (life.ended ? `${life.from} to last trade` : `${life.from} to now, ${span(life.end - life.start)}`) : "";
   const label = isLife ? `life, ${lifeWords}` : range === "ALL" && all && all.length ? `since ${month1(all[0].t)} (top pool)` : RANGE_LABEL[range];
-  const infoText = isLife ? `${info} Life: the token's own trades from ${life!.from} ${over ? "to a little past its last trade" : "to now"}, from candles this report already read, about 100–300 points.${died ? " The mark is where it died by the definition: its last 24 h window with enough volume and traded minutes; the time after it is dimmed." : ""}` : range === "ALL" ? `${info} ALL is the history of the largest pool, not of the token: it starts when that pool was created, or when CoinGecko re-indexed it, so an older token may have traded earlier in other pools.` : info;
+  const infoText = isLife ? `${info} Life: the token's own trades from ${life!.from} ${over ? "to a little past its last trade" : "to now"}, from candles this report already read, about 100–300 points.${gradAt !== null ? " The green line is where it graduated to its new pool." : ""}${died ? " The mark is where it died by the definition: its last 24 h window with enough volume and traded minutes; the time after it is dimmed." : ""}` : range === "ALL" ? `${info} ALL is the history of the largest pool, not of the token: it starts when that pool was created, or when CoinGecko re-indexed it, so an older token may have traded earlier in other pools.` : info;
   const tipWhen = (t: number) => (range === "ALL" ? day(t) : isLife ? `${when(t)} · ${span(Math.max(0, t - life!.start))} after ${life!.from}` : when(t));
   return (
     /* the measured box is always there (the chart itself mounts later for ALL), so its width is right after loading */
@@ -110,7 +112,7 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
         : points.length < LIFE_MIN_POINTS ? <p className="tk2-empty">{range === "7D" ? "Too few trades in the last 7 days for a chart." : range === "30D" ? "Too few trades in the last 30 days for a chart." : "Too few daily candles for this pool for a chart."}</p>
         : (
           <div style={{ position: "relative" }}>
-            <svg className="chart-svg" viewBox={`0 0 ${width} ${total}`} height={total} role="img" aria-label={`$${sym} price and volume, ${label}${died ? `, died ${span(died - life!.start)} after ${life!.from}` : ""}`} onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
+            <svg className="chart-svg" viewBox={`0 0 ${width} ${total}`} height={total} role="img" aria-label={`$${sym} price and volume, ${label}${died ? `, died ${span(died - life!.start)} after ${life!.from}` : ""}`} style={{ touchAction: "pan-y" }} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={(e) => { if (e.pointerType === "mouse") setHover(null); }}>
               <defs><linearGradient id="tk-pv" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#9945FF" /><stop offset="1" stopColor="#14F195" /></linearGradient></defs>
               {[hi, (hi + lo) / 2, lo].map((v) => (<g key={v}><line x1={pad.l} x2={width - pad.r} y1={y(v)} y2={y(v)} stroke="var(--grid)" /><text className="chart-axis" x={width - pad.r + 6} y={y(v) + 3.5}>{priceText(v)}</text></g>))}
               <path d={`${line}L${x(isLife ? life!.end : points.at(-1)!.t).toFixed(1)},${H}L${x(points[0].t).toFixed(1)},${H}Z`} fill="url(#tk-pv)" opacity={0.1} />
@@ -120,6 +122,12 @@ export function PriceVolume({ week, month, pool, fitFrom, fitTo, sym, info, ageH
                 const bright = range !== "7D" || (p.t >= fitFrom && p.t < fitTo);
                 return <rect key={p.t} x={x(p.t) - bw / 2} y={H + gap + VH - h} width={bw} height={h} rx={1} fill="var(--acc)" opacity={bright ? 0.85 : 0.3} />;
               })}
+              {gradAt !== null && <>
+                <line x1={x(gradAt)} x2={x(gradAt)} y1={pad.t - 6} y2={H + gap + VH} stroke="oklch(0.8 0.17 160)" strokeDasharray="4 3" strokeWidth={1.2} />
+                {/* the label only inside the life (a pump.fun graduate's life starts at graduation, and the axis says so); it sits
+                 * low and on the far side of the death line, so the two never meet */}
+                {gradAt > t0 + 60 && <text className="chart-axis tk-grad" x={x(gradAt) + (died !== null && died > gradAt && x(died) - x(gradAt) < 80 ? -6 : 6)} y={H - 8} textAnchor={died !== null && died > gradAt && x(died) - x(gradAt) < 80 ? "end" : "start"}>graduated</text>}
+              </>}
               {died !== null && <>
                 <rect x={x(died)} y={pad.t - 6} width={Math.max(0, width - pad.r - x(died))} height={H + gap + VH - pad.t + 6} fill="var(--panel)" opacity={0.62} />
                 <line x1={x(died)} x2={x(died)} y1={pad.t - 6} y2={H + gap + VH} stroke="var(--down)" strokeDasharray="4 3" strokeWidth={1.2} />
@@ -161,8 +169,8 @@ export function HoldersLine({ points, label }: { points: Array<{ t: number; n: n
   return (
     <div ref={ref} style={{ position: "relative" }}>
       <svg className="chart-svg" viewBox={`0 0 ${width} ${H}`} height={H} role="img" aria-label={label} tabIndex={0}
-        onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))); }}
-        onMouseLeave={() => setHover(null)} onFocus={() => setHover(points.length - 1)} onBlur={() => setHover(null)}>
+        style={{ touchAction: "pan-y" }} onPointerMove={(e: React.PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))))); }} onPointerDown={(e: React.PointerEvent<SVGSVGElement>) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width) * (points.length - 1))))); }}
+        onPointerLeave={(e) => { if (e.pointerType === "mouse") setHover(null); }} onFocus={() => setHover(points.length - 1)} onBlur={() => setHover(null)}>
         <path d={points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.n).toFixed(1)}`).join("")} fill="none" stroke="var(--acc)" strokeWidth={2} strokeLinejoin="round" />
         {hp && <circle cx={x(hover!)} cy={y(hp.n)} r={4} fill="var(--acc)" stroke="var(--panel)" strokeWidth={2} />}
       </svg>

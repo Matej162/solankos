@@ -1364,7 +1364,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
     };
     /* v2 layout (9 December 2026): every card always there, in this order; the status word once (the Status KPI) */
     /* v3 (13 December 2026): Details in this order; price and buy / sell side by side (a one-line module when empty) */
-    const ORDER = [/>Price and volume/, /Buy \/ sell pressure/, />Holders</, />Liquidity</, />Top (?:\d+ )?traders?</, />Pools</];
+    const ORDER = [/>Price and volume/, /Buy \/ sell pressure/, />Holders</, />Liquidity</, />Top (?:\d+ )?traders?(?: by realized profit)?</, />Pools</];
     /* Token report v2 (9 December 2026), checked independently on the same live page:
      * - volume half-life: the base-token top pools by 24 h volume (the first, plus any with >= 5% of the total, at most
      *   2), their hourly candles added up by hour, the last 72 complete hours with trades; a least-squares slope of
@@ -1411,7 +1411,8 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       if (bad) wrong.push(`${name} is "Dead" though ${active.attributes.name} traded $${Math.round(Number(active.attributes.volume_usd.h24)).toLocaleString("en-US")} in 24 h`);
       /* launch not known → the chip under the name says "oldest pool …", no age in hours; known → "… old" */
       const chip = html.match(/tk3-chip-t">([^<]+)</)?.[1] ?? "";
-      const ageCard = /^oldest pool \d/.test(chip) ? "Oldest pool" : / old$/.test(chip) ? "Age" : isGrad && /graduated$/.test(chip) ? "Graduated" : "none";
+      /* an established token shows what makes it established (15 December 2026): "Listed on CoinGecko · rank #…" */
+      const ageCard = /^Listed on CoinGecko/.test(chip) ? "Listed" : /^oldest pool \d/.test(chip) ? "Oldest pool" : / old$/.test(chip) ? "Age" : isGrad && /graduated$/.test(chip) ? "Graduated" : "none";
       /* the fate state against what the pools say (14 December 2026, "How we label a token"): a graduate that is dead or
        * never alive is D, an alive one is A, a survivor or E; alive with no launch to place: E past 30 days with a coin
        * page, a survivor past 7 days, else A; a young live token of a sampled launchpad is A; never "Outside our curves" */
@@ -1424,19 +1425,19 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       if (!ageKnown && status === "Alive" && !isGrad && state !== expectNoLaunch) wrong.push(`${name}: no launch to place, alive, oldest pool ${Math.round(oldestH)} h${coinPage ? ", coin page" : ""}, but the fate card is ${state} (expected ${expectNoLaunch})`);
       if (youngSampled && status === "Alive" && state !== "ALIVE") wrong.push(`${name}: young and alive on a sampled launchpad, but the fate card is ${state}`);
       if (/Outside our curves|Older than our curves reach/.test(html)) wrong.push(`${name}: still says "Outside our curves"`);
-      const small = html.includes("What happened to similar tokens in our sample. Not a forecast.");
-      if (state !== "none" && !small) wrong.push(`${name}: fate card without "Not a forecast."`);
+      const small = html.includes("A record of similar tokens, not a forecast");
+      if (state !== "none" && !small) wrong.push(`${name}: fate card without "A record of similar tokens, not a forecast"`);
       if (!["ALIVE", "SURVIVOR"].includes(state) && html.includes("How tokens like this one did")) wrong.push(`${name}: a trait list outside an alive state`);
-      if (["ALIVE", "SURVIVOR"].includes(state) && !html.includes("live, not measured against outcomes")) wrong.push(`${name}: live signals without their label`);
+      if (["ALIVE", "SURVIVOR"].includes(state) && !html.includes("Right now · not part of our survival math")) wrong.push(`${name}: live signals without their label`);
       /* 14 December 2026: a graduate's status is not mixed with its curve; B's axis is fitted and says so; C names $ */
-      if (state === "GRADUATED" && (/ · left the /.test(html) || !/fc-state-word">Graduated · /.test(html))) wrong.push(`${name}: graduate's status line not "Graduated · …"`);
+      if (state === "GRADUATED" && (/ · left the /.test(html) || !/fc-state-word">Graduated to /.test(html))) wrong.push(`${name}: graduate's status line not "Graduated to …"`);
       if (state === "DEAD" && html.includes("fc-plot-b") && !html.includes("% of all launches still alive")) wrong.push(`${name}: B curve without its axis label`);
       if (state === "NEVER_ALIVE" && /reached \d[\d,]* volume/.test(html)) wrong.push(`${name}: definition without "$"`);
       /* the price chart is the token's life (young, dead or never alive), never a chart of two points */
       const lifeChart = html.includes("Price and volume, life, "), lifeLine = /Too few trades for a chart|CoinGecko returns no traded candles/.test(html);
       if (["DEAD", "NEVER_ALIVE"].includes(state) && ageKnown && !lifeChart && !lifeLine) wrong.push(`${name}: ${state} but the price chart is not its life`);
       if (state === "DEAD" && lifeChart && !html.includes("died · ")) wrong.push(`${name}: life chart without the death mark`);
-      const badAge = ageKnown ? !["Age", "Graduated"].includes(ageCard) : !(ageCard === "Oldest pool" || (isGrad && ageCard === "Graduated")) || /last real trade \d/.test(html);
+      const badAge = ageCard === "Listed" ? state !== "ESTABLISHED" : ageKnown ? !["Age", "Graduated"].includes(ageCard) : !(ageCard === "Oldest pool" || (isGrad && ageCard === "Graduated")) || /last real trade \d/.test(html);
       if (badAge) wrong.push(`${name}: launch ${ageKnown ? "known" : "not known"} (oldest top pool ${oldestDex}${isGrad ? `, graduated, completed_at ${lpd?.completed_at ?? "none"}` : ""}) but the page shows "${ageCard}"`);
       /* buys and sells: the page's four windows against the pools' own counts, read after the page (no trade in 24 h: one line) */
       const sums = Object.fromEntries(["m5", "h1", "h6", "h24"].map((w) => [w, own.reduce((a, p) => ({ buys: a.buys + Number(p.attributes.transactions?.[w]?.buys ?? 0), sells: a.sells + Number(p.attributes.transactions?.[w]?.sells ?? 0) }), { buys: 0, sells: 0 })]));

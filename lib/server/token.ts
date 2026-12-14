@@ -110,7 +110,7 @@ export async function tokenReport(address: string, def: Def) {
   const [reads, hourly, market] = await Promise.all([
     Promise.all(minuteReads.map(([p, pages]) => minutesOf(p, launch.createdAt, pages, get))),
     Promise.all(hourPools.map((p, k) => get<{ data?: { attributes?: { ohlcv_list?: number[][] } } }>(`/onchain/networks/solana/pools/${p.address}/ohlcv/hour`, { aggregate: 1, limit: k === 0 ? 1000 : 168, currency: "usd" }))),
-    coinId ? get<Array<{ ath?: number | null; ath_date?: string | null }>>("/coins/markets", { vs_currency: "usd", ids: coinId }) : Promise.resolve(null),
+    coinId ? get<Array<{ ath?: number | null; ath_date?: string | null; market_cap?: number | null; market_cap_rank?: number | null }>>("/coins/markets", { vs_currency: "usd", ids: coinId }) : Promise.resolve(null),
   ]);
   const merged = new Map<number, Minute>();
   for (const r of reads) for (const m of r.minutes) {
@@ -213,13 +213,18 @@ export async function tokenReport(address: string, def: Def) {
       else { e.volume += m.volume; if (m.t > e.last) { e.close = m.close; e.last = m.t; } }
     }
     /* ended: the life ends before now (the page says "to last trade"); decided here, not in the browser's clock */
-    return { step, start, end, ended: end < now - 600, diedAt, from: graduated ? "graduation" as const : "launch" as const, source: fromMinutes ? "minutes" as const : "hours" as const,
+    /* graduation on the Life chart (15 December 2026): a pump.fun graduate's life starts at graduation (its clock here);
+     * another launchpad's graduate is read from its launch pool, so its graduation falls inside the life */
+    const graduatedAt = graduated ? start : graduation && completedAt !== null && completedAt > start && completedAt < end ? completedAt : null;
+    return { step, start, end, ended: end < now - 600, diedAt, graduatedAt, from: graduated ? "graduation" as const : "launch" as const, source: fromMinutes ? "minutes" as const : "hours" as const,
       points: [...by.values()].sort((x, y) => x.t - y.t).map(({ t, close, volume }) => ({ t, close, volume })) };
   })() : null;
 
   const report = {
     address, def,
     name: plainText(String(t.name ?? i.name ?? "")), symbol: plainText(String(t.symbol ?? i.symbol ?? "")), image: (i.image_url as string) ?? null,
+    /* listed on CoinGecko (the coins/markets call above, no extra call): rank and market cap, for an established token */
+    listing: coinId && market?.[0] ? { rank: market[0].market_cap_rank ?? null, marketCap: market[0].market_cap ?? null } : null,
     priceUsd: t.price_usd ? Number(t.price_usd) : null, fdvUsd: t.fdv_usd ? Number(t.fdv_usd) : null, coingeckoId: (i.coingecko_coin_id as string) ?? null,
     launch: { pool: launch.address, dex: launch.dex, createdAt: launch.createdAt, ageHours, launchpadId, known: found.known, oldestAt },
     pools: pools.slice(0, 5),
@@ -290,7 +295,13 @@ export async function tokenReport(address: string, def: Def) {
           dist: holderShares(dist),
         } : null,
         mint: i.mint_authority ?? null, freeze: i.freeze_authority ?? null,
-        liquidity: t.total_reserve_in_usd ? Number(t.total_reserve_in_usd) : pools.reduce((a, p) => a + p.reserve, 0),
+        /* CoinGecko's total, unless it is below the largest single pool it lists (seen on 14 December 2026): then the sum
+         * of the listed pools, and the page says so */
+        ...(() => {
+          const listed = pools.reduce((a, p) => a + p.reserve, 0), largest = Math.max(0, ...pools.map((p) => p.reserve));
+          const total = t.total_reserve_in_usd ? Number(t.total_reserve_in_usd) : null;
+          return total !== null && total >= largest ? { liquidity: total, liquidityFrom: "total" as const } : { liquidity: listed, liquidityFrom: total === null ? "pools" as const : "poolsOverTotal" as const, liquidityTotal: total };
+        })(),
         traders: topTraders?.data?.attributes?.traders?.length ? tradersSummary(topTraders.data.attributes.traders) : null,
       };
     })(),

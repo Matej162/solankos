@@ -4,6 +4,7 @@ import { dexName } from "@/lib/core/pools";
 import { gridLabel } from "@/lib/core/outlook";
 import type { TraitRow } from "@/lib/core/token-traits";
 import { Info } from "@/components/Tooltip";
+import { FateHover } from "@/components/FateHover";
 
 /**
  * Token report v3, the fate card (13 December 2026, Matej; design/SP Token Report v3): what usually happened to tokens
@@ -70,16 +71,22 @@ function Axes({ mobileTicks = true, top = null }: { mobileTicks?: boolean; top?:
   );
 }
 
+/* the curve's details, in its "i" (15 December 2026): method, n and definition */
+const curveInfo = (c: FateContext, sample: { launches: number; everAlive: number | null }) =>
+  `Kaplan–Meier survival of ${c.lpName} tokens that ever had a real market${sample.everAlive !== null ? ` (${int(sample.everAlive)} of ${int(sample.launches)} sampled launches${c.sampleSpan ? `, ${c.sampleSpan}` : ""})` : ""}, in 100 at each age from launch. ${c.defName} definition: ${c.defBar} in a 24 h window. Drawn only while 5 or more tokens are alive.`;
+
 function Foot() {
-  return <div className="fc-foot">What happened to similar tokens in our sample. Not a forecast. <Link href="/method">How we measure</Link></div>;
+  return <div className="fc-foot">A record of similar tokens, not a forecast · <Link href="/method">How we measure</Link></div>;
 }
 
 /* A: alive (and a survivor: the same layout, past the curve) */
 type AliveF = Exclude<Fate, { state: "DEAD" | "NEVER_ALIVE" | "GRADUATED" | "ESTABLISHED" }>;
 function StateLine({ f, c }: { f: AliveF; c: FateContext }) {
+  /* a survivor's status is its headline ("Survivor · 13+ days"), so no second status line (15 December 2026) */
+  if (f.state === "SURVIVOR") return null;
   const age = f.ageHours;
   return (
-    <div className="fc-state"><i className="fc-dot" data-s="alive" /><span className="fc-state-word up">{f.state === "SURVIVOR" ? "Survivor" : "Still alive"}</span>
+    <div className="fc-state"><i className="fc-dot" data-s="alive" /><span className="fc-state-word up">Still alive</span>
       <span className="fc-state-age">{age !== null ? `· ${hoursText(age)} old` : "ageText" in f ? `· ${f.ageText} old` : c.oldestPool ? `· oldest pool ${c.oldestPool}` : ""}</span><Info text={LABEL_RULE} /></div>
   );
 }
@@ -103,7 +110,15 @@ function OnCurve({ f, c }: { f: Extract<AliveF, { view: "curve" }>; c: FateConte
   const future = here && last ? `${steps(pts, f.gridHour)} L${(X(last.hours) * 10).toFixed(1)} 1000 L${(X(f.gridHour) * 10).toFixed(1)} 1000 Z` : "";
   const half = hl.kind === "within" ? f.gridHour + hl.approx : null;
   const later = dl.count && dl.to !== null ? dl.to : null;
-  const close = half !== null && later !== null && Math.abs(X(half) - X(later)) < 22;
+  /* the two marks (15 December 2026, Matej): each label beside its own line, never across the other one. With both, the
+   * left one opens to the left and the right one to the right; when there is no room for that, and always on a phone,
+   * they go one under the other below the chart */
+  const marks = [
+    half !== null ? { h: half, g: false, text: `half of them gone by ~${aboutHours(half)}`, lines: [`half of them gone`, `by ~${aboutHours(half)} of age`] } : null,
+    later !== null ? { h: later, g: true, text: `${gridLabel(later)} · ${dl.count!.text} left`, lines: [`${gridLabel(later)} · ${dl.count!.text}`, "of them left"] } : null,
+  ].filter((m) => m !== null).sort((a, b) => a.h - b.h);
+  const fits = marks.length < 2 || (X(marks[0].h) >= 24 && X(marks[1].h) <= 78);
+  const flipOf = (k: number) => (marks.length === 2 ? k === 0 : X(marks[k].h) > 62);
   return (
     <div className="fc-main fc-main-a">
       <div className="fc-lead">
@@ -117,7 +132,7 @@ function OnCurve({ f, c }: { f: Extract<AliveF, { view: "curve" }>; c: FateConte
           <span className="fc-half-v">{hl.kind === "within" ? `~${aboutHours(Math.max(hl.approx, 1 / 60))}` : "–"}</span>
           <span className="fc-half-t">{nb(hl.text)}</span>
         </div>
-        <span className="fc-note">{`${dl.count ? `${int(dl.count.k)} of ${int(dl.count.n)} tokens · ` : ""}${c.lpName} launches${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · ${c.defName} definition · a record, not a forecast`}</span>
+        <span className="fc-note">{`${dl.count ? `${int(dl.count.k)} of ${int(dl.count.n)} tokens · ` : ""}${c.lpName} launches${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · ${c.defName} definition`}</span>
       </div>
       <figure className="fc-fig">
         <figcaption className="fc-figcap"><b>{`${c.lpName} survival curve`}</b><span>still alive at each age, in 100 that ever had a real market</span></figcaption>
@@ -130,12 +145,18 @@ function OnCurve({ f, c }: { f: Extract<AliveF, { view: "curve" }>; c: FateConte
               <path d={steps(pts)} fill="none" stroke="var(--dim)" strokeWidth={1.5} strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
               {here && <path d={steps(pts, f.gridHour)} fill="none" stroke="url(#fc-a)" strokeWidth={3} vectorEffect="non-scaling-stroke" />}
             </svg>
-            {half !== null && <><i className="fc-vline fc-desk" style={{ left: `${X(half)}%` }} /><span className="fc-mark fc-desk" data-flip={X(half) > 62 || undefined} style={{ left: `${X(half)}%`, top: close ? 46 : 6 }}>{`half of them gone`}<br />{`by ~${aboutHours(half)} of age`}</span></>}
-            {later !== null && <><i className="fc-vline fc-vline-g" style={{ left: `${X(later)}%` }} /><span className="fc-mark" data-flip={X(later) > 62 || undefined} style={{ left: `${X(later)}%`, top: 6 }}>{`${gridLabel(later)} · ${dl.count!.text}`}<br />of them left</span></>}
+            {marks.map((m, k) => (
+              <span key={m.text}>
+                <i className={`fc-vline${m.g ? " fc-vline-g" : ""}`} style={{ left: `${X(m.h)}%` }} />
+                {fits && <span className="fc-mark fc-desk" data-flip={flipOf(k) || undefined} style={{ left: `${X(m.h)}%`, top: 6 }}>{m.lines[0]}<br />{m.lines[1]}</span>}
+              </span>
+            ))}
             {here && <><i className="fc-here" style={{ left: `${X(age)}%`, top: `${Y(here.pct)}%` }} /><span className="fc-here-l" style={{ left: `${X(age)}%`, top: `${Y(here.pct)}%` }}>{`this token · ${hoursText(age)}`}</span></>}
+            <FateHover points={pts} unit="in100" />
           </div>
         ) : <p className="fc-empty">Too few tokens alive long enough for a curve yet.</p>}
-        <span className="fc-count">{`Shaded: what happened next · Kaplan–Meier, ${c.lpName} tokens that ever had a real market${f.sample.everAlive !== null ? ` (${int(f.sample.everAlive)} of ${int(f.sample.launches)} launches)` : ""} · drawn while 5+ are alive`}</span>
+        {marks.length > 0 && <ul className="fc-marks" data-always={!fits || undefined}>{marks.map((m) => <li key={m.text}><i data-g={m.g || undefined} />{m.text}</li>)}</ul>}
+        <span className="fc-count-line">The shaded part shows what happened next to tokens that were alive at this token&apos;s age.<Info text={curveInfo(c, f.sample)} /></span>
       </figure>
     </div>
   );
@@ -147,31 +168,31 @@ function PastCurve({ f, c }: { f: Extract<AliveF, { view: "past" }>; c: FateCont
   const pts = f.curve, last = pts.at(-1);
   const inside = last && f.livedAt < last.hours ? pts.find((p) => p.hours === f.livedAt) : undefined;
   const end = inside ?? last;
-  const top = niceTop(pts);
   return (
     <div className="fc-main fc-main-a fc-main-past">
       <div className="fc-lead">
         <span className="fc-kicker">What usually happens to a token like this</span>
         <StateLine f={f} c={c} />
         <div className="fc-headline">
-          <span className="fc-big fc-grad">{f.headline.big}</span>
+          <span className="fc-big fc-grad">{f.headline.big}{f.state === "SURVIVOR" && <Info text={LABEL_RULE} />}</span>
           <p className="fc-sentence">{nb(f.headline.text)}</p>
         </div>
-        <span className="fc-note">{`${f.lived ? `${int(f.lived.k)} of ${int(f.lived.n)} ` : ""}${c.lpName} launches${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · ${c.defName} definition · a record, not a forecast`}</span>
+        <span className="fc-note">{`${f.lived ? `${int(f.lived.k)} of ${int(f.lived.n)} ` : ""}${c.lpName} launches${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · ${c.defName} definition`}</span>
       </div>
       {pts.length >= 2 && end && (
         <figure className="fc-fig">
-          <figcaption className="fc-figcap"><b>{`${c.lpName} survival curve`}</b><span>{`% of all launches still alive · axis to ${pctLabel(top)}`}</span></figcaption>
-          <div className="fc-plot fc-plot-b">
-            <Axes top={top} />
-            <svg role="img" aria-label={`Share of all ${c.lpName} launches still alive at each age; ${c.sym} ${inside ? `is at ${f.ageText}` : `is past the curve's end at ${gridLabel(end.hours)}`}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" className="fc-svg">
+          <figcaption className="fc-figcap"><b>{`${c.lpName} survival curve`}</b><span>still alive at each age, in 100 that ever had a real market</span></figcaption>
+          <div className="fc-plot fc-plot-a">
+            <Axes />
+            <svg role="img" aria-label={`${c.lpName} survival curve of tokens that ever had a real market; ${c.sym} ${inside ? `is at ${f.ageText}` : `is past the curve's end at ${gridLabel(end.hours)}`}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" className="fc-svg">
               <defs><linearGradient id="fc-p" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#9945FF" /><stop offset="1" stopColor="#14F195" /></linearGradient></defs>
-              <path d={steps(pts, 0, top)} fill="none" stroke="url(#fc-p)" strokeWidth={2.4} vectorEffect="non-scaling-stroke" />
+              <path d={steps(pts)} fill="none" stroke="url(#fc-p)" strokeWidth={2.4} vectorEffect="non-scaling-stroke" />
             </svg>
-            <i className="fc-here" style={{ left: `${X(end.hours)}%`, top: `${Y(end.pct, top)}%` }} />
-            <span className="fc-here-l" data-flip={X(end.hours) > 70 || undefined} style={{ left: `${X(end.hours)}%`, top: `${Y(end.pct, top)}%` }}>{inside ? `this token · ${f.ageText}` : `this token is past our curve · ${f.ageText}`}</span>
+            <i className="fc-here" style={{ left: `${X(end.hours)}%`, top: `${Y(end.pct)}%` }} />
+            <span className="fc-here-l" data-flip={X(end.hours) > 70 || undefined} style={{ left: `${X(end.hours)}%`, top: `${Y(end.pct)}%` }}>{inside ? `this token · ${f.ageText}` : `this token is past our curve · ${f.ageText}`}</span>
+            <FateHover points={pts} unit="in100" />
           </div>
-          <span className="fc-count">{`Plain counts: of all ${c.lpName} launches read that long, never alive ones included, the share alive at each age · the axis stops at ${pctLabel(top)}, not 100% · drawn while 5+ are alive, to ${gridLabel(last!.hours)}`}</span>
+          <span className="fc-count-line">{inside ? "The line shows how many tokens that ever had a real market were still alive at each age." : `The line shows how many tokens that ever had a real market were still alive at each age; this token has outlived the curve, which ends at ${gridLabel(last!.hours)}.`}<Info text={curveInfo(c, f.sample)} /></span>
         </figure>
       )}
     </div>
@@ -187,9 +208,10 @@ function NoCurve({ f, c }: { f: Extract<AliveF, { view: "none" }>; c: FateContex
       <div className="fc-lead fc-lead-e">
         <span className="fc-kicker">What usually happens to a token like this</span>
         <StateLine f={f} c={c} />
-        <span className="fc-big fc-grad">{f.headline.big}</span>
+        <span className="fc-big fc-grad">{f.headline.big}{f.state === "SURVIVOR" && <Info text={LABEL_RULE} />}</span>
         <p className="fc-sentence">{nb(f.headline.text)}</p>
-        {!g && days >= 7 && <AgeBars sym={c.sym} days={days} floor={f.ageHours === null} />}
+        {/* the age comparison only with a reliable age (15 December 2026): a floor from the oldest pool is no age */}
+        {!g && days >= 7 && f.ageHours !== null && <AgeBars sym={c.sym} days={days} floor={false} />}
       </div>
       {g && <Liquidity L={g.liquidity} c={c} />}
     </div>
@@ -250,7 +272,7 @@ function Traits({ f, c }: { f: AliveF; c: FateContext }) {
     <div className="fc-sec">
       <div className="fc-sec-head">
         <span className="fc-sec-title">How tokens like this one did</span>
-        <span className="fc-sec-note">{rows.length ? `in 100 that ${[main, ...named].join(" · ")} · ${f.traitsNote ?? "pump.fun tokens on Odds"} · ✓ better ✗ worse` : ""}</span>
+        <span className="fc-sec-note">{rows.length ? "Share that ever had a real market — tokens with this trait vs without. ✓ better · ✗ worse · · no clear difference." : ""}</span>
       </div>
       {rows.length ? (
         <ul className="fc-traits">
@@ -258,7 +280,7 @@ function Traits({ f, c }: { f: AliveF; c: FateContext }) {
             <li key={t.id} className="fc-trait" data-mark={t.mark}>
               <span className="fc-tmark" role="img" aria-label={MARK[t.mark].w}>{MARK[t.mark].s}</span>
               <div className="fc-ttext">
-                <b>{t.short}<Info text={`${t.name}: ${t.value}. ${cap1(t.band)}: ${t.share} ${t.outcome}${t.other ? `; ${t.other.band}: ${t.other.share}` : ""} (Odds, pump.fun tokens).${t.later ? ` ${cap1(t.later)}.` : ""}${t.note ? ` No mark because ${t.note}.` : ""}`} /></b>
+                <b>{t.short}<Info text={`${t.name}: ${t.value}. ${cap1(t.band)}: ${t.share} ${t.outcome}${t.other ? `; ${t.other.band}: ${t.other.share}` : ""} (Odds, ${f.traitsNote ? f.traitsNote.replace(/^measured on /, "") : "pump.fun tokens"}).${OUTCOME[t.id] && OUTCOME[t.id] !== "ever had a real market" ? ` Measured by a different outcome than the other cards: ${OUTCOME[t.id]}.` : ""}${t.later ? ` ${cap1(t.later)}.` : ""}${t.note ? ` No mark because ${t.note}.` : ""}`} /></b>
                 {t.later && <span className="fc-tlater">{t.later}</span>}
                 <span className="fc-tres"><b>{t.share}</b>{t.other ? <span className="fc-tvs">{` vs ${t.other.share} ${t.other.tag}`}</span> : null}</span>
               </div>
@@ -270,7 +292,7 @@ function Traits({ f, c }: { f: AliveF; c: FateContext }) {
   );
 }
 
-const HOLDERS_SMALL_START = 20;
+export const HOLDERS_SMALL_START = 20;
 function Signals({ f, c }: { f: AliveF; c: FateContext }) {
   const s = f.signals;
   const v = s.volume, h = s.holders, b = s.buySell24, t = s.tradersExited;
@@ -287,7 +309,7 @@ function Signals({ f, c }: { f: AliveF; c: FateContext }) {
   ];
   return (
     <div className="fc-sec fc-live">
-      <div className="fc-sec-head fc-live-head"><span className="fc-sec-title">Live signals</span><span className="fc-live-tag">live, not measured against outcomes</span></div>
+      <div className="fc-sec-head fc-live-head"><span className="fc-sec-title">Live signals</span><span className="fc-live-tag">Right now · not part of our survival math</span></div>
       <div className="fc-live-grid">
         {cards.map((x) => (
           <div key={x.k} className="fc-sig">
@@ -318,7 +340,7 @@ function Dead({ f, c }: { f: F<"DEAD">; c: FateContext }) {
         <div className="fc-state"><i className="fc-dot" data-s="dead" /><span className="fc-state-word down">{`Dead · last real trade ${c.ageText ? `${hoursText(f.diedAtHours)} after launch` : "long ago"}`}</span><Info text={LABEL_RULE} /></div>
         <span className="fc-big">{f.headline.big}</span>
         <p className="fc-sentence">{nb(f.headline.text)}</p>
-        <span className="fc-note">{`${f.deadByThen ? `${int(f.deadByThen.k)} of ${int(f.deadByThen.n)} launches · ` : ""}launches that never had a real market count as dead · ${c.lpName ?? "its launchpad"}${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · ${c.defName} · a record, not a forecast`}</span>
+        <span className="fc-note">{`${f.deadByThen ? `${int(f.deadByThen.k)} of ${int(f.deadByThen.n)} launches · ` : ""}launches that never had a real market count as dead · ${c.lpName ?? "its launchpad"}${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · ${c.defName}`}</span>
       </div>
       {pts.length >= 2 && (
         <figure className="fc-fig">
@@ -353,7 +375,7 @@ function Never({ f, c }: { f: F<"NEVER_ALIVE">; c: FateContext }) {
         <span className="fc-big">{f.headline.big}</span>
         <p className="fc-sentence">{nb(f.headline.text)}</p>
         <span className="fc-def">{`No 24 h window ever reached ${c.defBar} (${c.defName} definition).`}</span>
-        <span className="fc-note">{`${n ? `${int(n.k)} of ${int(n.n)} launches · ` : ""}${c.lpName ?? "its launchpad"}${c.sampleSpan ? `, ${c.sampleSpan}` : ""} · a record, not a forecast`}</span>
+        <span className="fc-note">{`${n ? `${int(n.k)} of ${int(n.n)} launches · ` : ""}${c.lpName ?? "its launchpad"}${c.sampleSpan ? `, ${c.sampleSpan}` : ""}`}</span>
       </div>
       {n && (
         <figure className="fc-dots-fig">
@@ -385,8 +407,8 @@ function Graduated({ f, c, statusText }: { f: F<"GRADUATED">; c: FateContext; st
     <div className="fc-main fc-main-d">
       <div className="fc-lead">
         <span className="fc-kicker">What usually happens to a token like this</span>
-        <div className="fc-state"><i className="fc-dot" data-s="grad" /><span className="fc-state-word">{`Graduated · ${statusText === "Alive" ? "alive" : statusText === "Dead" ? "dead now" : `never had a real market${f.launchpad === "pump-fun" ? " after" : ""}`}`}</span><Info text={LABEL_RULE} /></div>
-        <span className="fc-big fc-big-d fc-grad">{f.headline.big}</span>
+        <div className="fc-state"><i className="fc-dot" data-s="grad" /><span className="fc-state-word">{`Graduated to ${f.graduatedTo}${f.graduatedDay ? ` · ${f.graduatedDay}` : ""} · ${statusText === "Alive" ? "alive" : statusText === "Dead" ? "dead now" : "never had a real market there"}`}</span><Info text={LABEL_RULE} /></div>
+        <span className="fc-big fc-big-d">{f.headline.big}</span>
         <p className="fc-sentence">{nb(f.headline.text)}</p>
         {a && (
           <>
@@ -401,7 +423,7 @@ function Graduated({ f, c, statusText }: { f: F<"GRADUATED">; c: FateContext; st
             </div>
           </>
         )}
-        <span className="fc-note">{`${a ? `${int(a.measured)} ` : ""}${lpName} graduates priced on their new pool, as on Odds${f.graduatedShare ? ` · ${(f.graduatedShare.share * 100).toFixed(1)}% of ${lpName} launches graduated (${int(f.graduatedShare.k)} of ${int(f.graduatedShare.n)}, as on Launchpads)` : ""} · a record, not a forecast`}<Info text={`Two bases, both from our sample. Doubled and 10×: the ${lpName} graduates we could price from their first price on the new pool (Odds, after graduation). The liquidity median: every ${lpName} graduate whose new pool's liquidity CoinGecko gave us (Launchpads, Graduation theater), so its count is larger.`} /></span>
+        <span className="fc-note">{`${a ? `${int(a.measured)} ` : ""}${lpName} graduates priced on their new pool, as on Odds${f.graduatedShare ? ` · ${(f.graduatedShare.share * 100).toFixed(1)}% of ${lpName} launches graduated (${int(f.graduatedShare.k)} of ${int(f.graduatedShare.n)}, as on Launchpads)` : ""}`}<Info text={`Two bases, both from our sample. Doubled and 10×: the ${lpName} graduates we could price from their first price on the new pool (Odds, after graduation). The liquidity median: every ${lpName} graduate whose new pool's liquidity CoinGecko gave us (Launchpads, Graduation theater), so its count is larger.`} /></span>
       </div>
       <div className="fc-liq">
         <b>New-pool liquidity</b>
@@ -428,7 +450,7 @@ function Established({ f, c }: { f: F<"ESTABLISHED">; c: FateContext }) {
         <span className="fc-big">{f.headline.big}</span>
         <p className="fc-sentence">{nb(f.headline.text)}</p>
       </div>
-      {days >= 7 && <AgeBars sym={c.sym} days={days} floor={f.ageHours === null} why={f.oldestPoolAt !== null ? `At least ${int(days)} days: its launch pool is not among its top pools, so the age counts from its oldest top pool on CoinGecko (${new Date(f.oldestPoolAt * 1000).toUTCString().slice(5, 16)}), which may be a re-index date.` : undefined} />}
+      {days >= 7 && f.ageHours !== null && <AgeBars sym={c.sym} days={days} floor={f.ageHours === null} why={f.oldestPoolAt !== null ? `At least ${int(days)} days: its launch pool is not among its top pools, so the age counts from its oldest top pool on CoinGecko (${new Date(f.oldestPoolAt * 1000).toUTCString().slice(5, 16)}), which may be a re-index date.` : undefined} />}
     </div>
   );
 }

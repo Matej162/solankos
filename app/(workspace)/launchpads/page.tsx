@@ -82,7 +82,7 @@ export default async function LaunchpadsPage() {
       </section>
 
       <section className="panel panel-pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div className="section-head"><h2 className="section-title">Graduation theater · liquidity of the new pool</h2><Info text="Each dot is one graduate; the white line is the median. Liquidity is measured at our latest read of the new pool, not at graduation. Log scale from $0 to $100k (under 10 cents sits at the left edge). Graduates whose new pool was never read are left out; curve liquidity before graduation is ignored." /><span className="mono">{`liquidity at our latest read · n=${l.dots.length.toLocaleString("en-US")} graduates`}</span></div>
+        <div className="section-head"><h2 className="section-title">Graduation theater · liquidity of the new pool</h2><Info text="Each dot is one graduate; the white line is the median. Liquidity is measured at our latest read of the new pool, not at graduation. Log scale from $0 to $100k (under 10 cents sits at the left edge). Graduates whose new pool was never read are left out; curve liquidity before graduation is ignored. Base: n counts every sampled graduate whose new pool we read, whatever its age, so it is not the graduation share's count below, which takes only launches read at 24 h or older." /><span className="mono">{`liquidity at our latest read · n=${l.dots.length.toLocaleString("en-US")} graduates`}</span></div>
         <p className="page-sub" style={{ margin: 0 }}>When a bonding curve fills, the token “graduates” to a real pool. How much can you actually trade there?</p>
         {hi && lo && hi !== lo && (
           <p className="section-note" style={{ margin: 0 }}>

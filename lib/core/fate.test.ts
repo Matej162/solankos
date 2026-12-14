@@ -81,7 +81,8 @@ await test("fate D: a graduate that is dead or never alive; an alive graduate is
   assert.deepEqual([f.launchpad, f.liquidity.ratio, f.liquidity.median, f.afterGraduation?.doubled?.text, f.afterGraduation?.tenX?.text, f.graduatedShare?.text], ["meteora-dbc", 0.25, 2000, "24 in 100", "3 of 200", "about 2 in 100"]);
   assert.ok(Math.abs((f.hoursSinceGraduation ?? 0) - 0.5) < 1e-9);
   assert.equal(f.headline.text, "Of Meteora DBC graduates in our sample, 24 in 100 doubled from their first price on the new pool; 3 of 200 reached 10×.");
-  assert.match(f.headline.big, /^Graduated to .+ · 1 Jan$/);
+  /* the headline is its death after graduating (15 December 2026): lived 5 h from launch, graduated at 1 h */
+  assert.deepEqual([f.headline.big, f.graduatedDay, f.diedAfterGraduation], ["Died 4.0 h after graduating", "1 Jan", 4]);
   /* too few graduates behind a median: none */
   const g = fate(fin({ status: { alive: false, everAlive: false, lifetimeHours: 0 }, graduates: { median: 10, known: 3 }, graduation: { launchpad: "bags-fm", at: null, newPool: null, newPoolDex: null, liquidity: 5 } }));
   if (g.state === "GRADUATED") assert.deepEqual([g.liquidity.median, g.liquidity.ratio], [null, null]); else assert.fail(g.state);
