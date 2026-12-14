@@ -17,15 +17,17 @@ on:
   #   cache-only  only recomputes workspace_cache in the database with the code of this commit (4 December 2026): no
   #               CoinGecko or SoSoValue call (their keys are not even given to the step), no capture, no refresh. It
   #               is its own kind of run, so the rule that skips a second daily run (B) neither skips it nor counts it.
+  #   cache-logos as cache-only, then logos.ts (14 December 2026, confirmed by Matej): the logos of the tokens the
+  #               pages show and lack one, at most 25 CoinGecko calls
   #   graduation-measure  one-off (7 December 2026, about 200 calls confirmed by Matej): reads every sampled pump.fun
   #               graduate's curve and new PumpSwap pool apart (scripts/pulse/graduation-measure.ts). Only SELECTs on the
   #               database, no capture; out/graduation-measure.json goes into the artifact and is kept as a static table.
   workflow_dispatch:
     inputs:
       mode:
-        description: "daily = whole job; cache-only = recompute workspace_cache only (no API calls, no capture); graduation-measure = one-off read of pump.fun graduates"
+        description: "daily = whole job; cache-only = recompute workspace_cache only (no API calls, no capture); cache-logos = cache-only, then the missing logos (at most 25 calls); graduation-measure = one-off read of pump.fun graduates"
         type: choice
-        options: [daily, cache-only, graduation-measure]
+        options: [daily, cache-only, cache-logos, graduation-measure]
         default: daily
 
 concurrency:
@@ -55,9 +57,15 @@ jobs:
           PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
           PULSE_SCHEDULE: ${{ github.event.schedule }} # which cron line started a scheduled run (empty when run by hand)
       - name: Cache only (recompute workspace_cache, no API calls)
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'cache-only' }}
+        if: ${{ github.event_name == 'workflow_dispatch' && (inputs.mode == 'cache-only' || inputs.mode == 'cache-logos') }}
         run: node node_modules/tsx/dist/cli.mjs scripts/pulse/daily.ts --cache-only
         env:
+          PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
+      - name: Logos (cache-logos only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.mode == 'cache-logos' }}
+        run: node node_modules/tsx/dist/cli.mjs scripts/pulse/logos.ts
+        env:
+          COINGECKO_PRO_API_KEY: ${{ secrets.COINGECKO_PRO_API_KEY }}
           PULSE_DATABASE_URL: ${{ secrets.PULSE_DATABASE_URL }}
       # Read-only report (7 December 2026): SELECTs only, no API call; out/trait-report.md goes into the artifact.
       - name: Trait report (read only)
