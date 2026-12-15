@@ -1,6 +1,6 @@
 # Solankos — memecoin survival, measured
 
-**Live app:** https://solankos.vercel.app  ·  **Demo video (3 min):** [VIDEO_LINK]  ·  Built for the CoinGecko × Superteam **Long Tail** hackathon (Analytics, Data & Media)
+**Live app:** https://solankos.vercel.app  ·  **Demo video (2.5 min):** https://youtu.be/HeJ1DEWQ0Sw  ·  Built for the CoinGecko × Superteam **Long Tail** hackathon (Analytics, Data & Media)
 
 About 43,000 new memecoins launch on Solana every day. Dashboards show the winners. Nobody measures the rest.
 

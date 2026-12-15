@@ -80,6 +80,20 @@ html[data-theme="light"] {
 }
 
 * { box-sizing: border-box; }
+
+/* Scrollbars: thin (6 px), dark and rounded, a little lighter on hover; the page and every inner scroller */
+:root { --scroll-thumb: rgba(255, 255, 255, 0.14); --scroll-thumb-hover: rgba(255, 255, 255, 0.28); }
+html[data-theme="light"] { --scroll-thumb: rgba(0, 0, 0, 0.18); --scroll-thumb-hover: rgba(0, 0, 0, 0.34); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+/* Firefox has no ::-webkit-scrollbar; in Chrome 121+ these properties would override the 6 px rules above */
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
+  *:hover { scrollbar-color: var(--scroll-thumb-hover) transparent; }
+}
+
 html, body { margin: 0; padding: 0; }
 body {
   background: var(--bg);
@@ -773,7 +787,7 @@ a.news-page:hover { color: var(--acc); border-color: var(--acc); }
 .glance span { font: 500 10.5px/1 var(--font-geist-mono), monospace; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
 .glance b { font: 500 14px/1.4 var(--font-geist), sans-serif; color: var(--text); }
 /* sidebar foot: two small links (Method, What is Solana Pulse?) */
-.foot-links { display: flex; gap: 14px; flex-wrap: wrap; }
+.foot-links { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; }
 .foot-links a, .foot-links button { background: none; border: 0; padding: 4px 0; color: var(--text2); cursor: pointer; font-size: 12.5px; text-decoration: none; }
 .foot-links a:hover, .foot-links button:hover, .foot-links a[aria-current="page"] { color: var(--text); }
 @media (max-width: 760px) { .glance { grid-template-columns: 1fr; } }
@@ -1008,7 +1022,7 @@ html[data-theme="light"] .tk-logo { box-shadow: 0 0 0 1px oklch(0 0 0 / 0.12); }
 .seg-tip > button { flex: 1; }
 /* foot: one line, links to CoinGecko */
 /* centred and larger (14 December 2026, Matej, after Coinlee); hidden in the collapsed sidebar with the other foot text */
-.powered { text-decoration: none; display: block; text-align: center; font-size: 12.5px; padding: 10px 0 2px; border-top: 1px solid var(--line); }
+.powered { text-decoration: none; display: block; text-align: center; font-size: 12.5px; padding: 10px 0 2px; }
 .powered b { color: var(--text); font-weight: 600; }
 .powered:hover { color: var(--text); }
 /* straight left edge for the violet rail (rounded only on the right) */
