@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { aboutHours, hoursText, LABEL_RULE, type Fate, type FatePoint } from "@/lib/core/fate";
+import { aboutHours, hoursText, LABEL_RULE, NO_LAUNCHPAD_INFO, type Fate, type FatePoint } from "@/lib/core/fate";
 import { dexName } from "@/lib/core/pools";
 import { gridLabel } from "@/lib/core/outlook";
 import type { TraitRow } from "@/lib/core/token-traits";
@@ -211,8 +211,8 @@ function NoCurve({ f, c }: { f: Extract<AliveF, { view: "none" }>; c: FateContex
       <div className="fc-lead fc-lead-e">
         <span className="fc-kicker">What usually happens to a token like this</span>
         <StateLine f={f} c={c} />
-        <span className="fc-big fc-grad">{f.headline.big}{f.state === "SURVIVOR" && <Info text={LABEL_RULE} />}</span>
-        <p className="fc-sentence">{nb(f.headline.text)}</p>
+        <span className="fc-big fc-grad">{f.headline.big}{f.state === "SURVIVOR" ? <Info text={LABEL_RULE} /> : !g && f.launchpad === null && <Info text={NO_LAUNCHPAD_INFO} />}</span>
+        <p className="fc-sentence">{nb(f.headline.text)}{f.state === "SURVIVOR" && !g && f.launchpad === null && <Info text={NO_LAUNCHPAD_INFO} />}</p>
         {/* the age comparison only with a reliable age (14 December 2026): a floor from the oldest pool is no age */}
         {!g && days >= 7 && f.ageHours !== null && <AgeBars sym={c.sym} days={days} floor={false} />}
       </div>
@@ -260,6 +260,16 @@ function AgeBars({ sym, days, floor, why }: { sym: string; days: number; floor: 
   );
 }
 
+/* a group with fewer than 30 tokens on Odds (15 December 2026, Matej): no share ("5 of 5" read as 100%), only this */
+const FEW: Record<string, (t: TraitRow) => string> = {
+  gt: (t) => `Few tokens score ${t.band.replace(/^GT Score /, "").replace("70 or higher", "70+")} so far`,
+  socials: (t) => `Few tokens ${t.band} so far`,
+  dev: (t) => `Few tokens whose ${t.band} so far`,
+  early: () => "Few tokens traded like this so far",
+  momentum: () => "Few tokens with this momentum so far",
+};
+const fewText = (t: TraitRow) => (FEW[t.id] ?? (() => "Few tokens like this so far"))(t);
+
 const MARK = { better: { s: "✓", w: "better group on Odds" }, worse: { s: "✗", w: "worse group on Odds" }, none: { s: "·", w: "no clear difference on Odds" } } as const;
 const cap1 = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -270,11 +280,13 @@ function Traits({ f, c }: { f: TraitsF; c: FateContext }) {
   const outcomes = [...new Set(rows.map((t) => OUTCOME[t.id] ?? t.outcome))];
   /* the outcome each trait is measured against, as on Odds: the common one first, the others named by their trait */
   const main = outcomes.includes("ever had a real market") ? "ever had a real market" : outcomes[0];
+  /* traits are measured on pump.fun tokens (Odds): said above the cards for any other launchpad (15 December 2026) */
+  const measuredOn = f.traitsNote ?? (rows.length && c.lpName !== "pump.fun" ? "measured on pump.fun tokens" : null);
   const named = rows.filter((t) => (OUTCOME[t.id] ?? t.outcome) !== main).map((t) => `${t.id === "early" ? "early trading" : t.id === "momentum" ? "momentum" : t.name.toLowerCase()}: ${OUTCOME[t.id] ?? t.outcome}`);
   return (
     <div className="fc-sec">
       <div className="fc-sec-head">
-        <span className="fc-sec-title">How tokens like this one did</span>
+        <span className="fc-sec-title">How tokens like this one did{measuredOn && <span className="fc-measured">{measuredOn}</span>}</span>
         <span className="fc-sec-note">{rows.length ? "Share that ever had a real market — tokens with this trait vs without. ✓ better · ✗ worse · · no clear difference." : ""}</span>
       </div>
       {rows.length ? (
@@ -285,7 +297,7 @@ function Traits({ f, c }: { f: TraitsF; c: FateContext }) {
               <div className="fc-ttext">
                 <b>{t.short}<Info text={t.about ? `${t.about} $${c.sym}'s score: ${t.value}${t.later ? ` (${t.later})` : ""}.${t.note ? ` No mark because ${t.note}.` : ""}` : `${t.name}: ${t.value}.${cap1(t.band)}: ${t.share} ${t.outcome}${t.other ? `; ${t.other.band}: ${t.other.share}` : ""} (Odds, ${f.traitsNote ? f.traitsNote.replace(/^measured on /, "") : "pump.fun tokens"}).${OUTCOME[t.id] && OUTCOME[t.id] !== "ever had a real market" ? ` Measured by a different outcome than the other cards: ${OUTCOME[t.id]}.` : ""}${t.later ? ` ${cap1(t.later)}.` : ""}${t.note ? ` No mark because ${t.note}.` : ""}`} /></b>
                 {t.later && <span className="fc-tlater">{t.later}</span>}
-                <span className="fc-tres"><b>{t.share}</b>{t.other ? <span className="fc-tvs">{` vs ${t.other.share} ${t.other.tag}`}</span> : null}</span>
+                {t.few ? <span className="fc-tres fc-tfew">{fewText(t)}</span> : <span className="fc-tres"><b>{t.share}</b>{t.other ? <span className="fc-tvs">{` vs ${t.other.share} ${t.other.tag}`}</span> : null}</span>}
               </div>
             </li>
           ))}
@@ -304,8 +316,8 @@ function Signals({ f, c }: { f: SignalsF; c: FateContext }) {
     { k: "Volume trend", v: !v ? "–" : v.direction === "falling" ? `Half-life ${v.halfLifeHours! < 72 ? `${v.halfLifeHours!.toFixed(v.halfLifeHours! < 10 ? 1 : 0)} h` : `${(v.halfLifeHours! / 24).toFixed(1)} d`}` : v.direction === "rising" ? "Rising" : "Thin trading",
       s: !v ? "no hourly candles" : v.direction === "falling" ? "hourly volume falling, last 72 h" : v.direction === "rising" ? "hourly volume rose over the last 72 h" : `${v.tradedHours ?? 0} of the last 72 hours traded; 24 needed`, col: "var(--acc)", spark: spark(c.volumeSpark) },
     { k: "Holders", /* from a very small start (under HOLDERS_SMALL_START wallets) a percentage misleads: "from 1 to 518" (14 December 2026) */
-      v: h && h.from < HOLDERS_SMALL_START ? `${int(h.from)}\u00a0→\u00a0${int(h.to)}` : h && h.change !== null ? `${h.change >= 0 ? "+" : "−"}${Math.abs(h.change * 100).toFixed(Math.abs(h.change) >= 0.1 ? 0 : 1)}%\u00a0in ${h.days}\u00a0d` : c.holdersNow !== null ? int(c.holdersNow) : "–",
-      s: h ? (h.from < HOLDERS_SMALL_START ? `from ${int(h.from)} to ${int(h.to)} wallets in ${h.days} d` : `${int(h.to)} wallets now`) : c.holdersNow !== null ? "wallets now · no daily history yet" : "no holder data yet", col: h && h.change !== null && h.change < 0 ? "var(--down)" : "var(--up)", spark: spark(c.holdersSpark) },
+      v: h && h.from === h.to ? `No change in ${h.days}\u00a0d` : h && h.from < HOLDERS_SMALL_START ? `${int(h.from)}\u00a0→\u00a0${int(h.to)}` : h && h.change !== null ? `${h.change >= 0 ? "+" : "−"}${Math.abs(h.change * 100).toFixed(Math.abs(h.change) >= 0.1 ? 0 : 1)}%\u00a0in ${h.days}\u00a0d` : c.holdersNow !== null ? int(c.holdersNow) : "–",
+      s: h ? (h.from === h.to ? `no change in ${h.days} d · ${int(h.to)} wallet${h.to === 1 ? "" : "s"} now` : h.from < HOLDERS_SMALL_START ? `from ${int(h.from)} to ${int(h.to)} wallets in ${h.days} d` : `${int(h.to)} wallets now`) : c.holdersNow !== null ? "wallets now · no daily history yet" : "no holder data yet", col: h && h.from === h.to ? "var(--text2)" : h && h.change !== null && h.change < 0 ? "var(--down)" : "var(--up)", spark: spark(c.holdersSpark) },
     { k: "Buy / sell · 24 h", v: !b || b.buys + b.sells === 0 ? "No trades" : ratio === null ? "Buys only" : ratio >= 1 ? `Buyers ${ratio.toFixed(1)}:1` : `Sellers ${(1 / ratio).toFixed(1)}:1`,
       s: b ? `${int(b.buys)} buys, ${int(b.sells)} sells` : "", col: ratio !== null && ratio < 1 ? "var(--down)" : "var(--up)", spark: null },
     { k: "Top traders", v: t ? `${t.text} exited` : "–", s: t ? "of its top traders by realized PnL sold out fully" : "CoinGecko lists no top traders for it", col: "var(--text2)", spark: null },
@@ -330,11 +342,14 @@ function Signals({ f, c }: { f: SignalsF; c: FateContext }) {
 function Dead({ f, c }: { f: F<"DEAD">; c: FateContext }) {
   const pts = f.curve;
   const died = Math.min(168, Math.max(0, f.diedAtHours));
-  const p = at(pts, f.atGridHour);
+  /* the dot sits on the curve at the age it died (15 December 2026: the curve is the Kaplan–Meier share now) */
+  const p = at(pts, died);
   /* shaded: the launches already dead by the age it died (above the curve, launch to its death) */
   const upTo = pts.filter((q) => q.hours <= died);
   const top = niceTop(pts);
   /* "97 in 100 dead" sits in the shaded part, right-aligned to the death line (14 December 2026) */
+  /* an early death leaves no room left of its line (15 December 2026, Matej): the label goes above the chart */
+  const early = X(died) < 45;
   const deadArea = upTo.length ? `M0 0 L${steps(upTo, 0, top).slice(1)} L${(X(died) * 10).toFixed(1)} ${(Y(upTo.at(-1)!.pct, top) * 10).toFixed(1)} L${(X(died) * 10).toFixed(1)} 0 Z` : "";
   return (
     <div className="fc-main fc-main-b">
@@ -348,18 +363,19 @@ function Dead({ f, c }: { f: F<"DEAD">; c: FateContext }) {
       {pts.length >= 2 && (
         <figure className="fc-fig">
           <figcaption className="fc-figcap"><b>{`${c.lpName} survival curve`}</b><span>{`% of all launches still alive · axis to ${pctLabel(top)}`}</span></figcaption>
+          {f.deadByThen && early && <span className="fc-dead-top">{`${f.deadByThen.text} dead`} <span>{`by ${gridLabel(f.atGridHour)}`}</span></span>}
           <div className="fc-plot fc-plot-b">
             <Axes top={top} />
             <svg role="img" aria-label={`Share of all ${c.lpName} launches still alive at each age, with $${c.sym} dying at ${hoursText(f.diedAtHours)}`} viewBox="0 0 1000 1000" preserveAspectRatio="none" className="fc-svg">
               <path d={deadArea} fill="var(--down)" opacity={0.1} />
               <path d={steps(pts, 0, top)} fill="none" stroke="var(--text2)" strokeWidth={2.2} vectorEffect="non-scaling-stroke" />
             </svg>
-            {f.deadByThen && <span className="fc-dead-l" style={{ right: `${100 - X(died) + 1.2}%`, top: "16%", textAlign: "right" }}>{`${f.deadByThen.text} dead`}<br /><span>{`by ${gridLabel(f.atGridHour)}`}</span></span>}
+            {f.deadByThen && !early && <span className="fc-dead-l" style={{ right: `${100 - X(died) + 1.2}%`, top: "16%", textAlign: "right" }}>{`${f.deadByThen.text} dead`}<br /><span>{`by ${gridLabel(f.atGridHour)}`}</span></span>}
             <i className="fc-vline fc-vline-d" style={{ left: `${X(died)}%` }} />
             {p && <i className="fc-died" style={{ left: `${X(died)}%`, top: `${Y(p.pct, top)}%` }} />}
             <span className="fc-mark fc-mark-d" data-flip={X(died) > 62 || undefined} style={{ left: `${X(died)}%`, top: 10 }}>{`$${c.sym} died · ${hoursText(f.diedAtHours)}`}</span>
           </div>
-          <span className="fc-count">{`Plain counts: of all ${c.lpName} launches read that long, never alive ones included, the share alive at each age · the axis stops at ${pctLabel(top)}, not 100% · drawn while 5+ are alive`}</span>
+          <span className="fc-count">{`Share of all ${c.lpName} launches still alive at each age, never alive ones included · the axis stops at ${pctLabel(top)}, not 100% · drawn while 5+ are alive`}<Info text={`The weighted Kaplan–Meier curve of all sampled ${c.lpName} launches, as on Survival: the share that ever had a real market times the survival of those that did, so it can only fall. The number in the headline is a plain count: of the launches read at least ${gridLabel(f.atGridHour)}, how many were dead by then.`} /></span>
         </figure>
       )}
     </div>

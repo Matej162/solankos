@@ -137,7 +137,7 @@ export async function tokenReport(address: string, def: Def) {
     volume6: Number(p.attributes.volume_usd?.h6 ?? 0), change24: p.attributes.price_change_percentage?.h24 !== undefined && p.attributes.price_change_percentage?.h24 !== null ? Number(p.attributes.price_change_percentage.h24) : null,
     transactions: p.attributes.transactions as Record<string, { buys?: number; sells?: number; buyers?: number; sellers?: number }> | undefined,
   }));
-  if (!pools.length) return { error: "CoinGecko doesn't track a pool for this token yet. Fresh launches can take a few minutes to appear." } as const;
+  if (!pools.length) return { error: "CoinGecko lists no pool for this token: its pools may be gone, or, for a launch in the last few minutes, not indexed yet." } as const;
   /* The launch (lib/core/pools.ts): known only when the oldest top pool is a launchpad's, or, for a graduated pump.fun
    * token, when CoinGecko gives the graduation time (launchpad_details.completed_at). Otherwise (old tokens: their launch
    * pool is no longer among the top pools, and many pools carry a re-index date) the page shows no age (8 December 2026).

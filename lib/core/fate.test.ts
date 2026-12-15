@@ -57,8 +57,9 @@ await test("fate B: dead, share of its launchpad dead by then (never alive count
   assert.equal(f.atGridHour, 2);
   assert.deepEqual([f.deadByThen?.k, f.deadByThen?.n, f.deadByThen?.text], [940, 990, "95 in 100"]);
   assert.deepEqual([f.headline.big, f.headline.text], ["Died at 2.4 h", "95 in 100 pump.fun launches were dead by 2 h too."]);
-  /* all launches, never alive in n: 1 h 80 of 1000, 2 h 50 of 990, 24 h 6 of 600; 48 h and 7 d have fewer than 5 alive */
-  assert.deepEqual(f.curve.map((p) => p.hours), [1, 2, 24]);
+  /* the weighted Kaplan–Meier share of all launches (15 December 2026): every point with 5+ alive, never rising */
+  assert.deepEqual(f.curve.map((p) => [p.hours, p.pct]), [[0, 0.1], [1, 0.08], [2, 0.05], [3, 0.04], [4, 0.035], [24, 0.01]]);
+  assert.ok(f.curve.every((p, i) => i === 0 || p.pct <= f.curve[i - 1].pct));
   /* at 7 days only 1 token alive: under the 5-alive rule, no share */
   assert.equal((fate(fin({ status: { alive: false, everAlive: true, lifetimeHours: 200 } })) as { deadByThen: unknown }).deadByThen, null);
 });
@@ -117,7 +118,7 @@ await test("fate E, survivor: established needs 30 days and a coin page; past 7 
   if (bonk.state === "ESTABLISHED") assert.deepEqual([bonk.headline.big, bonk.headline.text, bonk.ageHours, bonk.oldestDays, bonk.oldestPoolAt], ["Established token", "Our curves follow new launches. In our sample only 4 of 676 new tokens lived 7 days.", null, 600, 0]); else assert.fail(bonk.state);
   /* no launch to place, young: A without a curve */
   const young = fate(fin({ status: { alive: true, everAlive: true, lifetimeHours: 9 }, launch: { known: false, launchpad: null, createdAt: 86_400, ageHours: 0, oldestAt: 0 } }));
-  if ("view" in young) assert.deepEqual([young.state, young.view, young.headline.big], ["ALIVE", "none", "No launch to place"]); else assert.fail(young.state);
+  if ("view" in young) assert.deepEqual([young.state, young.view, young.headline.big], ["ALIVE", "none", "Not from a launchpad we track"]); else assert.fail(young.state);
 });
 
 console.log(`fate tests: ${passed} passed`);

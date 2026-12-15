@@ -36,7 +36,9 @@ export type TraitRow = { id: string; name: string; value: string; short: string;
   /** read today, but Odds measured it at launch (GT Score, developer share after 24 h) */
   later?: string;
   /** what the trait is, with its Odds numbers, for the card's tooltip (GT Score, 14 December 2026) */
-  about?: string };
+  about?: string;
+  /** the token's group has fewer than TRAIT_RULE.minBand tokens on Odds: no share is shown (15 December 2026) */
+  few?: boolean };
 
 /**
  * One row: the token's band, its measured share, the other band of the comparison and the mark.
@@ -59,7 +61,7 @@ export function traitRow(o: { id: string; name: string; value: string; short?: s
     : !inPair ? "Odds compares only the groups at either end"
       : o.clear === false ? "no clear pattern on Odds"
         : c.gap === null ? "no clear difference by the Odds rule" : undefined;
-  return { id: o.id, name: o.name, value: o.value, short: o.short ?? o.name, later: o.later, band: o.label(b.label), share: counted ? per100(b) : `${b.k.toLocaleString("en-US")} of ${b.n.toLocaleString("en-US")}`, outcome: o.outcome, other, mark, note };
+  return { id: o.id, name: o.name, value: o.value, short: o.short ?? o.name, later: o.later, few: !counted, band: o.label(b.label), share: counted ? per100(b) : `${b.k.toLocaleString("en-US")} of ${b.n.toLocaleString("en-US")}`, outcome: o.outcome, other, mark, note };
 }
 
 /** The report's launch traits (lib/server/token.ts launchTraits), read from this report's own Token Info and minute candles. */

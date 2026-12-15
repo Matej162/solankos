@@ -261,14 +261,15 @@ export function fate(x: FateInput) {
   return { state: "DEAD" as const, ...base, diedAtHours: status.lifetimeHours, atGridHour: at, deadByThen: dead, neverAliveCounted: "as dead" as const,
     text: dead ? `It died at ${hoursText(status.lifetimeHours)}; ${dead.text} sampled tokens of its launchpad were dead by ${gridLabel(at)} too.` : null,
     headline: { big, text: sub, share: lp ? `$SYM died at ${hoursText(status.lifetimeHours)}. ${sub}` : `$SYM is dead. ${sub}` } satisfies Headline,
-    curve: plainCurve(lp ? curve : null) };
+    curve: allLaunchesCurve(lp ? curve : null) };
 }
 
-/** plain counts of all launches at every grid hour with 5+ alive (never alive ones in n): B's and a survivor's curve */
-function plainCurve(curve: FateCurve | null): FatePoint[] {
-  const drawn: FatePoint[] = [];
-  if (curve?.plain) for (const h of Object.keys(curve.plain).map(Number).filter(Number.isFinite).sort((a, b) => a - b)) { const kn = curve.plain[h]; if (kn && kn[1] > 0 && kn[0] >= MIN_ALIVE) drawn.push({ hours: h, pct: kn[0] / kn[1], k: kn[0], n: kn[1] }); }
-  return drawn;
+/** B's curve (15 December 2026, Matej): the share of all launches still alive at each age, the launchpad's weighted
+ * Kaplan–Meier curve as Survival draws it (ever-alive share × survival of those that ever had a real market), at every
+ * point with 5+ alive. Before, plain counts at each grid hour: their group shrinks with age (only launches read that
+ * long), so the line could rise (Raydium LaunchLab near 2 days). The estimate is the one Survival already shows. */
+function allLaunchesCurve(curve: FateCurve | null): FatePoint[] {
+  return curve ? lastShownPoints(curve).map((p): FatePoint => ({ hours: p.hours, pct: Math.max(0, Math.min(1, p.survival)) })) : [];
 }
 
 type Base = { launchpad: string | null; status: "alive" | "dead" | "never"; ageHours: number | null };
@@ -351,8 +352,8 @@ function aliveFate(x: FateInput, base: Base, oldestDays: number) {
 
   /* no launchpad curve to place it on (an unsampled launchpad, or no launch pool among its top pools) */
   const text = lp ? `We have no ${name} tokens observed long enough for a curve yet.`
-    : `Its launch pool is not among its top pools, so there is no launchpad curve to place it on.${lived7d ? ` In our sample only ${lived7d.text} new tokens lived 7 days.` : ""}`;
-  const big = gf ? `Graduated to ${gf.to}${gf.day ? ` · ${gf.day}` : ""}` : survivor ? `Survivor · ${ageWords}` : lp ? `No ${name} curve yet` : "No launch to place";
+    : NO_LAUNCHPAD_TEXT;
+  const big = gf ? `Graduated to ${gf.to}${gf.day ? ` · ${gf.day}` : ""}` : survivor ? `Survivor · ${ageWords}` : lp ? `No ${name} curve yet` : NO_LAUNCHPAD_TITLE;
   return {
     state: survivor ? "SURVIVOR" as const : "ALIVE" as const, view: "none" as const, ...common,
     headline: { big, text: gf ? gf.line : text, share: `$SYM: ${big.replace(" · ", ", ")}. ${gf ? gf.line : text}` } satisfies Headline,
@@ -360,3 +361,9 @@ function aliveFate(x: FateInput, base: Base, oldestDays: number) {
   };
 }
 export type Fate = ReturnType<typeof fate>;
+
+/** No launch to place (15 December 2026, Matej): the title, sentence and "i" of a token whose first pool is on no
+ * launchpad we sample */
+export const NO_LAUNCHPAD_TITLE = "Not from a launchpad we track";
+export const NO_LAUNCHPAD_TEXT = "Its first pool isn't on one of the six launchpads we sample (or CoinGecko no longer lists it), so there's no launch curve to compare it with.";
+export const NO_LAUNCHPAD_INFO = "We take a token's launch to be the oldest of the pools CoinGecko lists for it. This happens when that pool is not on pump.fun, Meteora DBC, Bags, Raydium LaunchLab, LetsBonk or Moonit: the token was made on another launchpad or straight on a DEX (Raydium, Orca, Meteora …), or its launch pool is no longer among the pools CoinGecko lists, so the oldest one left is a later pool.";

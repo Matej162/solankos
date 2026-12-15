@@ -1405,7 +1405,7 @@ console.log(`\n${bad ? `${bad} numbers differ` : "all compared numbers match"} (
       const oldestDex = String(oldest?.relationships?.dex?.data?.id ?? "");
       const isGrad = own.some((p) => p.relationships?.dex?.data?.id === "pumpswap") && (oldestDex === "pump-fun" || address.endsWith("pump"));
       const ageKnown = isGrad ? !!(lpd?.completed && lpd?.completed_at) : ["pump-fun", "letsbonk-fun", "raydium-launchlab", "meteora-dbc", "bags-fm", "moonit"].includes(oldestDex);
-      if (!own.length && html.includes("CoinGecko doesn't track a pool for this token yet")) { console.log(`  ${name}: no pool listed, the page says so (no report to check)`); continue; }
+      if (!own.length && html.includes("CoinGecko lists no pool for this token")) { console.log(`  ${name}: no pool listed, the page says so (no report to check)`); continue; }
       /* Token report v3 (13 December 2026): the fate card says the status (data-status) and the state (data-state) */
       const status = html.match(/class="fc" data-state="[A-Z_]+" data-status="([^"]+)"/)?.[1] ?? "no status";
       const state = html.match(/class="fc" data-state="([A-Z_]+)"/)?.[1] ?? "none";

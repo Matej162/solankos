@@ -337,7 +337,7 @@ export default async function TokenPage({ searchParams }: { searchParams: Promis
           <b>Liquidity</b>
           <div className="tk3-two">
             <div className="tk2-stat"><span className="kicker" style={{ display: "inline-flex", alignItems: "center" }}>{onCurve ? "In bonding curve" : "Total, all pools"}{!onCurve && v.liquidityFrom !== "total" && <Info text={v.liquidityFrom === "poolsOverTotal" ? `CoinGecko's total for the token (${usd(v.liquidityTotal ?? 0)}) is less than its largest pool, so this is the sum of the top pools it lists.` : "CoinGecko gives no total for the token, so this is the sum of the top pools it lists."} />}</span><span className="tk2-num">{usd(v.liquidity)}</span></div>
-            {r.fdvUsd ? <div className="tk2-stat"><span className="kicker">Liquidity / FDV</span><span className="tk2-num">{`${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%`}</span></div> : <span className="kpi-sub">no FDV from CoinGecko</span>}
+            {r.fdvUsd ? <div className="tk2-stat"><span className="kicker" style={{ display: "inline-flex", alignItems: "center" }}>Liquidity / FDV{v.liquidity > r.fdvUsd && <Info text={`CoinGecko gives a liquidity (${usd(v.liquidity)}) above the token's FDV (${usd(r.fdvUsd)}), so the exact ratio, ${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%, is CoinGecko's data, not a real share over 100%; we show it as about 100%.`} />}</span><span className="tk2-num">{v.liquidity > r.fdvUsd ? "≈100%" : `${((v.liquidity / r.fdvUsd) * 100).toFixed(2)}%`}</span></div> : <span className="kpi-sub">no FDV from CoinGecko</span>}
           </div>
           {r.curveFilled !== null && (
             <div className="tk3-fill">
