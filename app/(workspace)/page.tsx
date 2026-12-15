@@ -279,8 +279,8 @@ export default async function OverviewPage() {
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
             <span className="ex-sub" style={{ color: "var(--down)" }}>Fastest death<Info text={hl ? `Measurement floor: a token needs ${hl.floorMinutes} traded minutes to count as alive, so no death before about ${hl.floorMinutes} min can be seen.` : "Measurement floor"} /></span>
-            {/* a death under the measurement floor shows as the floor (14 December 2026, one rule with the Weekly report) */}
-            {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{hl && l.hours * 60 < hl.floorMinutes ? `~${hl.floorMinutes} min` : fmtHours(l.hours)}</span></div>))}
+            {/* a death at or under the measurement floor shows as the floor, "~10 min" (14–15 December 2026, one rule with Highlights and the Weekly report) */}
+            {fastest.map((l) => (<div key={l.symbol + l.hours} className="ex-life"><TokenLogo src={l.image} symbol={l.symbol} size={20} /><b>${l.symbol}</b><span>{padLabel(l)}</span><span className="mono">{hl && Math.round(l.hours * 60) <= hl.floorMinutes ? `~${hl.floorMinutes} min` : fmtHours(l.hours)}</span></div>))}
             {!fastest.length && <span className="ex-note">No death in today&apos;s sample.</span>}
           </div>
         </Card>

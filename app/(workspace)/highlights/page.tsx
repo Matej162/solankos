@@ -25,11 +25,13 @@ type Highlights = {
   longest: Pick | null; fastestDeath: Pick | null; launchpadOfDayWhy?: string; launchpadOfDay: { launchpad: string; n: number; k: number; pct: number; low: number; high: number } | null;
 };
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
+/* a death at or under the measurement floor shows as "~10 min" (15 December 2026, one rule with Overview and Weekly) */
+const deathAt = (h: number, floor?: number) => (floor !== undefined && Math.round(h * 60) <= floor ? `~${floor} min` : hrs(h));
 const usd = (v: number) => (v >= 1e9 ? `$${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `$${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `$${(v / 1e3).toFixed(0)}k` : `$${v.toFixed(0)}`);
 const age = (h: number | null) => (h === null ? "–" : h < 48 ? `${h.toFixed(0)} h` : `${(h / 24).toFixed(0)} d`);
 
 /** 24 h change of a pool: "new" when the pool is younger than 24 h (CoinGecko's 24 h change then starts mid-life). */
-const change = (p: PoolRow) => (p.ageHours !== null && p.ageHours < 24 ? <span style={{ color: "var(--text2)" }}>new</span> : p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24 > -100 && p.change24 <= -99.95 ? p.change24.toFixed(2) : p.change24.toFixed(1)}%`);
+const change = (p: PoolRow) => (p.ageHours !== null && p.ageHours < 48 ? <span style={{ color: "var(--text2)" }}>new</span> : p.change24 === null ? "–" : `${p.change24 >= 0 ? "+" : ""}${p.change24 > -100 && p.change24 <= -99.95 ? p.change24.toFixed(2) : p.change24.toFixed(1)}%`);
 
 function PoolTable({ title, rows, more }: { title: string; rows: PoolRow[]; more?: Map<string, PoolRow[]> }) {
   return (
@@ -45,7 +47,7 @@ function PoolTable({ title, rows, more }: { title: string; rows: PoolRow[]; more
               <td className="pool-name"><span style={{ display: "inline-flex", alignItems: "center", gap: 8, maxWidth: "100%" }}><TokenLogo src={p.image} symbol={p.name} size={20} /><span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{p.baseAddress ? <Link prefetch={false} href={`/token?address=${p.baseAddress}`}><b>{p.name}</b></Link> : <b>{p.name}</b>}</span>{p.stock && <span className="badge badge-acc">xStock</span>}{more?.get(p.address)?.length ? <span className="mono pool-more" title={more.get(p.address)!.map((x) => `${x.name} · ${x.dex} · ${usd(x.volume24)}${x.baseAddress !== p.baseAddress ? " · another token with the same name" : ""}`).join(" | ")}>{`+${more.get(p.address)!.length} more pool${more.get(p.address)!.length > 1 ? "s" : ""}`}</span> : null}</span></td>
               <td className="pool-dex">{p.dex}</td>
               <td>{usd(p.volume24)}</td>
-              <td className={p.ageHours !== null && p.ageHours < 24 ? "" : p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{change(p)}</td>
+              <td className={p.ageHours !== null && p.ageHours < 48 ? "" : p.change24 === null ? "" : p.change24 >= 0 ? "up" : "down"}>{change(p)}</td>
               <td className="pool-age" style={{ color: "var(--dim)" }}>{age(p.ageHours)}</td>
             </tr>
           ))}
@@ -115,8 +117,8 @@ export default async function HighlightsPage() {
             <div className="panel-pad" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <span className="kicker">Fastest death of the day<Info text={`Measurement floor: a token needs ${h.floorMinutes} traded minutes to count as alive, so no death before about ${h.floorMinutes} min can be seen.`} /></span>
               {h.fastestDeath ? (<>
-                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link prefetch={false} href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{hrs(h.fastestDeath.hours)}</span></span>
-                <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: its last real trade came {hrs(h.fastestDeath.hours)} after launch.</span>
+                <span className="hl-big" style={{ fontSize: 22, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 10 }}><TokenLogo src={h.fastestDeath.image} symbol={h.fastestDeath.symbol} size={28} />{h.fastestDeath.address ? <Link prefetch={false} href={`/token?address=${h.fastestDeath.address}`}>${h.fastestDeath.symbol}</Link> : `$${h.fastestDeath.symbol}`} <span className="hl-val" style={{ fontSize: 14, fontWeight: 500, color: "var(--down)" }}>{deathAt(h.fastestDeath.hours, h.floorMinutes)}</span></span>
+                <span className="section-note">{launchpadName(h.fastestDeath.launchpad)} launch: its last real trade came {deathAt(h.fastestDeath.hours, h.floorMinutes)} after launch.</span>
               </>) : <span className="section-note">No death among tokens that had a market in today&apos;s sample.</span>}
             </div>
           </div>

@@ -98,7 +98,7 @@ export default async function LaunchpadsPage() {
             <h3 className="lp-second-sub">Where graduation is near-instant</h3>
             <div className="tbl-scroll"><table className="table" style={{ fontSize: 12.5 }}>
               <thead><tr><th>Launchpad</th><th>Graduated<Info text="Every sampled token, whatever its age, unweighted; the League table's Graduated uses tokens read at 24 h or older, weighted by launches." /></th><th>Median time to graduate</th><th>Within 1 h</th><th>Ever alive after ({defLabel(def)})</th></tr></thead>
-              <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={x.launchpad} /></td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? `${x.minutesToGraduate.median.toFixed(1)} min` : "–"}</td><td>{x.within60min.pct !== null ? `${x.within60min.pct.toFixed(0)}%` : "–"}</td><td>{x.everAliveAfter[def]?.pct != null ? `${x.everAliveAfter[def]!.pct.toFixed(1)}%` : "–"}</td></tr>))}</tbody>
+              <tbody>{g.graduation.map((x) => (<tr key={x.launchpad} style={{ cursor: "default" }}><td><LaunchpadLabel id={x.launchpad} /></td><td style={{ textAlign: "left" }}>{x.graduated} of {x.sampled}</td><td>{x.minutesToGraduate.median !== null ? (x.minutesToGraduate.median < 1 ? "<1 min" : `${x.minutesToGraduate.median.toFixed(1)} min`) : "–"}</td><td>{x.within60min.pct !== null ? `${x.within60min.pct.toFixed(0)}%` : "–"}</td><td>{x.everAliveAfter[def]?.pct != null ? `${x.everAliveAfter[def]!.pct.toFixed(1)}%` : "–"}</td></tr>))}</tbody>
             </table></div>
           </>
         )}

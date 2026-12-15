@@ -2,7 +2,7 @@
 
 **Live app:** https://solankos.vercel.app  ·  **Demo video (2.5 min):** https://youtu.be/HeJ1DEWQ0Sw  ·  Built for the CoinGecko × Superteam **Long Tail** hackathon (Analytics, Data & Media)
 
-About 43,000 new memecoins launch on Solana every day. Dashboards show the winners. Nobody measures the rest.
+About 43,600 new memecoins launch on Solana every day. Dashboards show the winners. Nobody measures the rest.
 
 ![Solankos Overview: how long does a memecoin really live?](docs/img/overview-hero.png)
 
@@ -14,17 +14,17 @@ Solankos does. Every day it takes a random sample of new launches from six Solan
 
 ## What we found
 
-*Numbers as of 14 Dec 2026, loose definition, ~30,000 sampled launches since 30 Nov. The live app updates them every day.*
+*Numbers as of 15 Dec 2026, loose definition, 32,681 sampled launches since 30 Nov. The live app updates them every day.*
 
 | | |
 |---|---|
-| **~93%** of new tokens never get a real market | 7.4% ever reach $500 of volume and 10 traded minutes in a 24 h window |
+| **~93%** of new tokens never get a real market | 7.3% ever reach $500 of volume and 10 traded minutes in a 24 h window |
 | **Half of the rest are dead in ~1.3 h** | median lifetime of tokens that ever had a real market |
-| **About 1 in 100 live a week** | only 11 of 1,101 tokens old enough were still alive at 7 days |
-| **1 in 56 doubled. 4 of 7,336 did 10×. Nobody did 100×.** | from a realistic entry price (minutes 5–15), peaks before graduation only |
-| **Chasing the pump: ~24×** | tokens already up 2–5× when you buy doubled again 12 in 100 times; tokens already falling, about 1 in 210. Momentum, not advice. |
-| **"Graduation theater"** | on Meteora DBC and Bags most tokens "graduate" within minutes, into a new pool with a median of **$0.38** and **$0.33** of liquidity. A Raydium LaunchLab graduate's pool holds a median **$3.2k**. |
-| **Launch hour doesn't matter** | χ² test on 21,500 pump.fun launches: no hour beats chance |
+| **Fewer than 1 in 100 live a week** | only 14 of 1,697 tokens old enough were still alive at 7 days |
+| **1 in 56 doubled. 1 in 2,135 did 10×. Nobody did 100×.** | 5 of 8,044 measured tokens reached 10×, none 100×; from a realistic entry price (minutes 5–15), peaks before graduation only, weighted by launches |
+| **Chasing the pump: ~22×** | pump.fun tokens already up 2–5× when you buy doubled again 11 in 100 times; tokens already falling, about 1 in 200. Momentum, not advice. |
+| **"Graduation theater"** | on Meteora DBC and Bags most tokens "graduate" within minutes, into a new pool with a median of **$0.31** and **$0.31** of liquidity. A Raydium LaunchLab graduate's pool holds a median **$2.9k**. |
+| **Launch hour doesn't matter** | χ² test on 23,300 pump.fun launches: the share that ever had a real market changes by hour only as much as chance would (p=0.10) |
 
 ![Odds: the lottery ladder by launchpad, from a realistic entry price](docs/img/odds-lottery-ladder.png)
 
@@ -38,7 +38,8 @@ Paste any Solana token address. Solankos finds its launchpad and age and shows a
 
 - **Alive:** where the token sits on its launchpad's survival curve, how many tokens like it were still alive a day or two later, and how long half of them usually had left. Below that, how tokens with the same traits did (GT Score, socials, early trading, momentum, developer share), each marked better or worse from our measurements. Live signals sit separately (volume trend, holders, buy/sell, top traders exiting).
 - **Dead:** when it died and how many launches were dead by then too, with the token's whole life on a minute chart.
-- **Never alive:** it never had a real market, like ~94 in 100 pump.fun launches.
+- **No real market yet:** younger than 24 h and no real market so far: the share of its launchpad's tokens that ever got one (about 6 in 100 on pump.fun), and how tokens with the same traits did.
+- **Never alive:** 24 h or older and it never had a real market, like ~94 in 100 pump.fun launches.
 - **Graduated:** what usually happens after graduation and how its new pool compares with other graduates.
 - **Survivor / Established:** past our curves; for established tokens, how rare that is.
 

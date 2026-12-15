@@ -164,10 +164,10 @@ export default async function WeeklyPage() {
 
       <section className="wk-pair">
         <div className="wk-card">
-          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Kill zone{kz && <Info text={`Median lifetime among this week's tokens that ever had a real market (weighted Kaplan–Meier, ${defLabel(def)} definition), and when the observed deaths came. A token needs about ${kz.floorMinutes} traded minutes before it counts as alive, so no death before about ${kz.floorMinutes} min can be seen (hatched: below that floor, or too few tokens that old yet).${dayVisible ? ` ${share(within(24))} of the observed deaths came within the first day.` : ""}`} />}</span>
+          <span className="kicker" style={{ display: "flex", alignItems: "center", gap: 6 }}>Kill zone{kz && <Info text={`Median lifetime among this week's tokens that ever had a real market (weighted Kaplan–Meier, ${defLabel(def)} definition), and when the observed deaths came. A token needs about ${kz.floorMinutes} traded minutes before it counts as alive, so no death before about ${kz.floorMinutes} min can be seen. A low hatched bar is not a share: “not visible” is below that floor, “not yet” means too few of this week's tokens are that old yet. Survival shows the same median over all sampled tokens, not only this week's, so the two can differ.${dayVisible ? ` ${share(within(24))} of the observed deaths came within the first day.` : ""}`} />}</span>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
             <span className="wk-mid" style={{ color: median !== null ? "var(--down)" : "var(--dim)" }}>{median !== null ? hrs(median) : "–"}</span>
-            <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>{median !== null ? "median lifetime of a token that ever had a real market" : `median not reached with ${MIN_ALIVE} tokens still alive yet`}</span>
+            <span style={{ font: "400 13px/1.35 var(--font-geist), sans-serif", color: "var(--text2)" }}>{median !== null ? "median lifetime of a token launched this week that ever had a real market" : `median not reached with ${MIN_ALIVE} tokens still alive yet`}</span>
           </div>
           {bins.length > 0 && (
             <div className="wk-hist-wrap">
@@ -177,8 +177,10 @@ export default async function WeeklyPage() {
               {bins.map((b, i) => (
                 <Tooltip key={b.label} className="wk-hist-col" text={b.belowFloor ? `${b.label}: below the measurement floor (${kz!.floorMinutes} min)` : b.tooFew ? `${b.label}: too few tokens alive this long yet` : `${b.label}: ${num(b.k)} deaths (${share(b.share * 100)} of deaths, weighted)`}>
                   <div style={{ flex: 1, display: "flex", alignItems: "flex-end" }}>
+                    {/* 15 December 2026 (Matej): a bin that cannot be measured is a low hatched bar with a small note,
+                     * not a full-height column, so it does not read as a share */}
                     {b.belowFloor || b.tooFew
-                      ? <div className="wk-hist-none" />
+                      ? <div className="wk-hist-empty"><span className="wk-hist-note mono">{b.belowFloor ? "not visible" : "not yet"}</span><div className="wk-hist-none" /></div>
                       : <div style={{ width: "100%", borderRadius: "3px 3px 0 0", minHeight: b.share > 0 ? 2 : 0, height: `${(b.share / maxB) * 100}%`, background: i <= medIdx ? "var(--down)" : "var(--wk-grey)" }} />}
                   </div>
                   <span className="mono kz-lab" data-odd={i % 2 === 1 || undefined} style={{ fontSize: 9, color: "var(--dim)", textAlign: "center", whiteSpace: "nowrap" }}>{binShort(b.label)}</span>
@@ -207,7 +209,7 @@ export default async function WeeklyPage() {
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                     <TokenLogo src={t.image} symbol={t.symbol} size={28} />
                     <span style={{ font: "600 22px/1 var(--font-geist), sans-serif" }}>{`$${t.symbol}`}</span>
-                    <span className={tone} style={{ font: "600 15px/1 var(--font-geist), sans-serif" }}>{tone === "up" ? (t.alive ? `${hrs(t.hours)} and still alive` : `lived ${hrs(t.hours)}`) : t.hours * 60 < life!.floorMinutes ? `dead within about ${life!.floorMinutes} min` : `dead at ${hrs(t.hours)}`}</span>
+                    <span className={tone} style={{ font: "600 15px/1 var(--font-geist), sans-serif" }}>{tone === "up" ? (t.alive ? `${hrs(t.hours)} and still alive` : `lived ${hrs(t.hours)}`) : Math.round(t.hours * 60) <= life!.floorMinutes ? `dead at ~${life!.floorMinutes} min` : `dead at ${hrs(t.hours)}`}</span>
                   </div>
                   <span style={{ font: "400 12.5px/1.4 var(--font-geist), sans-serif", color: "var(--muted)" }}>
                     {t.launchpad === "pump-fun" && t.graduated ? "pump.fun (graduated)" : launchpadName(t.launchpad)} · launched {d(t.createdAt)}
