@@ -72,7 +72,6 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
   const router = useRouter();
   /* Remembered in localStorage; the server renders the defaults (open sidebar, no intro) and the browser corrects. */
   const collapsed = useSyncExternalStore(storage.subscribe, () => storage.get("pulse_sidebar") === "collapsed", () => false);
-  const introSeen = useSyncExternalStore(storage.subscribe, () => storage.get("pulse_intro_seen") === "1" || new URLSearchParams(window.location.search).has("nointro"), () => true);
   const [introAgain, setIntroAgain] = useState(false);
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -95,7 +94,8 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
     return () => { html.style.overflow = prev; document.body.style.overflow = ""; };
   }, [open]);
 
-  const intro = !introSeen || introAgain;
+  /* 15 December 2026 (Matej): the intro never opens by itself, only from "About Solankos" in the sidebar */
+  const intro = introAgain;
   const toggle = () => storage.set("pulse_sidebar", collapsed ? "open" : "collapsed");
   const chooseTheme = (t: "dark" | "light") => { setTheme(t); applyTheme(t); };
   /* a shared link's ?def= (proxy.ts) leaves the address: drop it, or it would set the old choice again */
@@ -105,7 +105,7 @@ export function Shell({ children, theme: initialTheme, def }: { children: React.
     if (u.searchParams.has("def")) { u.searchParams.delete("def"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); }
     router.refresh();
   };
-  const closeIntro = () => { setIntroAgain(false); storage.set("pulse_intro_seen", "1"); };
+  const closeIntro = () => setIntroAgain(false);
   return (
     <div className="shell">
       <div className="scrim" data-open={open} onClick={() => setOpen(false)} />

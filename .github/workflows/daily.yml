@@ -2,7 +2,7 @@
 # Solana Pulse: the daily capture in the cloud (Postgres on Neon). Same job as scripts/pulse/run-daily.cmd locally.
 # Secrets (repository → Settings → Secrets and variables → Actions): COINGECKO_PRO_API_KEY, SOSOVALUE_API_KEY,
 # PULSE_DATABASE_URL (Neon connection string of the writer role). The scripts never print them.
-name: Solana Pulse daily
+name: Solankos daily
 
 on:
   # The main run is started by Vercel Cron at 18:17 UTC (vercel.json → app/api/cron/daily → workflow_dispatch). GitHub's
